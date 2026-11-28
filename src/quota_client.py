@@ -27,7 +27,7 @@ RPC_PATH = "/exa.language_server_pb.LanguageServerService/RetrieveUserQuotaSumma
 _CACHE_LOCK = threading.Lock()
 _CACHED_ENDPOINT: tuple[int, int, str, str] | None = None
 _ARGON_TTL_SEC = 600.0
-_CACHED_ARGON: tuple[float, GroupQuota, int] | None = None
+_CACHED_ARGON: tuple[float, GroupQuota, int | None] | None = None
 
 
 def _call_rpc_single(
@@ -79,7 +79,7 @@ def _parse_quota_response(raw_data: dict[str, Any]) -> QuotaReport:
     gemini_5h = 100
     claude_weekly = 100
     claude_5h = 100
-    argon_weekly = 100
+    argon_weekly: int | None = None
 
     for g in raw_groups:
         g_name = str(g.get("displayName", ""))
@@ -126,9 +126,15 @@ def _parse_quota_response(raw_data: dict[str, Any]) -> QuotaReport:
     global _CACHED_ARGON
     now = time.time()
     argon_group = next((g for g in parsed_groups if "Argon" in g.display_name), None)
+    argon_merged_into_gemini = any(
+        "Gemini" in g.display_name and "argon" in (g.description or "").lower()
+        for g in parsed_groups
+    )
     with _CACHE_LOCK:
         if argon_group is not None:
             _CACHED_ARGON = (now, argon_group, argon_weekly)
+        elif argon_merged_into_gemini:
+            _CACHED_ARGON = None
         elif _CACHED_ARGON is not None and (now - _CACHED_ARGON[0]) <= _ARGON_TTL_SEC:
             parsed_groups.append(_CACHED_ARGON[1])
             argon_weekly = _CACHED_ARGON[2]

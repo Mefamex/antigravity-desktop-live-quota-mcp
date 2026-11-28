@@ -301,10 +301,16 @@ def build_injection_js() -> str:
         const ARGON_TTL_MS = 600000;
         const rawGroups = Array.isArray(data.groups) ? data.groups : [];
         const argonGroup = rawGroups.find((g) => mapGroupDisplayName(g && g.displayName) === "argon");
+        const argonMergedIntoGemini = rawGroups.some(
+            (g) => mapGroupDisplayName(g && g.displayName) === "gemini" && String((g && g.description) || "").toLowerCase().includes("argon")
+        );
         let mergedData = data;
         if (argonGroup) {{
             state.lastArgonGroup = argonGroup;
             state.lastArgonAt = now;
+        }} else if (argonMergedIntoGemini) {{
+            state.lastArgonGroup = null;
+            state.lastArgonAt = 0;
         }} else if (state.lastArgonGroup && (now - state.lastArgonAt) <= ARGON_TTL_MS) {{
             mergedData = Object.assign({{}}, data, {{ groups: [...rawGroups, state.lastArgonGroup] }});
         }}

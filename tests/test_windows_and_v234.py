@@ -222,10 +222,27 @@ class TestArgonStability(unittest.TestCase):
             self.assertEqual(r2.argon_weekly_pct, 95)
             self.assertTrue(any("Argon" in g.display_name for g in r2.groups))
 
+            merged_groups = {
+                "response": {
+                    "groups": [
+                        {
+                            "displayName": "Gemini Models",
+                            "description": "Models within this group: Gemini 4 Neon, Gemini 4 Argon",
+                            "buckets": [{"window": "weekly", "remainingFraction": 0.44}],
+                        },
+                        {"displayName": "Claude and GPT models", "buckets": [{"window": "weekly", "remainingFraction": 1.0}]},
+                    ]
+                }
+            }
+            r3 = quota_client._parse_quota_response(merged_groups)
+            self.assertIsNone(r3.argon_weekly_pct)
+            self.assertNotIn("Argon", r3.format_compact())
+
     def test_ui_payload_renders_with_argon_ttl_merge(self) -> None:
         js = ui_payload.build_injection_js()
         self.assertIn("lastArgonGroup", js)
         self.assertIn("ARGON_TTL_MS", js)
+        self.assertIn("argonMergedIntoGemini", js)
 
 
 if __name__ == "__main__":

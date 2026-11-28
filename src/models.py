@@ -52,7 +52,7 @@ class QuotaReport:
     gemini_5h_pct: int
     claude_weekly_pct: int
     claude_5h_pct: int
-    argon_weekly_pct: int
+    argon_weekly_pct: int | None = None
     groups: list[GroupQuota] = field(default_factory=list)
     raw_response: dict[str, Any] = field(default_factory=dict)
     error: str = ""
@@ -65,8 +65,10 @@ class QuotaReport:
         """Returns a single-line summary string."""
         if not self.ok:
             return f"Quota unavailable: {self.error}"
-        return (
+        base = (
             f"⚡ Gemini: {self.gemini_weekly_pct}% (Weekly) • {self.gemini_5h_pct}% (5h) | "
-            f"Claude/GPT: {self.claude_weekly_pct}% (Weekly) • {self.claude_5h_pct}% (5h) | "
-            f"Argon: {self.argon_weekly_pct}%"
+            f"Claude/GPT: {self.claude_weekly_pct}% (Weekly) • {self.claude_5h_pct}% (5h)"
         )
+        if self.argon_weekly_pct is not None:
+            return f"{base} | Argon: {self.argon_weekly_pct}%"
+        return base
