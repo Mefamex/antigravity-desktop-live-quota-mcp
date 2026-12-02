@@ -92,9 +92,11 @@ NETWORK_TIMEOUT_SEC: float = float(_env_int("AGY_NETWORK_TIMEOUT_SEC", 2))
 # ============================================================================
 UI_Injection_Enabled: bool = _env_bool("AGY_UI_INJECTION_ENABLED", True)
 
-# DOM element ID and target top-bar selector
+# DOM element ID and target top-bar selector (overridable via AGY_TARGET_BAR_SELECTOR)
 BADGE_ELEMENT_ID: str = "agy-live-quota-pill"
-TARGET_BAR_SELECTOR: str = '[data-testid="title-menu-bar"]'
+TARGET_BAR_SELECTOR: str = (
+    os.environ.get("AGY_TARGET_BAR_SELECTOR") or '[data-testid="title-menu-bar"]'
+)
 
 # Color thresholds based on remaining percentage
 THRESHOLD_HIGH_PCT: int = _env_int("AGY_THRESHOLD_HIGH", 50)  # > 50% Green

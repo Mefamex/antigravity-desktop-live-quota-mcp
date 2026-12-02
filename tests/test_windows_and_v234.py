@@ -358,6 +358,14 @@ class TestDecoupledWatcherAndGuards(unittest.TestCase):
         self.assertIn("CLICK_COOLDOWN_MS", js)
         self.assertIn("lastForceRefreshAt", js)
 
+    def test_ui_payload_includes_target_bar_fallbacks_and_safe_selector_escaping(self) -> None:
+        with patch.object(config, "TARGET_BAR_SELECTOR", "[data-testid='custom-title-bar']"):
+            js = ui_payload.build_injection_js()
+        self.assertIn("FALLBACK_BAR_SELECTORS", js)
+        self.assertIn("function findTargetBar()", js)
+        self.assertIn("barMissing", js)
+        self.assertIn('"[data-testid=\'custom-title-bar\']"', js)
+
     def test_mcp_tool_schemas_safe_defaults_and_annotations(self) -> None:
         by_name = {t["name"]: t for t in mcp_stdio.TOOLS_SCHEMA}
         self.assertTrue(by_name["get_quota_status"]["annotations"]["readOnlyHint"])

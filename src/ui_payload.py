@@ -17,6 +17,8 @@ Features:
 
 from __future__ import annotations
 
+import json
+
 import config
 
 
@@ -37,9 +39,15 @@ def build_injection_js() -> str:
 
     return f"""
 (() => {{
-    const BADGE_ID = "{config.BADGE_ELEMENT_ID}";
+    const BADGE_ID = {json.dumps(config.BADGE_ELEMENT_ID)};
     const STYLE_ID = "agy-quota-pulse-style";
-    const BAR_SELECTOR = '{config.TARGET_BAR_SELECTOR}';
+    const BAR_SELECTOR = {json.dumps(config.TARGET_BAR_SELECTOR)};
+    const FALLBACK_BAR_SELECTORS = [
+        '[data-testid*="title-menu"]',
+        '[data-testid*="title-bar"]',
+        '[role="banner"]',
+        'header'
+    ];
     const POLL_MS = {config.BROWSER_FETCH_INTERVAL_MS};
     const CLICK_COOLDOWN_MS = {int(config.FORCE_REFRESH_COOLDOWN_SEC * 1000)};
     const HIGH_PCT = {config.THRESHOLD_HIGH_PCT};
@@ -103,6 +111,7 @@ def build_injection_js() -> str:
         lastArgonGroup: null,
         lastArgonAt: 0,
         lastForceRefreshAt: 0,
+        barMissing: false,
         installedAt: prevInstalledAt,
         history: history
     }};
@@ -374,8 +383,38 @@ def build_injection_js() -> str:
         }}
     }}
 
+    function findTargetBar() {{
+        try {{
+            const primary = document.querySelector(BAR_SELECTOR);
+            if (primary) {{
+                state.barMissing = false;
+                return primary;
+            }}
+        }} catch (_err) {{
+            // Ignore invalid custom CSS selector syntax and continue to fallbacks
+        }}
+        for (const sel of FALLBACK_BAR_SELECTORS) {{
+            try {{
+                const el = document.querySelector(sel);
+                if (!el) continue;
+                if (typeof el.getBoundingClientRect === "function") {{
+                    const rect = el.getBoundingClientRect();
+                    if (rect && rect.height > 0 && (rect.height > 72 || rect.top > 24)) {{
+                        continue;
+                    }}
+                }}
+                state.barMissing = false;
+                return el;
+            }} catch (_err) {{
+                continue;
+            }}
+        }}
+        state.barMissing = true;
+        return null;
+    }}
+
     function renderBadge(quota) {{
-        const bar = document.querySelector(BAR_SELECTOR);
+        const bar = findTargetBar();
         if (!bar) return false;
 
         let badge = document.getElementById(BADGE_ID);
@@ -619,7 +658,7 @@ def build_injection_js() -> str:
         if (state.reattachFrameId !== null) return;
         state.reattachFrameId = requestAnimationFrame(() => {{
             state.reattachFrameId = null;
-            if (!document.getElementById(BADGE_ID) && document.querySelector(BAR_SELECTOR)) {{
+            if (!document.getElementById(BADGE_ID) && findTargetBar()) {{
                 renderBadge(state.lastQuota);
             }}
         }});
