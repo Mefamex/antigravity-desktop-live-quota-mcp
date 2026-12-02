@@ -4,6 +4,16 @@
 
 ---
 
+### [2026-12-03 00:11] — 35. Tükenen Kota UX İyileştirmesi (Aktif Grup Odaklı Pulse, Soluk/Kompakt Gösterim ve Tek Seferlik Bildirim)
+- **Aktif Grup Odaklı Pulse & Sakin Tükenme Gösterimi (`src/ui_payload.py`):**
+  - Kritik yanıp sönme (pulse) efekti artık yalnızca aktif seçili model grubunun (veya aktif grup belirsizse haftalık `0%` olmamış grupların) `0 < pct <= PULSE_THRESHOLD` (bitmek üzere) kotaları için tetikleniyor; pasif veya `0%` olmuş gruplar barı günlerce yanıp söndürmüyor.
+  - Haftalık kotası `0%` olan gruplar (ör. Claude/GPT) soluk (`opacity: 0.45`) ve kompakt (yalnızca haftalık sıfırlanma süresi, anlamsız `5h` gizli) görünüyor; aktif seçili model `0%` ise yanıp sönme yerine sabit kırmızı kenarlık gösteriliyor.
+- **Tek Seferlik Tükenme Bildirimi (`src/notifier.py`):**
+  - `QuotaNotifier` içine `exhausted_notified` takibi eklendi: `0%` olan havuz için tek seferlik `🛑 AI Quota Exhausted` bildirimi gönderilip kota `> 0%` olana kadar susturuluyor; aynı grupta `weekly=0` iken `5h=0` için çift bildirim atılmıyor.
+- **Testler (`tests/test_windows_and_v234.py`):** A1–A8 (Node.js headless DOM) ve B1–B5 (Python `QuotaNotifier`) senaryo testleri eklendi.
+
+---
+
 ### [2026-12-02 23:51] — 34. Şeffaf CDP Onay Akışı ve Geri Alma (`disable-cdp`)
 - **Etkileşimli Kurulum, Otomatik `mcp_config.json` Senkronu & Güvenli Non-Interactive Varsayılan (`install.sh`):**
   - `install.sh` kurulum sırasında yerel `127.0.0.1` CDP dengesini ve gerçekçi yerel tehdit modeli bağlamını açıklayan bilgilendirme notu gösterir ve etkileşimli terminalde `[Y/n]` onayı sorar (Enter = canlı rozet dahil kurulum, `n` = sadece MCP + masaüstü bildirimleri).

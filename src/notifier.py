@@ -200,6 +200,7 @@ class QuotaNotifier:
     def __init__(self) -> None:
         self.last_alert_times: dict[str, float] = {}
         self.last_known_pcts: dict[str, int] = {}
+        self.exhausted_notified: set[str] = set()
 
     def check_and_notify(self, report: QuotaReport, is_leader: bool = True) -> list[str]:
         """
@@ -219,12 +220,18 @@ class QuotaNotifier:
 
         for group in report.groups:
             g_name = group.display_name or "Model"
+            weekly_exhausted = any(
+                b.window == "weekly" and b.remaining_percent == 0 for b in group.buckets
+            )
             for bucket in group.buckets:
                 b_id = bucket.bucket_id or f"{g_name}_{bucket.window}"
                 pct = bucket.remaining_percent
 
                 prev_pct = self.last_known_pcts.get(b_id)
                 self.last_known_pcts[b_id] = pct
+
+                if pct > 0:
+                    self.exhausted_notified.discard(b_id)
 
                 # 1. Quota Refresh Check (Reset Notification)
                 if config.ENABLE_RESET_NOTIFICATION and prev_pct is not None:
@@ -238,7 +245,23 @@ class QuotaNotifier:
                         self.last_alert_times.pop(b_id, None)
                         continue
 
-                # 2. Critical Quota Drop Alert (Critical Threshold Notification)
+                # 2. Exhausted Quota (0%) — emit once and mute until quota recovers (> 0%)
+                if pct == 0:
+                    if weekly_exhausted and bucket.window != "weekly":
+                        continue
+                    if b_id not in self.exhausted_notified:
+                        title = f"🛑 AI Quota Exhausted: {g_name} ({bucket.window})"
+                        msg = (
+                            f"Remaining Quota: 0%\n"
+                            f"{bucket.description or 'Quota exhausted; waiting for reset.'}"
+                        )
+                        if send_desktop_notification(title, msg, urgency="normal", icon="dialog-information"):
+                            sent_alerts.append(title)
+                            self.exhausted_notified.add(b_id)
+                            self.last_alert_times[b_id] = now
+                    continue
+
+                # 3. Critical Quota Drop Alert (1% .. threshold_pct, rate-limited by cooldown)
                 if pct <= threshold_pct:
                     last_alert = self.last_alert_times.get(b_id, 0.0)
                     if (now - last_alert) >= cooldown_sec:

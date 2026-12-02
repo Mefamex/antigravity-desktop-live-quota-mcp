@@ -694,5 +694,192 @@ class TestInstallerCdpControls(unittest.TestCase):
         self.assertTrue(cmd[-1].endswith("disable-cdp.ps1"))
 
 
+class TestExhaustedQuotaUX(unittest.TestCase):
+    """Covers scenarios A1-A8 (pulse + dimmed compact display) and B1-B5 (one-shot exhausted alerts)."""
+
+    @unittest.skipUnless(shutil.which("node"), "node is required for the headless DOM test")
+    def test_pulse_active_group_and_weekly_exhausted_display_scenarios(self) -> None:
+        with patch.object(config, "ENABLE_PULSE_ALERT", True), patch.object(
+            config, "PULSE_ALERT_THRESHOLD_PCT", 20
+        ):
+            js_code = ui_payload.build_injection_js()
+
+        harness = r"""
+const vm = require("node:vm");
+const assert = require("node:assert/strict");
+const JS_CODE = process.argv[1];
+
+let now = Date.parse("2026-12-03T00:00:00Z");
+class FakeDate extends Date {
+  constructor(...a) { super(a.length ? a[0] : now); }
+  static now() { return now; }
+}
+
+let modelAria = "Select model, current: Gemini 3 Pro";
+let hasModelBtn = true;
+let quotaResp = null;
+let badge = null;
+const intervals = [];
+
+const barEl = { appendChild(c) { badge = c; }, getBoundingClientRect() { return { top: 0, height: 32 }; } };
+const document = {
+  head: { appendChild() {} },
+  getElementById(id) { return id === "agy-live-quota-pill" ? badge : null; },
+  createElement(tag) { return { tagName: tag, style: {}, innerHTML: "", title: "" }; },
+  querySelector(sel) {
+    if (sel === '[data-testid="title-menu-bar"]') return barEl;
+    if (sel.includes("model-selector-trigger") && hasModelBtn) {
+      return { getAttribute(n) { return n === "aria-label" ? modelAria : null; }, innerText: "" };
+    }
+    return null;
+  },
+  querySelectorAll() { return []; },
+};
+const sandbox = {
+  window: { __APP_CONFIG__: { csrfToken: "t" } }, document, Date: FakeDate, console,
+  MutationObserver: class { observe() {} disconnect() {} },
+  requestAnimationFrame() { return 1; }, cancelAnimationFrame() {},
+  setInterval(fn, ms) { intervals.push({ fn, ms }); return intervals.length; },
+  clearInterval() {}, setTimeout() { return 1; },
+  fetch: async () => ({ ok: true, json: async () => ({ response: quotaResp }) }),
+  Array, String, Math, Boolean, JSON, Promise, Number, Object, Error,
+};
+
+const mkQuota = (gw, g5, cw, c5) => ({
+  groups: [
+    {
+      displayName: "Gemini Models",
+      description: "Gemini 3 Pro",
+      buckets: [
+        { window: "weekly", remainingFraction: gw / 100, resetTime: "2026-12-06T00:00:00Z", description: "G weekly" },
+        { window: "5h", remainingFraction: g5 / 100, resetTime: "2026-12-03T03:00:00Z", description: "G 5h" },
+      ],
+    },
+    {
+      displayName: "Claude and GPT models",
+      description: "Claude Opus",
+      buckets: [
+        { window: "weekly", remainingFraction: cw / 100, resetTime: "2026-12-07T05:00:00Z", description: "C weekly" },
+        { window: "5h", remainingFraction: c5 / 100, resetTime: "2026-12-03T02:00:00Z", description: "C 5h" },
+      ],
+    },
+  ],
+});
+
+const flush = async () => { for (let i = 0; i < 6; i++) await new Promise(r => setImmediate(r)); };
+
+(async () => {
+  // A1: Active Gemini 85/64, Claude weekly 0/0 -> NO pulse, Claude dimmed & compact (5h hidden)
+  quotaResp = mkQuota(85, 64, 0, 0);
+  assert.equal(vm.runInNewContext(JS_CODE, sandbox), "OK");
+  await flush();
+  assert.equal(badge.style.animation, "none", "A1: passive exhausted Claude must not pulse");
+  assert.equal(badge.style.borderColor, "rgba(255, 255, 255, 0.12)");
+  assert.ok(badge.innerHTML.includes("opacity:0.45;"), "A1: weekly-exhausted Claude must be dimmed");
+  assert.ok(!badge.innerHTML.includes("2:00h"), "A1: 5h part must be hidden when weekly is 0%");
+
+  const fetchCycle = intervals[0].fn;
+
+  // A2: Active Gemini 85/64, Claude 50/0 -> NO pulse, Claude NOT dimmed and 5h still visible
+  quotaResp = mkQuota(85, 64, 50, 0);
+  await fetchCycle(); await flush();
+  assert.equal(badge.style.animation, "none", "A2: passive Claude 5h=0 must not pulse");
+  assert.ok(!badge.innerHTML.includes("opacity:0.45;"), "A2: Claude weekly>0 must not be dimmed");
+  assert.ok(badge.innerHTML.includes("2:00h"), "A2: Claude 5h must remain visible when weekly>0");
+
+  // A3: Active Gemini 85/15, Claude 0/0 -> PULSE ON
+  quotaResp = mkQuota(85, 15, 0, 0);
+  await fetchCycle(); await flush();
+  assert.ok(badge.style.animation.includes("agy-quota-pulse"), "A3: active Gemini 15% must pulse");
+
+  // A4: Active Gemini 85/0, Claude 50/50 -> NO pulse, steady red border
+  quotaResp = mkQuota(85, 0, 50, 50);
+  await fetchCycle(); await flush();
+  assert.equal(badge.style.animation, "none", "A4: exhausted 0% must not blink");
+  assert.equal(badge.style.borderColor, "rgba(248, 113, 113, 0.55)", "A4: steady red border for active 0%");
+
+  // A5: Active Claude 12/12 -> PULSE ON
+  modelAria = "Select model, current: Claude Opus";
+  quotaResp = mkQuota(85, 64, 12, 12);
+  await fetchCycle(); await flush();
+  assert.ok(badge.style.animation.includes("agy-quota-pulse"), "A5: active Claude 12% must pulse");
+
+  // A6: Active Claude 0/0 -> NO pulse, dimmed & compact, steady red border
+  quotaResp = mkQuota(85, 64, 0, 0);
+  await fetchCycle(); await flush();
+  assert.equal(badge.style.animation, "none", "A6: active Claude 0% must not blink");
+  assert.equal(badge.style.borderColor, "rgba(248, 113, 113, 0.55)");
+  assert.ok(badge.innerHTML.includes("opacity:0.45;"));
+
+  // A7: Unknown activeGroup, Gemini 85/64, Claude 0/0 -> NO pulse
+  hasModelBtn = false;
+  quotaResp = mkQuota(85, 64, 0, 0);
+  await fetchCycle(); await flush();
+  assert.equal(badge.style.animation, "none", "A7: unknown activeGroup ignores weekly-exhausted Claude");
+
+  // A8: Unknown activeGroup, Gemini 85/12, Claude 0/0 -> PULSE ON
+  quotaResp = mkQuota(85, 12, 0, 0);
+  await fetchCycle(); await flush();
+  assert.ok(badge.style.animation.includes("agy-quota-pulse"), "A8: unknown activeGroup pulses on Gemini 12%");
+})().catch((e) => { console.error(e); process.exit(1); });
+"""
+        proc = subprocess.run(
+            ["node", "-e", harness, js_code], text=True, capture_output=True, timeout=15
+        )
+        self.assertEqual(proc.returncode, 0, proc.stderr + proc.stdout)
+
+    def test_notifier_exhausted_one_shot_dedup_and_reset(self) -> None:
+        qn = notifier.QuotaNotifier()
+        fake_now = [10_000.0]
+
+        def make_report(cw: int, c5: int) -> models.QuotaReport:
+            return models.QuotaReport(
+                ok=True,
+                gemini_weekly_pct=85,
+                gemini_5h_pct=64,
+                claude_weekly_pct=cw,
+                claude_5h_pct=c5,
+                argon_weekly_pct=None,
+                groups=[
+                    models.GroupQuota(
+                        display_name="Claude and GPT models",
+                        description="Claude Opus",
+                        buckets=[
+                            models.BucketQuota("c-w", "Weekly", "weekly", cw / 100.0, cw, "", "Weekly limit"),
+                            models.BucketQuota("c-5h", "5h", "5h", c5 / 100.0, c5, "", "5h limit"),
+                        ],
+                    )
+                ],
+            )
+
+        with patch.object(notifier.time, "time", side_effect=lambda: fake_now[0]), patch.object(
+            notifier, "send_desktop_notification", return_value=True
+        ), patch.object(config, "ENABLE_DESKTOP_NOTIFICATIONS", True), patch.object(
+            config, "ENABLE_RESET_NOTIFICATION", True
+        ), patch.object(config, "NOTIFICATION_COOLDOWN_MINUTES", 30):
+            # B1 & B3: First 0% with both weekly=0 and 5h=0 emits a single weekly exhausted alert
+            a1 = qn.check_and_notify(make_report(0, 0), is_leader=True)
+            self.assertEqual(len(a1), 1)
+            self.assertIn("🛑 AI Quota Exhausted:", a1[0])
+            self.assertIn("(weekly)", a1[0])
+
+            # B2: Even well past cooldown (2 hours later), still 0% -> zero spam
+            fake_now[0] += 7200.0
+            a2 = qn.check_and_notify(make_report(0, 0), is_leader=True)
+            self.assertEqual(a2, [])
+
+            # B4: Quota resets to 100% -> refresh notification fires and exhausted lock clears
+            fake_now[0] += 60.0
+            a3 = qn.check_and_notify(make_report(100, 100), is_leader=True)
+            self.assertTrue(any("🔄 AI Quota Refreshed:" in t for t in a3), a3)
+            self.assertEqual(len(qn.exhausted_notified), 0)
+
+            # B5: Critical (10%) still emits standard critical alert
+            fake_now[0] += 60.0
+            a4 = qn.check_and_notify(make_report(10, 80), is_leader=True)
+            self.assertEqual(len(a4), 1)
+            self.assertIn("⚠️ Critical AI Quota Alert:", a4[0])
+
+
 if __name__ == "__main__":
     unittest.main()

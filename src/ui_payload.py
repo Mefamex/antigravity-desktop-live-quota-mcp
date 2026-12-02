@@ -510,7 +510,6 @@ def build_injection_js() -> str:
         let hasClaudeWeekly = false;
         let hasClaude5h = false;
 
-        let minPct = 100;
         const tooltipLines = ["Live Quota Status (Click to refresh):"];
 
         for (const g of quota.groups || []) {{
@@ -518,7 +517,6 @@ def build_injection_js() -> str:
             const gKey = mapGroupDisplayName(gName);
             for (const b of g.buckets || []) {{
                 const pct = Math.round((b.remainingFraction ?? 1) * 100);
-                if (pct < minPct) minPct = pct;
 
                 if (gKey === "gemini") {{
                     if (b.window === "weekly") {{
@@ -558,14 +556,6 @@ def build_injection_js() -> str:
         const hasGemini = hasGeminiWeekly || hasGemini5h;
         const hasClaude = hasClaudeWeekly || hasClaude5h;
 
-        // Check critical quota pulse effect
-        if (ENABLE_PULSE && minPct <= PULSE_THRESHOLD) {{
-            badge.style.animation = "agy-quota-pulse 2s infinite ease-in-out";
-        }} else {{
-            badge.style.animation = "none";
-            badge.style.borderColor = "rgba(255, 255, 255, 0.12)";
-        }}
-
         // Remaining time formatting
         const gWeeklyTime = formatTimeRemaining(geminiWeeklyReset, "weekly");
         const g5hTime = formatTimeRemaining(gemini5hReset, "5h");
@@ -576,6 +566,64 @@ def build_injection_js() -> str:
         // Active model group detection and visual style differentiation
         const activeGroup = detectActiveModelGroup(quota);
         tooltipLines.push(`\\nActive Model Group: ${{activeGroup || "Unknown"}}`);
+
+        const geminiWeeklyExhausted = hasGeminiWeekly && geminiWeekly === 0;
+        const argonWeeklyExhausted = hasArgon && argonWeekly === 0;
+        const claudeWeeklyExhausted = hasClaudeWeekly && claudeWeekly === 0;
+
+        // Pulse only for low-but-usable (0 < pct <= PULSE_THRESHOLD) buckets of the active group
+        // (or non-weekly-exhausted groups when activeGroup is unknown). Exhausted (0%) buckets
+        // do not blink continuously; if the active group is exhausted, show a calm steady red border.
+        const groupBuckets = {{
+            gemini: {{
+                exhausted: geminiWeeklyExhausted,
+                pcts: [
+                    ...(hasGeminiWeekly ? [geminiWeekly] : []),
+                    ...(hasGemini5h ? [gemini5h] : []),
+                ],
+            }},
+            argon: {{
+                exhausted: argonWeeklyExhausted,
+                pcts: hasArgon ? [argonWeekly] : [],
+            }},
+            claude: {{
+                exhausted: claudeWeeklyExhausted,
+                pcts: [
+                    ...(hasClaudeWeekly ? [claudeWeekly] : []),
+                    ...(hasClaude5h ? [claude5h] : []),
+                ],
+            }},
+        }};
+
+        let shouldPulse = false;
+        let activeExhausted = false;
+        if (activeGroup && groupBuckets[activeGroup]) {{
+            const grp = groupBuckets[activeGroup];
+            if (grp.exhausted || grp.pcts.some(p => p === 0)) {{
+                activeExhausted = true;
+            }}
+            if (!grp.exhausted && grp.pcts.some(p => p > 0 && p <= PULSE_THRESHOLD)) {{
+                shouldPulse = true;
+            }}
+        }} else {{
+            for (const grp of Object.values(groupBuckets)) {{
+                if (grp.exhausted) continue;
+                if (grp.pcts.some(p => p > 0 && p <= PULSE_THRESHOLD)) {{
+                    shouldPulse = true;
+                    break;
+                }}
+            }}
+        }}
+
+        if (ENABLE_PULSE && shouldPulse) {{
+            badge.style.animation = "agy-quota-pulse 2s infinite ease-in-out";
+        }} else if (activeExhausted) {{
+            badge.style.animation = "none";
+            badge.style.borderColor = "rgba(248, 113, 113, 0.55)";
+        }} else {{
+            badge.style.animation = "none";
+            badge.style.borderColor = "rgba(255, 255, 255, 0.12)";
+        }}
 
         const gBurn = hasGemini5h ? calculateBurnRate("g5h", gemini5h) : null;
         const cBurn = hasClaude5h ? calculateBurnRate("c5h", claude5h) : null;
@@ -612,17 +660,19 @@ def build_injection_js() -> str:
         if (hasGemini) {{
             const gParts = [];
             if (hasGeminiWeekly) gParts.push(`${{renderPct(geminiWeekly)}}<span style="${{timeTagStyle}}">${{gWeeklyTime}}</span>`);
-            if (hasGemini5h) gParts.push(`${{renderPct(gemini5h)}}<span style="${{timeTagStyle}}">${{g5hTime}}</span>`);
+            if (hasGemini5h && !geminiWeeklyExhausted) gParts.push(`${{renderPct(gemini5h)}}<span style="${{timeTagStyle}}">${{g5hTime}}</span>`);
+            const gSegOpacity = geminiWeeklyExhausted ? "opacity:0.45;" : "";
             segments.push(`
-                <div style="display:flex; align-items:center; gap:3px;">
+                <div style="display:flex; align-items:center; gap:3px; ${{gSegOpacity}}">
                     <span style="${{gLabelStyle}}">⚡G:</span>
                     ${{gParts.join('<span style="color:#6b7280; font-size:10px; margin:0 1px;">/</span>')}}
                 </div>
             `);
         }}
         if (hasArgon) {{
+            const arSegOpacity = argonWeeklyExhausted ? "opacity:0.45;" : "";
             segments.push(`
-                <div style="display:flex; align-items:center; gap:3px;">
+                <div style="display:flex; align-items:center; gap:3px; ${{arSegOpacity}}">
                     <span style="${{arLabelStyle}}">Ar:</span>
                     ${{renderPct(argonWeekly)}}<span style="${{timeTagStyle}}">${{arWeeklyTime}}</span>
                 </div>
@@ -631,9 +681,10 @@ def build_injection_js() -> str:
         if (hasClaude) {{
             const cParts = [];
             if (hasClaudeWeekly) cParts.push(`${{renderPct(claudeWeekly)}}<span style="${{timeTagStyle}}">${{cWeeklyTime}}</span>`);
-            if (hasClaude5h) cParts.push(`${{renderPct(claude5h)}}<span style="${{timeTagStyle}}">${{c5hTime}}</span>`);
+            if (hasClaude5h && !claudeWeeklyExhausted) cParts.push(`${{renderPct(claude5h)}}<span style="${{timeTagStyle}}">${{c5hTime}}</span>`);
+            const cSegOpacity = claudeWeeklyExhausted ? "opacity:0.45;" : "";
             segments.push(`
-                <div style="display:flex; align-items:center; gap:3px;">
+                <div style="display:flex; align-items:center; gap:3px; ${{cSegOpacity}}">
                     <span style="${{cLabelStyle}}">C:</span>
                     ${{cParts.join('<span style="color:#6b7280; font-size:10px; margin:0 1px;">/</span>')}}
                 </div>
