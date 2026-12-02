@@ -31,6 +31,20 @@ from src.ui_watcher import inject_into_all_windows
 
 log = get_logger("mcp")
 
+SUPPORTED_PROTOCOL_VERSIONS: tuple[str, ...] = (
+    "2025-11-25",
+    "2025-06-18",
+    "2025-03-26",
+    "2024-11-05",
+)
+
+
+def _negotiate_protocol_version(client_version: Any) -> str:
+    """Negotiates MCP protocol version per spec instead of blindly echoing unknown versions."""
+    if isinstance(client_version, str) and client_version in SUPPORTED_PROTOCOL_VERSIONS:
+        return client_version
+    return config.PROTOCOL_VERSION
+
 TOOLS_SCHEMA: list[dict[str, Any]] = [
     {
         "name": "get_quota_status",
@@ -191,11 +205,125 @@ def _handle_tool_call(
 
     if name == "clean_scratch_cache":
         dry_run = bool(arguments.get("dry_run", True))
-        older_than_hours = float(arguments.get("older_than_hours", 0.0))
+        raw_hours = arguments.get("older_than_hours", 0.0)
+        try:
+            older_than_hours = float(raw_hours)
+        except (TypeError, ValueError) as exc:
+            raise ValueError(f"Invalid 'older_than_hours' value: {raw_hours!r}") from exc
+        if older_than_hours < 0:
+            raise ValueError("'older_than_hours' must be >= 0.")
         result = clean_scratch_cache(older_than_hours=older_than_hours, dry_run=dry_run)
         return (not result.get("ok", False), result)
 
     return (True, {"error": f"Unknown tool: {name}"})
+
+
+def _make_jsonrpc_error(msg_id: Any, code: int, message: str) -> dict[str, Any]:
+    return {
+        "jsonrpc": "2.0",
+        "id": msg_id,
+        "error": {
+            "code": code,
+            "message": message,
+        },
+    }
+
+
+def _dispatch_jsonrpc_message(msg: Any, lock: LeaderLock) -> dict[str, Any] | None:
+    """
+    Validates and dispatches a single parsed JSON-RPC 2.0 message.
+    Returns a response dict, or `None` for notifications that expect no reply.
+    """
+    if not isinstance(msg, dict):
+        return _make_jsonrpc_error(None, -32600, "Invalid Request: message must be a JSON object.")
+
+    msg_id = msg.get("id")
+    method = msg.get("method")
+    if not isinstance(method, str) or not method:
+        if msg_id is None:
+            return None
+        return _make_jsonrpc_error(msg_id, -32600, "Invalid Request: 'method' must be a non-empty string.")
+
+    raw_params = msg.get("params")
+    if raw_params is None:
+        params: dict[str, Any] = {}
+    elif isinstance(raw_params, dict):
+        params = raw_params
+    else:
+        if msg_id is None:
+            return None
+        return _make_jsonrpc_error(msg_id, -32602, "Invalid params: 'params' must be an object.")
+
+    # Notification messages (no id, no response expected)
+    if msg_id is None:
+        if method == "notifications/initialized":
+            log.info("MCP client handshake (initialized) completed.")
+        elif method == "notifications/cancelled":
+            log.debug(f"MCP client cancelled request: {params.get('requestId')}")
+        return None
+
+    if method == "initialize":
+        negotiated = _negotiate_protocol_version(params.get("protocolVersion"))
+        return {
+            "jsonrpc": "2.0",
+            "id": msg_id,
+            "result": {
+                "protocolVersion": negotiated,
+                "capabilities": {"tools": {}},
+                "serverInfo": {
+                    "name": config.SERVER_NAME,
+                    "version": config.SERVER_VERSION,
+                },
+            },
+        }
+
+    if method == "ping":
+        return {"jsonrpc": "2.0", "id": msg_id, "result": {}}
+
+    if method == "tools/list":
+        return {
+            "jsonrpc": "2.0",
+            "id": msg_id,
+            "result": {"tools": TOOLS_SCHEMA},
+        }
+
+    if method == "tools/call":
+        tool_name = params.get("name")
+        if not isinstance(tool_name, str) or not tool_name:
+            return _make_jsonrpc_error(msg_id, -32602, "Invalid params: 'name' must be a non-empty string.")
+
+        raw_args = params.get("arguments")
+        if raw_args is None:
+            tool_args: dict[str, Any] = {}
+        elif isinstance(raw_args, dict):
+            tool_args = raw_args
+        else:
+            return _make_jsonrpc_error(msg_id, -32602, "Invalid params: 'arguments' must be an object.")
+
+        try:
+            is_err, output = _handle_tool_call(tool_name, tool_args, lock)
+        except ValueError as exc:
+            return _make_jsonrpc_error(msg_id, -32602, f"Invalid params: {exc}")
+        except Exception as exc:
+            log.warning(f"Unhandled error in tool '{tool_name}': {exc}")
+            is_err = True
+            output = {"ok": False, "error": str(exc)}
+
+        return {
+            "jsonrpc": "2.0",
+            "id": msg_id,
+            "result": {
+                "content": [
+                    {
+                        "type": "text",
+                        "text": json.dumps(output, ensure_ascii=False, indent=2),
+                    }
+                ],
+                "isError": is_err,
+            },
+        }
+
+    return _make_jsonrpc_error(msg_id, -32601, f"Method not found: {method}")
 
 
 def run_stdio_server(lock: LeaderLock) -> None:
@@ -214,77 +342,11 @@ def run_stdio_server(lock: LeaderLock) -> None:
             msg = json.loads(line)
         except json.JSONDecodeError as exc:
             log.warning(f"Invalid JSON-RPC line: {exc}")
+            _write_jsonrpc(_make_jsonrpc_error(None, -32700, f"Parse error: {exc}"))
             continue
 
-        method = msg.get("method")
-        msg_id = msg.get("id")
-        params = msg.get("params") or {}
-
-        # Notification messages (no id, no response expected)
-        if msg_id is None:
-            if method == "notifications/initialized":
-                log.info("MCP client handshake (initialized) completed.")
-            continue
-
-        if method == "initialize":
-            client_proto = params.get("protocolVersion") or config.PROTOCOL_VERSION
-            _write_jsonrpc(
-                {
-                    "jsonrpc": "2.0",
-                    "id": msg_id,
-                    "result": {
-                        "protocolVersion": client_proto,
-                        "capabilities": {"tools": {}},
-                        "serverInfo": {
-                            "name": config.SERVER_NAME,
-                            "version": config.SERVER_VERSION,
-                        },
-                    },
-                }
-            )
-
-        elif method == "ping":
-            _write_jsonrpc({"jsonrpc": "2.0", "id": msg_id, "result": {}})
-
-        elif method == "tools/list":
-            _write_jsonrpc(
-                {
-                    "jsonrpc": "2.0",
-                    "id": msg_id,
-                    "result": {"tools": TOOLS_SCHEMA},
-                }
-            )
-
-        elif method == "tools/call":
-            tool_name = str(params.get("name", ""))
-            tool_args = params.get("arguments") or {}
-            is_err, output = _handle_tool_call(tool_name, tool_args, lock)
-            _write_jsonrpc(
-                {
-                    "jsonrpc": "2.0",
-                    "id": msg_id,
-                    "result": {
-                        "content": [
-                            {
-                                "type": "text",
-                                "text": json.dumps(output, ensure_ascii=False, indent=2),
-                            }
-                        ],
-                        "isError": is_err,
-                    },
-                }
-            )
-
-        else:
-            _write_jsonrpc(
-                {
-                    "jsonrpc": "2.0",
-                    "id": msg_id,
-                    "error": {
-                        "code": -32601,
-                        "message": f"Method not found: {method}",
-                    },
-                }
-            )
+        response = _dispatch_jsonrpc_message(msg, lock)
+        if response is not None:
+            _write_jsonrpc(response)
 
     log.info("MCP Stdio stream (EOF) closed, shutting down server.")

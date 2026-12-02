@@ -13,7 +13,7 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 import config
-from src import discovery, lock, mcp_stdio, models, notifier, quota_client, ui_payload, ui_watcher, windows_setup
+from src import cdp_client, discovery, lock, mcp_stdio, models, notifier, quota_client, ui_payload, ui_watcher, windows_setup
 
 
 class TestWindowsConfig(unittest.TestCase):
@@ -377,6 +377,69 @@ class TestDecoupledWatcherAndGuards(unittest.TestCase):
             is_err, status = mcp_stdio._handle_tool_call("get_instance_status", {}, fake_lock)
         self.assertFalse(is_err)
         self.assertIn("desktop_notifications_enabled", status)
+
+
+class TestProtocolHardening(unittest.TestCase):
+    def test_mcp_protocol_version_negotiation(self) -> None:
+        fake_lock = MagicMock()
+        r_supported = mcp_stdio._dispatch_jsonrpc_message(
+            {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": "2024-11-05"}},
+            fake_lock,
+        )
+        self.assertEqual(r_supported["result"]["protocolVersion"], "2024-11-05")
+
+        r_unknown = mcp_stdio._dispatch_jsonrpc_message(
+            {"jsonrpc": "2.0", "id": 2, "method": "initialize", "params": {"protocolVersion": "2099-01-01"}},
+            fake_lock,
+        )
+        self.assertEqual(r_unknown["result"]["protocolVersion"], config.PROTOCOL_VERSION)
+
+    def test_mcp_invalid_requests_and_params_never_crash(self) -> None:
+        fake_lock = MagicMock()
+        r_non_dict = mcp_stdio._dispatch_jsonrpc_message(["not", "a", "dict"], fake_lock)
+        self.assertEqual(r_non_dict["error"]["code"], -32600)
+
+        r_bad_params = mcp_stdio._dispatch_jsonrpc_message(
+            {"jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": ["bad"]},
+            fake_lock,
+        )
+        self.assertEqual(r_bad_params["error"]["code"], -32602)
+
+        r_bad_args = mcp_stdio._dispatch_jsonrpc_message(
+            {"jsonrpc": "2.0", "id": 4, "method": "tools/call", "params": {"name": "clean_scratch_cache", "arguments": {"older_than_hours": "not-a-number"}}},
+            fake_lock,
+        )
+        self.assertEqual(r_bad_args["error"]["code"], -32602)
+
+        with patch.object(mcp_stdio, "fetch_live_quota", side_effect=RuntimeError("boom")):
+            r_crash = mcp_stdio._dispatch_jsonrpc_message(
+                {"jsonrpc": "2.0", "id": 5, "method": "tools/call", "params": {"name": "get_quota_status", "arguments": {}}},
+                fake_lock,
+            )
+        self.assertTrue(r_crash["result"]["isError"])
+        self.assertIn("boom", r_crash["result"]["content"][0]["text"])
+
+    def test_cdp_compute_ws_accept_and_leftover_buffer_draining(self) -> None:
+        # RFC-6455 Section 1.3 canonical test vector
+        self.assertEqual(
+            cdp_client._compute_ws_accept("dGhlIHNhbXBsZSBub25jZQ=="),
+            "s3pPLMBiTxaQ9kYGzzhZRbK+xOo=",
+        )
+        # Trailing WS frame bytes buffered after HTTP 101 must be decoded without socket read
+        payload = b'{"id":1,"result":{"value":"ok"}}'
+        frame = bytearray([0x81, len(payload)]) + payload
+        fake_sock = MagicMock()
+        fake_sock.recv.side_effect = AssertionError("Should not read socket when buffer has full frame")
+        decoded = cdp_client._recv_ws_text_frame(fake_sock, buffer=frame)
+        self.assertEqual(decoded, '{"id":1,"result":{"value":"ok"}}')
+        self.assertEqual(len(frame), 0)
+
+    def test_cdp_rejects_oversized_frame(self) -> None:
+        # Unmasked 64-bit length frame claiming 64 MiB
+        oversized = bytearray([0x81, 127]) + (64 * 1024 * 1024).to_bytes(8, "big")
+        fake_sock = MagicMock()
+        with self.assertRaises(ConnectionError):
+            cdp_client._recv_ws_text_frame(fake_sock, buffer=oversized)
 
 
 if __name__ == "__main__":

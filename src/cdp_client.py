@@ -11,6 +11,7 @@ This ensures packages never break even across Python version upgrades.
 from __future__ import annotations
 
 import base64
+import hashlib
 import json
 import os
 import socket
@@ -19,6 +20,16 @@ from typing import Any
 from urllib.parse import urlparse
 
 import config
+
+_WS_GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
+_MAX_WS_PAYLOAD_BYTES = 16 * 1024 * 1024  # 16 MiB safety cap per frame/message
+_MAX_HTTP_HEADER_BYTES = 64 * 1024        # 64 KiB safety cap for HTTP 101 response
+
+
+def _compute_ws_accept(ws_key: str) -> str:
+    """Computes the RFC-6455 Sec-WebSocket-Accept header value."""
+    digest = hashlib.sha1((ws_key + _WS_GUID).encode("ascii")).digest()
+    return base64.b64encode(digest).decode("ascii")
 
 
 def _send_ws_frame(sock: socket.socket, opcode: int, payload: bytes = b"") -> None:
@@ -53,9 +64,13 @@ def _send_ws_control_frame(sock: socket.socket, opcode: int, payload: bytes = b"
     _send_ws_frame(sock, opcode, payload)
 
 
-def _recv_exact(sock: socket.socket, n: int) -> bytes:
-    """Reads exactly `n` bytes from the socket."""
+def _recv_exact(sock: socket.socket, n: int, buffer: bytearray | None = None) -> bytes:
+    """Reads exactly `n` bytes, draining any buffered bytes left over from handshake first."""
     buf = bytearray()
+    if buffer:
+        take = min(n, len(buffer))
+        buf.extend(buffer[:take])
+        del buffer[:take]
     while len(buf) < n:
         chunk = sock.recv(n - len(buf))
         if not chunk:
@@ -64,25 +79,28 @@ def _recv_exact(sock: socket.socket, n: int) -> bytes:
     return bytes(buf)
 
 
-def _recv_ws_text_frame(sock: socket.socket) -> str:
+def _recv_ws_text_frame(sock: socket.socket, buffer: bytearray | None = None) -> str:
     """Reads a (possibly fragmented) text frame from the server and replies to Pings with Pong."""
     fragments = bytearray()
     in_text_message = False
 
     while True:
-        first_two = _recv_exact(sock, 2)
+        first_two = _recv_exact(sock, 2, buffer)
         fin = bool(first_two[0] & 0x80)
         opcode = first_two[0] & 0x0F
         is_masked = bool(first_two[1] & 0x80)
         length = first_two[1] & 0x7F
 
         if length == 126:
-            length = struct.unpack("!H", _recv_exact(sock, 2))[0]
+            length = struct.unpack("!H", _recv_exact(sock, 2, buffer))[0]
         elif length == 127:
-            length = struct.unpack("!Q", _recv_exact(sock, 8))[0]
+            length = struct.unpack("!Q", _recv_exact(sock, 8, buffer))[0]
 
-        mask_key = _recv_exact(sock, 4) if is_masked else b""
-        payload = _recv_exact(sock, length)
+        if length > _MAX_WS_PAYLOAD_BYTES:
+            raise ConnectionError(f"WebSocket frame exceeds safety limit ({length} bytes).")
+
+        mask_key = _recv_exact(sock, 4, buffer) if is_masked else b""
+        payload = _recv_exact(sock, length, buffer)
 
         if is_masked:
             payload = bytes(b ^ mask_key[i % 4] for i, b in enumerate(payload))
@@ -103,6 +121,8 @@ def _recv_ws_text_frame(sock: socket.socket) -> str:
         if opcode == 0x00:  # Continuation frame
             if not in_text_message:
                 continue
+            if len(fragments) + len(payload) > _MAX_WS_PAYLOAD_BYTES:
+                raise ConnectionError("Reassembled WebSocket message exceeds safety limit.")
             fragments.extend(payload)
             if fin:
                 return fragments.decode("utf-8", errors="ignore")
@@ -127,6 +147,7 @@ def cdp_evaluate(
         path = f"{path}?{parsed.query}"
 
     ws_key = base64.b64encode(os.urandom(16)).decode("ascii")
+    expected_accept = _compute_ws_accept(ws_key)
     handshake = (
         f"GET {path} HTTP/1.1\r\n"
         f"Host: {host}:{port}\r\n"
@@ -139,16 +160,32 @@ def cdp_evaluate(
     with socket.create_connection((host, port), timeout=config.NETWORK_TIMEOUT_SEC) as sock:
         sock.sendall(handshake.encode("ascii"))
 
-        # Read HTTP 101 response header
-        resp_header = b""
-        while b"\r\n\r\n" not in resp_header:
+        # Read HTTP 101 response header while preserving any trailing WS frame bytes
+        resp_buf = bytearray()
+        while b"\r\n\r\n" not in resp_buf:
             chunk = sock.recv(1024)
             if not chunk:
                 raise ConnectionError("CDP WebSocket handshake failed.")
-            resp_header += chunk
+            resp_buf.extend(chunk)
+            if len(resp_buf) > _MAX_HTTP_HEADER_BYTES:
+                raise ConnectionError("CDP WebSocket handshake header too large.")
 
-        if b"101" not in resp_header.split(b"\r\n", 1)[0]:
+        header_end = resp_buf.index(b"\r\n\r\n")
+        header_bytes = bytes(resp_buf[:header_end])
+        leftover = bytearray(resp_buf[header_end + 4 :])
+
+        header_lines = header_bytes.decode("iso-8859-1", errors="replace").split("\r\n")
+        status_line = header_lines[0] if header_lines else ""
+        if " 101" not in status_line:
             raise ConnectionError("CDP WebSocket did not return 101 Switching Protocols.")
+
+        headers: dict[str, str] = {}
+        for line in header_lines[1:]:
+            if ":" in line:
+                k, v = line.split(":", 1)
+                headers[k.strip().lower()] = v.strip()
+        if headers.get("sec-websocket-accept") != expected_accept:
+            raise ConnectionError("CDP WebSocket Sec-WebSocket-Accept mismatch.")
 
         req_id = 1
         message = {
@@ -162,8 +199,14 @@ def cdp_evaluate(
         }
         _send_ws_text_frame(sock, json.dumps(message))
 
-        while True:
-            raw_msg = _recv_ws_text_frame(sock)
-            data = json.loads(raw_msg)
-            if data.get("id") == req_id:
-                return data
+        try:
+            while True:
+                raw_msg = _recv_ws_text_frame(sock, leftover)
+                data = json.loads(raw_msg)
+                if data.get("id") == req_id:
+                    return data
+        finally:
+            try:
+                _send_ws_control_frame(sock, 0x08, struct.pack("!H", 1000))
+            except Exception:
+                pass
