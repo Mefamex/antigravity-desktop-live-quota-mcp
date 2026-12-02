@@ -28,12 +28,12 @@ foreach ($item in ($shortcuts | Sort-Object -Property FullName -Unique)) {
         if ($target -notmatch 'antigravity' -or $target -match 'antigravity-ide') {
             continue
         }
-        $args = [string]$sc.Arguments
-        if ($args -match '--remote-debugging-port') {
+        $scArgs = [string]$sc.Arguments
+        if ($scArgs -match '--remote-debugging-port') {
             $already += $item.FullName
             continue
         }
-        $sc.Arguments = ("--remote-debugging-port=0 " + $args).Trim()
+        $sc.Arguments = ("--remote-debugging-port=0 " + $scArgs).Trim()
         $sc.Save()
         $patched += $item.FullName
     } catch {

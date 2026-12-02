@@ -95,11 +95,11 @@ cd antigravity-desktop-live-quota-mcp
 
 ### 2. Tek Komutla Otomatik Kurun
 ```bash
-# MCP kaydını yapar, izinleri ayarlar, 2.33+ kalıcı CDP launcher'ını kurar ve rozeti enjekte eder
+# MCP kaydını yapar, yerel CDP bildirimini gösterir ve 2.33+ CDP launcher kurulumu için [Y/n] sorar
 make install
 ```
 
-> **Antigravity Desktop ≥ 2.33.0 Notu:** Google, Antigravity `2.33.0` sürümünden itibaren varsayılan `--remote-debugging-port=0` anahtarını kapattı. `make install` (veya tek başına `make enable-cdp`) komutu `sudo` gerektirmeden `~/.local/share/applications/antigravity.desktop` ve `~/.local/bin/antigravity` dosyalarını güncellemelerden etkilenmeyecek şekilde ayarlar (sistemdeki gerçek `antigravity` ikili dosyasını `$PATH` üzerinden dinamik olarak çözer). İlk kurulum sonrası çalışan Antigravity Desktop penceresini bir kez tamamen kapatıp yeniden açmanız yeterlidir. Yerel CDP hata ayıklama portunu açmak istemiyorsanız yalnızca MCP kota araçları ve masaüstü bildirimleri için `./install.sh --no-cdp-launcher` kullanabilirsiniz (bkz. Bölüm 8).
+> **Antigravity Desktop ≥ 2.33.0 Notu:** Google, Antigravity `2.33.0` sürümünden itibaren varsayılan `--remote-debugging-port=0` anahtarını kapattı. Etkileşimli kurulumda `make install`, yerel `127.0.0.1` CDP dengesini açıklayıp `[Y/n]` sorar (Enter = evet) ve `sudo` gerektirmeden `~/.local/share/applications/antigravity.desktop` ile `~/.local/bin/antigravity` dosyalarını güncellemelerden etkilenmeyecek şekilde ayarlar. Etkileşimsiz (non-interactive) ortamlarda `--with-cdp` verilmedikçe CDP override kurulmaz. CDP etkinleştirildikten sonra çalışan Antigravity Desktop penceresini bir kez tamamen kapatıp yeniden açmanız yeterlidir. CDP'yi atlamak için `./install.sh --no-cdp` (veya `--no-cdp-launcher`), sonradan MCP'ye dokunmadan geri almak için `make disable-cdp` kullanabilirsiniz (bkz. Bölüm 8).
 
 #### Windows 11 Hızlı Başlangıç (`v1.4.0+`)
 ```powershell
@@ -107,6 +107,8 @@ python -B main.py --enable-cdp-windows
 # Antigravity Desktop uygulamasını tamamen kapatıp yeniden açın, ardından:
 python -B main.py --status
 python -B main.py --inject
+# İsterseniz sonradan kısayollardan CDP bayrağını kaldırmak için:
+python -B main.py --disable-cdp-windows
 ```
 İsteğe bağlı arka plan otomatik başlatma için `scripts\install-windows-startup.cmd` çalıştırılabilir.
 
@@ -170,6 +172,9 @@ make inject
 # Antigravity 2.33+ için kullanıcı-seviyesi kalıcı CDP launcher override kurar
 make enable-cdp
 
+# MCP kaydını koruyarak yönetilen CDP launcher dosyalarını kaldırır
+make disable-cdp
+
 # Masaüstüne örnek bir kritik kota test bildirimi gönderir
 make test-notify
 
@@ -203,7 +208,7 @@ Antigravity içindeki yapay zekâ ajanları (veya herhangi bir MCP stdio istemci
 
 - **Sıfır Dış Ağ Trafiği:** Bu sunucu ve enjekte edilen tarayıcı scripti, hiçbir harici sunucuya veya üçüncü taraf analitik servisine veri göndermez.
 - **Sadece Yerel İletişim (Localhost-Only):** Tüm iletişim yerel makinedeki `127.0.0.1` soketleri ve `language_server` süreciyle sınırlıdır.
-- **Yerel CDP Güvenlik Dengesi (`--remote-debugging-port=0`):** Varsayılan launcher kurulumunun eklediği `--remote-debugging-port=0` bayrağı, `127.0.0.1` loopback arayüzü üzerinde bir DevTools soketi açar. Bu soket ağa kapalı olsa da aynı işletim sistemi kullanıcısı altında çalışan diğer yerel süreçlerin CDP üzerinden (`Runtime.evaluate`) uygulamaya bağlanabilmesine olanak tanır — Antigravity Desktop `2.33.0+` sürümünde uzak hata ayıklamanın varsayılan olarak kapatılmasının nedeni de budur. Sıkı süreç izolasyonu isteyen kullanıcılar `./install.sh --no-cdp-launcher` ile kurulum yapıp `AGY_UI_INJECTION_ENABLED=false` ayarlayabilir; böylece CDP portu açılmadan ve UI enjeksiyonu yapılmadan MCP kota araçları ve arka plan masaüstü bildirimleri bağımsız olarak çalışmaya devam eder. Arka plan izleyicisini tamamen durdurmak için `AGY_ENABLE_NOTIFICATIONS=false` da ayarlayabilirsiniz. Ayrıntılar için [`SECURITY.md`](./SECURITY.md) dosyasına bakın.
+- **Yerel CDP Güvenlik Dengesi (`--remote-debugging-port=0`):** Başlık çubuğunda canlı kota rozeti göstermek için Antigravity'nin `127.0.0.1` loopback arayüzünde `--remote-debugging-port=0` ile başlatılması gerekir (`--remote-allow-origins` eklenmez, dış ağa ve web sayfalarına kapalıdır). Aynı işletim sistemi kullanıcısı altında çalışan diğer yerel süreçler CDP (`Runtime.evaluate`) üzerinden bağlanabilir; ancak kişisel geliştirici makinelerinde bu kullanıcıyla çalışan kötü amaçlı bir yerel süreç Antigravity'ye veya CDP'ye ihtiyaç duymadan zaten yerel dosyalara ve erişimlere sahip olduğundan bu risk canlı kota barı için genel olarak kabul edilebilir düzeydedir. `make install` bu bilgilendirmeyi gösterip CDP başlatıcısını kurmadan önce `[Y/n]` (varsayılan `Y`) sorar; etkileşimsiz ortamlarda `--with-cdp` verilmedikçe CDP açılmaz. `./install.sh --no-cdp` veya `make disable-cdp` (Windows'ta `python -B main.py --disable-cdp-windows`) kullanıldığında `mcp_config.json` içine `AGY_UI_INJECTION_ENABLED=false` otomatik işlenir; böylece MCP kota araçları ve masaüstü bildirimleri bağımsız olarak çalışmaya devam eder (`make enable-cdp` tekrar açar). Arka plan izleyicisini tamamen durdurmak için `AGY_ENABLE_NOTIFICATIONS=false` da ayarlayabilirsiniz. Ayrıntılar için [`SECURITY.md`](./SECURITY.md) dosyasına bakın.
 - **Stdout Akış İzolasyonu:** JSON-RPC 2.0 protokol bütünlüğünü bozmamak için `stdout` akışına kesinlikle log basılmaz; tüm operasyonel loglar `sys.stderr` üzerinden yürütülür.
 - **Sıfır İkili Dosya Değişikliği:** Antigravity Desktop ikili dosyalarına (`binary patch`) dokunulmaz; yalnızca Chrome DevTools Protocol (`Runtime.evaluate`) üzerinden arayüz manipülasyonu yapılır.
 

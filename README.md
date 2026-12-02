@@ -110,11 +110,11 @@ cd antigravity-desktop-live-quota-mcp
 
 ### 2. Install with one command
 ```bash
-# Registers the MCP server, sets permissions, installs the persistent CDP launcher (2.33+) and injects the badge
+# Registers the MCP server, displays the local CDP notice, and asks [Y/n] before installing the 2.33+ CDP launcher
 make install
 ```
 
-> **Note for Antigravity Desktop ≥ 2.33.0:** starting with `2.33.0`, Google turned off the default `--remote-debugging-port=0` switch. `make install` (or `make enable-cdp` on its own) sets up `~/.local/share/applications/antigravity.desktop` and `~/.local/bin/antigravity` so they survive app updates — no `sudo` needed. After the first install, fully close and reopen Antigravity Desktop once. If you don't want to open the local CDP debugging port, use `./install.sh --no-cdp-launcher` to get only the MCP quota tools and desktop notifications (see [Section 8](#8-security--privacy)).
+> **Note for Antigravity Desktop ≥ 2.33.0:** starting with `2.33.0`, Google turned off the default `--remote-debugging-port=0` switch. During interactive installation, `make install` explains the local `127.0.0.1` CDP trade-off and asks `[Y/n]` (default `Y` on Enter) before configuring `~/.local/share/applications/antigravity.desktop` and `~/.local/bin/antigravity` — no `sudo` needed. Non-interactive shells skip CDP overrides unless `--with-cdp` is passed. After enabling CDP, fully close and reopen Antigravity Desktop once. You can skip CDP with `./install.sh --no-cdp` (alias: `--no-cdp-launcher`), or remove the CDP launcher anytime without touching MCP via `make disable-cdp` (see [Section 8](#8-security--privacy)).
 
 #### Windows 11 quick start (`v1.4.0+`)
 ```powershell
@@ -122,6 +122,8 @@ python -B main.py --enable-cdp-windows
 # Fully close and reopen Antigravity Desktop, then:
 python -B main.py --status
 python -B main.py --inject
+# To undo the shortcut CDP flag later while keeping MCP tools:
+python -B main.py --disable-cdp-windows
 ```
 To start it automatically in the background, run `scripts\install-windows-startup.cmd`.
 
@@ -177,6 +179,7 @@ make help           # List all targets with descriptions
 make status         # Print the live quota report and open windows as JSON
 make inject         # Force-inject the badge into the open Antigravity window
 make enable-cdp     # Install the user-level persistent CDP launcher (2.33+)
+make disable-cdp    # Remove managed CDP launcher overrides (keep MCP registered)
 make test-notify    # Send a sample critical-quota desktop notification
 make test           # Run cold start, leader lock, failover and injection tests
 make verify         # Clean build leftovers and run the full test chain (pre-commit/push)
@@ -201,7 +204,7 @@ AI agents in Antigravity (or any MCP stdio client) can call these tools:
 
 - **No external network traffic:** neither the server nor the injected script sends data to any external server or analytics service.
 - **Localhost only:** all communication stays on `127.0.0.1` sockets and the local `language_server` process.
-- **The local CDP trade-off (`--remote-debugging-port=0`):** the default launcher adds this flag, which opens a DevTools socket on the `127.0.0.1` loopback interface. It is not reachable from the network, but other local processes running as the same OS user could connect to the app over CDP (`Runtime.evaluate`) — which is why Antigravity `2.33.0+` turned remote debugging off by default. If you want strict process isolation without opening any CDP debug port, install with `./install.sh --no-cdp-launcher` and set `AGY_UI_INJECTION_ENABLED=false`: UI injection is disabled while MCP quota tools and background desktop notifications continue working independently. Set `AGY_ENABLE_NOTIFICATIONS=false` as well to stop the background watcher completely. See [`SECURITY.md`](./SECURITY.md) for details.
+- **The local CDP trade-off (`--remote-debugging-port=0`):** showing the live badge inside the Antigravity title bar requires launching Antigravity with `--remote-debugging-port=0` on `127.0.0.1` (without `--remote-allow-origins`, so it is inaccessible from the network or web pages). Other local processes running under the same OS user could attach via CDP (`Runtime.evaluate`), though on a personal dev machine a malicious local process running as your user already has broad local access without needing Antigravity — making this trade-off generally acceptable for the live badge. `make install` displays this notice and prompts `[Y/n]` (default `Y`) before configuring any CDP launcher override, while non-interactive runs skip CDP unless `--with-cdp` is passed. Skipping CDP (`./install.sh --no-cdp`) or running `make disable-cdp` automatically sets `AGY_UI_INJECTION_ENABLED=false` in `mcp_config.json` so MCP quota tools and background desktop notifications continue working independently (`make enable-cdp` re-enables it). Set `AGY_ENABLE_NOTIFICATIONS=false` as well to stop the background watcher completely. See [`SECURITY.md`](./SECURITY.md) for details.
 - **Clean stdout:** nothing is logged to `stdout`, so the JSON-RPC 2.0 stream stays intact; all logs go to `sys.stderr`.
 - **No binary patching:** Antigravity Desktop's binaries are never modified; the UI is changed only through the Chrome DevTools Protocol (`Runtime.evaluate`).
 

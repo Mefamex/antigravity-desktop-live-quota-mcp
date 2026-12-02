@@ -3,9 +3,11 @@
 # antigravity-desktop-live-quota-mcp — One-Command Auto-Installer (install.sh)
 #
 # Usage:
-#   ./install.sh                    # MCP registration + 2.33+ persistent CDP launcher + injection
+#   ./install.sh                    # MCP registration + interactive [Y/n] prompt for CDP launcher
+#   ./install.sh --with-cdp         # MCP registration + 2.33+ persistent CDP launcher (non-interactive)
+#   ./install.sh --no-cdp           # MCP registration only (skip CDP launcher; alias: --no-cdp-launcher)
 #   ./install.sh --cdp-only         # User-level CDP launcher setup only
-#   ./install.sh --no-cdp-launcher  # MCP registration and injection only
+#   ./install.sh --disable-cdp      # Remove managed CDP launcher overrides (keep MCP registered)
 # ============================================================================
 
 set -euo pipefail
@@ -18,17 +20,32 @@ SERVER_KEY="antigravity-desktop-live-quota-mcp"
 MARKER="managed-by: antigravity-desktop-live-quota-mcp"
 
 CDP_ONLY=0
-NO_CDP_LAUNCHER=0
+DISABLE_CDP=0
+CDP_MODE="prompt" # prompt | with | without
 for arg in "$@"; do
     case "${arg}" in
         --cdp-only)
             CDP_ONLY=1
             ;;
-        --no-cdp-launcher)
-            NO_CDP_LAUNCHER=1
+        --disable-cdp)
+            DISABLE_CDP=1
+            ;;
+        --with-cdp)
+            if [[ "${CDP_MODE}" == "without" ]]; then
+                echo "[ERROR] Cannot combine --with-cdp and --no-cdp/--no-cdp-launcher." >&2
+                exit 2
+            fi
+            CDP_MODE="with"
+            ;;
+        --no-cdp|--no-cdp-launcher)
+            if [[ "${CDP_MODE}" == "with" ]]; then
+                echo "[ERROR] Cannot combine --with-cdp and --no-cdp/--no-cdp-launcher." >&2
+                exit 2
+            fi
+            CDP_MODE="without"
             ;;
         -h|--help)
-            sed -n '2,9p' "$0"
+            sed -n '2,12p' "$0"
             exit 0
             ;;
         *)
@@ -37,6 +54,11 @@ for arg in "$@"; do
             ;;
     esac
 done
+
+if [[ "${CDP_ONLY}" -eq 1 && "${DISABLE_CDP}" -eq 1 ]]; then
+    echo "[ERROR] Cannot combine --cdp-only and --disable-cdp." >&2
+    exit 2
+fi
 
 resolve_system_antigravity_bin() {
     local user_bin_dir="${1:-${HOME}/.local/bin}"
@@ -198,12 +220,116 @@ EOF
     fi
 }
 
+print_cdp_security_notice() {
+    echo "--------------------------------------------------------------------"
+    echo "ℹ️  Live Title-Bar Badge (Local CDP) Notice:"
+    echo "   Showing the live quota badge inside Antigravity Desktop >= 2.33.0"
+    echo "   requires launching it with --remote-debugging-port=0 on 127.0.0.1"
+    echo "   (no --remote-allow-origins; inaccessible from the network/web)."
+    echo "   Other local processes under your OS user could attach via CDP,"
+    echo "   though a malicious local process running as your user already has"
+    echo "   broad local access without Antigravity; on a personal dev machine"
+    echo "   this trade-off is generally acceptable. Undo anytime: make disable-cdp"
+}
+
+sync_mcp_ui_injection() {
+    local enabled="${1:-1}"
+    [[ -f "${MCP_CONFIG}" ]] || return 0
+    python3 -B - "${MCP_CONFIG}" "${SERVER_KEY}" "${enabled}" <<'PYEOF'
+import json
+import sys
+
+config_file, server_key, enabled_flag = sys.argv[1:4]
+enabled = enabled_flag == "1"
+try:
+    with open(config_file, "r", encoding="utf-8") as f:
+        data = json.load(f)
+except Exception:
+    sys.exit(0)
+
+servers = data.get("mcpServers")
+if not isinstance(servers, dict) or server_key not in servers or not isinstance(servers[server_key], dict):
+    sys.exit(0)
+
+entry = servers[server_key]
+env = entry.get("env")
+if not isinstance(env, dict):
+    env = {}
+
+if enabled:
+    if str(env.get("AGY_UI_INJECTION_ENABLED", "")).lower() in ("false", "0", "no"):
+        env.pop("AGY_UI_INJECTION_ENABLED", None)
+    if env:
+        entry["env"] = env
+    else:
+        entry.pop("env", None)
+else:
+    env["AGY_UI_INJECTION_ENABLED"] = "false"
+    entry["env"] = env
+
+with open(config_file, "w", encoding="utf-8") as f:
+    json.dump(data, f, indent=2, ensure_ascii=False)
+    f.write("\n")
+PYEOF
+}
+
+remove_cdp_launcher() {
+    echo "--------------------------------------------------------------------"
+    echo "🧹 Removing managed CDP launcher overrides (keeping MCP registration)..."
+
+    local user_app_dir="${HOME}/.local/share/applications"
+    local user_desktop="${user_app_dir}/antigravity.desktop"
+    local user_bin="${HOME}/.local/bin/antigravity"
+    local removed_any=0
+
+    if [[ -f "${user_desktop}" ]] && head -c 1024 "${user_desktop}" 2>/dev/null | tr -d '\0' | grep -qF "${MARKER}"; then
+        rm -f "${user_desktop}"
+        removed_any=1
+        if [[ -f "${user_desktop}.bak" ]]; then
+            mv "${user_desktop}.bak" "${user_desktop}"
+            echo "[INFO] Restored previous desktop launcher from backup -> ${user_desktop}"
+        else
+            echo "[INFO] Removed managed desktop launcher -> ${user_desktop}"
+        fi
+    fi
+
+    if [[ -f "${user_bin}" ]] && head -c 1024 "${user_bin}" 2>/dev/null | tr -d '\0' | grep -qF "${MARKER}"; then
+        rm -f "${user_bin}"
+        removed_any=1
+        echo "[INFO] Removed managed CLI wrapper -> ${user_bin}"
+    fi
+
+    if [[ "${removed_any}" -eq 1 ]]; then
+        if command -v update-desktop-database >/dev/null 2>&1; then
+            update-desktop-database "${user_app_dir}" >/dev/null 2>&1 || true
+        fi
+        if command -v kbuildsycoca6 >/dev/null 2>&1; then
+            kbuildsycoca6 --noincremental >/dev/null 2>&1 || kbuildsycoca6 >/dev/null 2>&1 || true
+        fi
+    else
+        echo "[INFO] No managed CDP launcher overrides were found."
+    fi
+}
+
 echo "===================================================================="
 echo "⚡ Starting ${SERVER_KEY} Installation..."
 echo "===================================================================="
 
+if [[ "${DISABLE_CDP}" -eq 1 ]]; then
+    remove_cdp_launcher
+    sync_mcp_ui_injection 0
+    echo "===================================================================="
+    echo "✨ Managed CDP launcher overrides removed!"
+    echo "MCP quota tools and desktop notifications remain active (AGY_UI_INJECTION_ENABLED=false)."
+    echo "Fully quit and reopen Antigravity Desktop to close any active CDP port."
+    echo "===================================================================="
+    exit 0
+fi
+
 if [[ "${CDP_ONLY}" -eq 1 ]]; then
+    print_cdp_security_notice
     setup_cdp_launcher
+    sync_mcp_ui_injection 1
     echo "===================================================================="
     echo "✨ CDP launcher configuration complete!"
     echo "Note: If Antigravity Desktop is already running, fully quit and reopen"
@@ -222,7 +348,7 @@ chmod +x "${TARGET_MAIN}"
 # 2. Configuration directory check
 mkdir -p "${CONFIG_DIR}"
 
-# 3. Automatic registration in mcp_config.json
+# 3. Automatic registration in mcp_config.json (preserving any existing user env vars)
 python3 -B - "${MCP_CONFIG}" "${TARGET_MAIN}" "${SERVER_KEY}" <<'PYEOF'
 import sys, json, os, shutil
 
@@ -243,29 +369,64 @@ servers = data.setdefault("mcpServers", {})
 # Remove legacy short name if present
 servers.pop("antigravity-quota", None)
 
-servers[server_key] = {
+existing_entry = servers.get(server_key)
+existing_env = existing_entry.get("env") if isinstance(existing_entry, dict) else None
+
+entry = {
     "command": "python3",
     "args": ["-B", main_script],
-    "disabled": False
+    "disabled": False,
 }
+if isinstance(existing_env, dict) and existing_env:
+    entry["env"] = existing_env
+
+servers[server_key] = entry
 
 with open(config_file, "w", encoding="utf-8") as f:
     json.dump(data, f, indent=2, ensure_ascii=False)
+    f.write("\n")
 
 print(f"[SUCCESS] Registered '{server_key}' MCP server in {config_file}.")
 PYEOF
 
 # 4. Persistent CDP launcher setup for Antigravity >= 2.33.0
-if [[ "${NO_CDP_LAUNCHER}" -eq 0 ]]; then
+CDP_ENABLED_THIS_RUN=0
+if [[ "${CDP_MODE}" == "with" ]]; then
+    print_cdp_security_notice
     setup_cdp_launcher
+    CDP_ENABLED_THIS_RUN=1
+elif [[ "${CDP_MODE}" == "without" ]]; then
+    echo "--------------------------------------------------------------------"
+    echo "ℹ️  Skipping CDP launcher setup (--no-cdp). MCP quota tools and desktop"
+    echo "   notifications work without CDP. Enable the badge anytime with: make enable-cdp"
+else
+    print_cdp_security_notice
+    if [[ -t 0 ]]; then
+        read -r -p "Enable persistent CDP launcher for the live title-bar badge? [Y/n]: " cdp_reply || cdp_reply=""
+        case "${cdp_reply}" in
+            ""|[Yy]|[Yy][Ee][Ss])
+                setup_cdp_launcher
+                CDP_ENABLED_THIS_RUN=1
+                ;;
+            *)
+                echo "[INFO] Skipped CDP launcher setup. You can enable it later with: make enable-cdp"
+                ;;
+        esac
+    else
+        echo "[INFO] Non-interactive shell detected; skipping CDP launcher override by default."
+        echo "       Run './install.sh --with-cdp' or 'make enable-cdp' to enable the live badge."
+    fi
 fi
 
-# 5. Immediately test live window injection and inspect CDP status
-echo "--------------------------------------------------------------------"
-echo "🔍 Attempting badge injection into active Antigravity Desktop window..."
-python3 -B "${TARGET_MAIN}" --inject || true
+sync_mcp_ui_injection "${CDP_ENABLED_THIS_RUN}"
 
-PYTHONPATH="${SCRIPT_DIR}" python3 -B - <<'PYEOF'
+# 5. Test live window injection if CDP launcher was enabled (or CDP is already active)
+if [[ "${CDP_ENABLED_THIS_RUN}" -eq 1 ]]; then
+    echo "--------------------------------------------------------------------"
+    echo "🔍 Attempting badge injection into active Antigravity Desktop window..."
+    python3 -B "${TARGET_MAIN}" --inject || true
+
+    PYTHONPATH="${SCRIPT_DIR}" python3 -B - <<'PYEOF'
 from src.discovery import diagnose_cdp_status
 
 diag = diagnose_cdp_status()
@@ -277,9 +438,15 @@ if not diag.get("cdp_available") and diag.get("reason") == "cdp_disabled_in_anti
     print("    The persistent launcher has been configured; please fully quit and")
     print("    reopen Antigravity Desktop once for the badge to appear.")
 PYEOF
+fi
 
 echo "--------------------------------------------------------------------"
 echo "✨ Installation complete!"
-echo "Whenever Antigravity Desktop or agy CLI starts, this MCP server will"
-echo "launch automatically and attach the live quota badge to the title bar."
+if [[ "${CDP_ENABLED_THIS_RUN}" -eq 1 ]]; then
+    echo "Whenever Antigravity Desktop or agy CLI starts, this MCP server will"
+    echo "launch automatically and attach the live quota badge to the title bar."
+else
+    echo "MCP quota tools and desktop notifications are ready (without CDP overrides)."
+    echo "To enable the live title-bar badge later, run: make enable-cdp"
+fi
 echo "===================================================================="

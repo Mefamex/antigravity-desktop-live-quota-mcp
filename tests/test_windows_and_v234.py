@@ -380,6 +380,7 @@ class TestDecoupledWatcherAndGuards(unittest.TestCase):
         self.assertTrue(by_name["get_instance_status"]["annotations"]["readOnlyHint"])
         self.assertTrue(by_name["clean_scratch_cache"]["annotations"]["destructiveHint"])
         self.assertIs(by_name["clean_scratch_cache"]["inputSchema"]["properties"]["dry_run"]["default"], True)
+        self.assertEqual(by_name["clean_scratch_cache"]["inputSchema"]["properties"]["older_than_hours"]["default"], 24)
 
         fake_lock = MagicMock()
         fake_lock.is_leader = True
@@ -387,7 +388,7 @@ class TestDecoupledWatcherAndGuards(unittest.TestCase):
         with patch.object(mcp_stdio, "clean_scratch_cache", return_value={"ok": True}) as clean_mock:
             is_err, _ = mcp_stdio._handle_tool_call("clean_scratch_cache", {}, fake_lock)
         self.assertFalse(is_err)
-        clean_mock.assert_called_once_with(older_than_hours=0.0, dry_run=True)
+        clean_mock.assert_called_once_with(older_than_hours=24.0, dry_run=True)
 
         with patch.object(mcp_stdio, "diagnose_cdp_status", return_value={"cdp_available": False}):
             is_err, status = mcp_stdio._handle_tool_call("get_instance_status", {}, fake_lock)
@@ -583,6 +584,114 @@ const sandbox = {
             ["node", "-e", harness, js_code], text=True, capture_output=True, timeout=15
         )
         self.assertEqual(proc.returncode, 0, proc.stderr + proc.stdout)
+
+
+class TestInstallerCdpControls(unittest.TestCase):
+    """Verifies install.sh consent/non-interactive safety, --disable-cdp, and Windows disable_cdp."""
+
+    @unittest.skipIf(sys.platform == "win32", "install.sh is a POSIX bash script")
+    def test_install_sh_non_interactive_with_cdp_and_disable_cdp(self) -> None:
+        repo_root = Path(__file__).resolve().parent.parent
+        install_sh = repo_root / "install.sh"
+
+        # 1. Syntax check
+        syntax = subprocess.run(["bash", "-n", str(install_sh)], capture_output=True, text=True, timeout=5)
+        self.assertEqual(syntax.returncode, 0, syntax.stderr)
+
+        # 2. Conflicting flags fail with exit code 2
+        conflict = subprocess.run(
+            ["bash", str(install_sh), "--with-cdp", "--no-cdp"],
+            capture_output=True,
+            text=True,
+            timeout=5,
+        )
+        self.assertEqual(conflict.returncode, 2)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            fake_home = Path(tmp) / "home"
+            fake_sys_bin = Path(tmp) / "sysbin"
+            fake_home.mkdir()
+            fake_sys_bin.mkdir()
+            fake_bin = fake_sys_bin / "antigravity"
+            fake_bin.write_text("#!/usr/bin/env bash\nexit 0\n", encoding="utf-8")
+            fake_bin.chmod(0o755)
+
+            env = {
+                "HOME": str(fake_home),
+                "PATH": f"{fake_sys_bin}:/usr/bin:/bin",
+            }
+            user_bin = fake_home / ".local" / "bin" / "antigravity"
+            mcp_cfg = fake_home / ".gemini" / "config" / "mcp_config.json"
+
+            # 3. Non-interactive default skips CDP overrides, registers MCP, and sets AGY_UI_INJECTION_ENABLED=false
+            r_non_int = subprocess.run(
+                ["bash", str(install_sh)],
+                stdin=subprocess.DEVNULL,
+                env=env,
+                capture_output=True,
+                text=True,
+                timeout=15,
+            )
+            self.assertEqual(r_non_int.returncode, 0, r_non_int.stderr + r_non_int.stdout)
+            self.assertTrue(mcp_cfg.is_file())
+            self.assertFalse(user_bin.exists())
+            cfg_after_skip = json.loads(mcp_cfg.read_text(encoding="utf-8"))
+            entry = cfg_after_skip["mcpServers"]["antigravity-desktop-live-quota-mcp"]
+            self.assertEqual(entry.get("env", {}).get("AGY_UI_INJECTION_ENABLED"), "false")
+
+            # Add a custom user env var to verify it is preserved across enable/disable
+            entry["env"]["AGY_LOG_LEVEL"] = "DEBUG"
+            mcp_cfg.write_text(json.dumps(cfg_after_skip, indent=2), encoding="utf-8")
+
+            # 4. --cdp-only installs managed CLI wrapper and clears AGY_UI_INJECTION_ENABLED=false
+            r_enable = subprocess.run(
+                ["bash", str(install_sh), "--cdp-only"],
+                stdin=subprocess.DEVNULL,
+                env=env,
+                capture_output=True,
+                text=True,
+                timeout=15,
+            )
+            self.assertEqual(r_enable.returncode, 0, r_enable.stderr + r_enable.stdout)
+            self.assertTrue(user_bin.is_file())
+            self.assertIn("managed-by: antigravity-desktop-live-quota-mcp", user_bin.read_text(encoding="utf-8"))
+            cfg_after_enable = json.loads(mcp_cfg.read_text(encoding="utf-8"))
+            en_env = cfg_after_enable["mcpServers"]["antigravity-desktop-live-quota-mcp"].get("env", {})
+            self.assertNotIn("AGY_UI_INJECTION_ENABLED", en_env)
+            self.assertEqual(en_env.get("AGY_LOG_LEVEL"), "DEBUG")
+
+            # 5. --disable-cdp removes managed wrapper, preserves MCP & custom env, and sets AGY_UI_INJECTION_ENABLED=false
+            r_disable = subprocess.run(
+                ["bash", str(install_sh), "--disable-cdp"],
+                stdin=subprocess.DEVNULL,
+                env=env,
+                capture_output=True,
+                text=True,
+                timeout=15,
+            )
+            self.assertEqual(r_disable.returncode, 0, r_disable.stderr + r_disable.stdout)
+            self.assertFalse(user_bin.exists())
+            self.assertTrue(mcp_cfg.is_file())
+            cfg_data = json.loads(mcp_cfg.read_text(encoding="utf-8"))
+            dis_env = cfg_data["mcpServers"]["antigravity-desktop-live-quota-mcp"].get("env", {})
+            self.assertEqual(dis_env.get("AGY_UI_INJECTION_ENABLED"), "false")
+            self.assertEqual(dis_env.get("AGY_LOG_LEVEL"), "DEBUG")
+
+    def test_disable_cdp_windows_invokes_ps_script(self) -> None:
+        with patch.object(windows_setup.sys, "platform", "linux"):
+            res_linux = windows_setup.disable_cdp_windows()
+        self.assertFalse(res_linux["ok"])
+        self.assertIn("--disable-cdp-windows", res_linux["error"])
+
+        fake_out = json.dumps({"ok": True, "cleaned": ["Antigravity.lnk"], "unchanged": [], "errors": []}).encode("utf-8")
+        with patch.object(windows_setup.sys, "platform", "win32"), patch.object(
+            windows_setup.subprocess, "check_output", return_value=fake_out
+        ) as check_mock:
+            res_win = windows_setup.disable_cdp_windows()
+        self.assertTrue(res_win["ok"])
+        self.assertEqual(res_win["cleaned"], ["Antigravity.lnk"])
+        cmd = check_mock.call_args.args[0]
+        self.assertTrue(cmd[-1].endswith("disable-cdp.ps1"))
 
 
 if __name__ == "__main__":

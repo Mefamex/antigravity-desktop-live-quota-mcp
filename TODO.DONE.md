@@ -4,6 +4,20 @@
 
 ---
 
+### [2026-12-02 23:51] — 34. Şeffaf CDP Onay Akışı ve Geri Alma (`disable-cdp`)
+- **Etkileşimli Kurulum, Otomatik `mcp_config.json` Senkronu & Güvenli Non-Interactive Varsayılan (`install.sh`):**
+  - `install.sh` kurulum sırasında yerel `127.0.0.1` CDP dengesini ve gerçekçi yerel tehdit modeli bağlamını açıklayan bilgilendirme notu gösterir ve etkileşimli terminalde `[Y/n]` onayı sorar (Enter = canlı rozet dahil kurulum, `n` = sadece MCP + masaüstü bildirimleri).
+  - Etkileşimsiz (non-interactive) kabuklarda sessizce CDP açılmaz; otomasyon için `--with-cdp` ve `--no-cdp` (`--no-cdp-launcher` alias) bayrakları eklendi.
+  - `--disable-cdp` bayrağı ve `Makefile`'a `make disable-cdp` hedefi eklendi (MCP kaydına dokunmadan yalnızca marker'lı `.desktop` ve `~/.local/bin/antigravity` wrapper'ını temizler, varsa `.bak` yedeğini geri yükler).
+  - `sync_mcp_ui_injection()` ile CDP kapatıldığında (`n`, `--no-cdp`, `--disable-cdp`, non-interactive) `mcp_config.json` içine `AGY_UI_INJECTION_ENABLED=false` otomatik yazılır (mevcut kullanıcı env değişkenleri korunur); `--with-cdp` / `make enable-cdp` çalıştırıldığında geri açılır.
+- **Aktif Oturum Koruması (`src/mcp_stdio.py`):**
+  - `clean_scratch_cache` MCP aracında `older_than_hours` varsayılanı `0` → `24` saate çıkarılarak aktif oturumların ara çıktılarının kazara silinmesi önlendi.
+- **Windows CDP Geri Alma (`scripts/disable-cdp.ps1`, `scripts/enable-cdp.ps1`, `src/windows_setup.py`, `main.py`):**
+  - Windows `.lnk` kısayollarındaki `--remote-debugging-port` bayrağını yanındaki diğer bayraklara dokunmadan (`(?:=\S+|\s+\d+)?`, `$scArgs`) temizleyen `scripts/disable-cdp.ps1` ve `python -B main.py --disable-cdp-windows` eklendi.
+- **Dokümantasyon & Testler:** `README.md`, `README.tr.md`, `SECURITY.md` güncellendi; izole `HOME` üzerinde `install.sh` (`--with-cdp`, `--no-cdp`, `--disable-cdp`, non-interactive) ve `disable_cdp_windows` testleri eklendi.
+
+---
+
 ### [2026-12-02 23:25] — 33. v1.5.0 Sonrası Öz-İnceleme Düzeltmeleri
 - **MCP Hata Semantiği (`src/mcp_stdio.py`):** MCP 2025-11-25 (SEP-1303) gereği argüman doğrulama hataları artık JSON-RPC `-32602` yerine `isError: true` tool sonucu olarak dönüyor (model hatayı görüp düzeltebilir); bilinmeyen tool adı ise `-32602` protokol hatası. Boolean argümanlar sıkı tip kontrollü (`"false"`/`""`/`0` gibi boolean dışı değerler artık sessizce `bool()` ile dönüştürülemiyor), şemada olmayan argümanlar reddediliyor, `older_than_hours` için `NaN`/`inf`/`bool` engellendi.
 - **Rate-Limit Doğruluğu (`src/quota_client.py`, `src/ui_payload.py`):** `force_refresh` bekleme slotu karar anında atomik olarak ayrılıyor (eşzamanlı çağrı yarışı kapandı); hem Python hem rozet tıklamasında başarısız istekler de bekleme süresine tabi.

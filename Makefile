@@ -9,7 +9,7 @@
 # =============================================================================
 
 .DEFAULT_GOAL := help
-.PHONY: help install reinstall update run status inject test-notify test verify clean clean-scratch delCache remove enable-cdp
+.PHONY: help install reinstall update run status inject test-notify test verify clean clean-scratch delCache remove enable-cdp disable-cdp
 
 help: ## List available targets and their descriptions
 	@echo "Usage: make [target]"
@@ -20,7 +20,7 @@ help: ## List available targets and their descriptions
 
 # --- 1. INSTALL & LIFECYCLE (Mandatory Targets) ---
 
-install: ## Register the MCP server in mcp_config.json and inject the badge
+install: ## Register the MCP server and interactively configure the live badge
 	@echo "==> Installing antigravity-desktop-live-quota-mcp..."
 	@chmod +x install.sh
 	@./install.sh
@@ -28,6 +28,10 @@ install: ## Register the MCP server in mcp_config.json and inject the badge
 enable-cdp: ## Install user-level CDP launcher override for Antigravity Desktop 2.33+
 	@chmod +x install.sh
 	@./install.sh --cdp-only
+
+disable-cdp: ## Remove managed CDP launcher overrides while keeping MCP registered
+	@chmod +x install.sh
+	@./install.sh --disable-cdp
 
 reinstall: remove install ## Remove existing installation and perform a clean reinstall
 	@echo "==> Reinstall complete."
@@ -68,13 +72,8 @@ export _REMOVE_MCP_PY
 remove: ## Remove MCP registration from mcp_config.json and managed launcher files
 	@echo "==> Removing MCP registration..."
 	@python3 -B -c "$$_REMOVE_MCP_PY" || true
-	@for f in "$(HOME)/.local/share/applications/antigravity.desktop" "$(HOME)/.local/bin/antigravity"; do \
-		if [ -f "$$f" ] && head -c 1024 "$$f" 2>/dev/null | tr -d '\0' | grep -qF "managed-by: antigravity-desktop-live-quota-mcp"; then \
-			rm -f "$$f" && echo "[INFO] Removed -> $$f"; \
-		fi; \
-	done
-	@command -v update-desktop-database >/dev/null 2>&1 && update-desktop-database "$(HOME)/.local/share/applications" >/dev/null 2>&1 || true
-	@command -v kbuildsycoca6 >/dev/null 2>&1 && kbuildsycoca6 --noincremental >/dev/null 2>&1 || true
+	@chmod +x install.sh
+	@./install.sh --disable-cdp
 	@make clean
 	@echo "==> Removal complete."
 

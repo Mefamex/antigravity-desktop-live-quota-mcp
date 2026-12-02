@@ -151,8 +151,8 @@ TOOLS_SCHEMA: list[dict[str, Any]] = [
                 },
                 "older_than_hours": {
                     "type": "number",
-                    "description": "Only target scratch files older than this many hours (0 means all; use e.g. 24 to preserve active sessions).",
-                    "default": 0,
+                    "description": "Only target scratch files older than this many hours (default: 24 to preserve active sessions; pass 0 to include all).",
+                    "default": 24,
                 },
             },
             "additionalProperties": False,
@@ -237,7 +237,7 @@ def _handle_tool_call(
 
     if name == "clean_scratch_cache":
         dry_run = _get_bool_arg(arguments, "dry_run", True)
-        raw_hours = arguments.get("older_than_hours", 0.0)
+        raw_hours = arguments.get("older_than_hours", 24.0)
         if isinstance(raw_hours, bool) or not isinstance(raw_hours, (int, float)):
             raise ToolInputError(f"'older_than_hours' must be a number, got {raw_hours!r}.")
         older_than_hours = float(raw_hours)
