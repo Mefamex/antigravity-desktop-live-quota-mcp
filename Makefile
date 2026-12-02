@@ -34,6 +34,7 @@ reinstall: remove install ## Remove existing installation and perform a clean re
 
 update: clean ## Zero dependencies; clean bytecode and run verification tests
 	@echo "==> Updating and verifying project components..."
+	@python3 -B -m unittest discover -s tests -p "test_*.py" -v
 	@python3 -B tests/verify_all.py
 	@echo "==> Update and verification complete."
 
@@ -91,7 +92,8 @@ inject: ## Immediately inject the badge into open Antigravity Desktop windows
 test-notify: ## Send a sample critical quota test desktop notification
 	@python3 -B main.py --test-notify
 
-test: ## Run cold-start, multi-instance lock, failover, and CDP tests
+test: ## Run unit tests plus cold-start, multi-instance lock, failover, and CDP tests
+	@python3 -B -m unittest discover -s tests -p "test_*.py" -v
 	@python3 -B tests/verify_all.py
 
 verify: clean test ## Run full cleanup and verification chain before Commit/Push

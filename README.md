@@ -54,7 +54,7 @@ The badge is injected into the title bar (`[data-testid="title-menu-bar"]`) over
 
 - **Cold start:** `~56–68 ms` (about 6× faster than the official Python MCP SDK).
 - **Memory:** `~9–12 MB RAM` (no extra runtime or virtualenv).
-- **External dependencies:** `0` (standard library only: `socket`, `fcntl`, `struct`, `urllib`).
+- **External dependencies:** `0` (standard library only: `socket`, `fcntl`/`msvcrt`, `struct`, `urllib`).
 - **UI footprint:** `~400 px` wide, `24 px` tall — does not squeeze the title bar controls.
 
 ---
@@ -76,13 +76,13 @@ The badge is injected into the title bar (`[data-testid="title-menu-bar"]`) over
 
 ## 3. Key Features
 
-* **All 5 quota types in one place:** `⚡G` (Gemini Flash/Pro and others, 5-hour and weekly), `Ar` (Gemini Argon, weekly) and `C` (Claude/GPT, 5-hour and weekly), tracked at the same time.
+* **All active quota groups in one place:** tracks `⚡G` (Gemini Models, 5-hour and weekly) and `C` (Claude/GPT, 5-hour and weekly) simultaneously, and dynamically adds `Ar` whenever a separate Argon quota group is reported by the backend.
 * **Live reset countdowns:** computed from `resetTime` instead of static labels (`0:50h`, `6.8d`, `7.0d`). A local DOM loop (every 5 s) ticks the timers without any network traffic.
 * **Active model highlight:** the model used in the current chat is matched against the API's `quota.groups[].description` / `displayName` (with keyword fallback so new models are picked up automatically), and its label (`⚡G:`, `Ar:`, `C:`) is highlighted with a bright pill and soft glow.
 * **Click to force refresh:** clicking the badge sends `{ forceRefresh: true }` to refresh the language server's cache. A monotonic sequence (`fetchSeq`) stops stale responses from overwriting fresh data.
 * **Rate-limit friendly:** background polling is tuned to avoid cloud rate limits (`60 s` browser loop, `120 s` notification check, no double refresh while the badge is active), and the working `language_server` endpoint is cached for instant local calls.
 * **Full RFC-6455 WebSocket client, no dependencies:** reassembles fragmented frames and handles `Ping`/`Pong`/`Close` control frames. The in-page `MutationObserver` is debounced with `requestAnimationFrame` to avoid needless re-injection on React re-renders.
-* **Multi-window safe:** an OS file lock (`fcntl.flock`) elects a single `LEADER` when several windows or CLIs run. Others wait in `STANDBY` and take over automatically if the leader exits.
+* **Multi-window safe:** a cross-platform OS file lock (`fcntl.flock` on Linux, `msvcrt.locking` on Windows) elects a single `LEADER` when several windows or CLIs run. Others wait in `STANDBY` and take over automatically if the leader exits.
 * **Responsive styling:** `clamp(6px, 1vw, 12px)` and `flex-shrink: 0` keep the badge readable on HiDPI and fractional-scaling displays.
 * **Burn-rate analytics:** separate history buffers for the 5-hour Gemini (`g5h`) and Claude/GPT (`c5h`) buckets. The tooltip shows hourly usage and estimated time to depletion (`🔥 ~X%/hr (Est. depletion: ~Ym)`); a bucket's history resets automatically when its quota refills by more than 5%.
 * **Desktop notifications:** a native notification (`notify-send` on Linux) when a quota drops to a critical level (`≤ 15%`) or refills back to `90%+`, with a 30-minute anti-spam cooldown.
@@ -189,7 +189,7 @@ AI agents (`gemini`, `claude`, `codex`, …) can call these tools over stdio:
 
 | Tool | Parameters | What it does |
 | :--- | :--- | :--- |
-| `get_quota_status` | `include_raw: bool`<br>`force_refresh: bool` | Returns Gemini, Claude/GPT and Argon quota percentages, time until reset, and optionally the raw language_server output. |
+| `get_quota_status` | `include_raw: bool`<br>`force_refresh: bool` | Returns Gemini and Claude/GPT quota percentages (plus Argon when reported separately), time until reset, and optionally the raw language_server output. |
 | `reinject_badge` | `force: bool` | Rebuilds the badge in the Antigravity Desktop window and refreshes it with current data. |
 | `get_instance_status` | *(none)* | Reports the process PID, its `LEADER` / `STANDBY` role and the active lock file path. |
 | `clean_scratch_cache` | `dry_run: bool`<br>`older_than_hours: float` | Safely removes temporary scratch files under Antigravity's brain directory. |
