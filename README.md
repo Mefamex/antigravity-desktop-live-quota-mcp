@@ -185,7 +185,7 @@ make clean-scratch  # Remove Antigravity brain scratch/ temporary session files
 
 ### 7.2. MCP tools
 
-AI agents (`gemini`, `claude`, `codex`, …) can call these tools over stdio:
+AI agents in Antigravity (or any MCP stdio client) can call these tools:
 
 | Tool | Parameters | What it does |
 | :--- | :--- | :--- |

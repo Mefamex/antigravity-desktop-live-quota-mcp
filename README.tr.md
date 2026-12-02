@@ -187,7 +187,7 @@ make clean-scratch
 
 ### 7.2. Sunulan Model Context Protocol (MCP) Araçları
 
-Yapay zekâ ajanları (`gemini`, `claude`, `codex`) stdio üzerinden bu araçları çağırabilir:
+Antigravity içindeki yapay zekâ ajanları (veya herhangi bir MCP stdio istemcisi) bu araçları çağırabilir:
 
 | Araç Adı | Parametreler | Görev ve Açıklama |
 | :--- | :--- | :--- |

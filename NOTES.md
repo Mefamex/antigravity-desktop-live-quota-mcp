@@ -70,7 +70,7 @@
 
 1. **Stdout İzolasyonu (JSON-RPC 2.0 Kuralı):**
    - MCP `stdio` protokolünde `stdout` akışı yalnızca ve yalnızca geçerli JSON-RPC mesajlarına ayrılmıştır.
-   - Eğer koddaki herhangi bir `print()` veya üçüncü parti kütüphane uyarısı `stdout`'a sızarsa istemci (Antigravity/Claude) JSON parse hatası verir ve bağlantıyı koparır.
+   - Eğer koddaki herhangi bir `print()` veya üçüncü parti kütüphane uyarısı `stdout`'a sızarsa MCP istemcisi (Antigravity) JSON parse hatası verir ve bağlantıyı koparır.
    - **Emniyet:** `src/logger.py` modülü `%100` oranında `sys.stderr` akışına kilitlenmiştir.
 2. **CSRF Token Zorunluluğu:**
    - `language_server` ConnectRPC isteklerinde `X-Codeium-Csrf-Token` başlığını zorunlu kılar.
