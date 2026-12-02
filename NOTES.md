@@ -34,6 +34,12 @@
 4. **Windows CDP Kısayol Yaması & Sessiz Başlangıç (`scripts/`, `src/windows_setup.py`, `main.py`):** Masaüstü, Başlat Menüsü ve Görev Çubuğu `Antigravity*.lnk` kısayollarına `--remote-debugging-port=0` ekleyen `scripts/enable-cdp.ps1` + `--enable-cdp-windows` CLI bayrağı ve isteğe bağlı `pythonw.exe` VBS başlatıcı betiği (`scripts/install-windows-startup.cmd`) eklendi.
 5. **Argon Grubu 600s TTL Koruması (`src/ui_payload.py`, `src/quota_client.py`):** `RetrieveUserQuotaSummary` yanıtlarının aralıklı olarak 2 grup döndürüp `Gemini 4 Argon` grubunu atlaması nedeniyle oluşan `Ar:` rozeti titremesini önlemek için son geçerli `Argon` grubu hem UI katmanında (`ARGON_TTL_MS = 600000`) hem Python istemcisinde (`_ARGON_TTL_SEC = 600.0`) korunacak şekilde birleştirildi.
 
+### v1.5.0 Protokol Sertleştirme, Windows Bildirimleri ve Ayrıştırılmış Mimari Kararları
+1. **Ayrıştırılmış Arka Plan İzleyici (`src/ui_watcher.py`):** `AGY_UI_INJECTION_ENABLED=false` ayarının masaüstü bildirimlerini de kapatması tasarım hatası giderildi; CDP UI enjeksiyonu ve arka plan lider bildirimleri bağımsız çalışır.
+2. **Sıfır Bağımlılık Windows Bildirimleri (`src/notifier.py`):** `powershell.exe` üzerinden WinRT `ToastNotificationManager` (`NotifyIcon` fallback'li) ve `CREATE_NO_WINDOW` kullanıldı; metinler komut satırı yerine ortam değişkenleri (`AGY_NOTIFY_*`) ve XML kaçışı ile geçirilerek injection riski sıfırlandı.
+3. **RFC-6455 & JSON-RPC 2.0 Sertleştirmesi (`src/cdp_client.py`, `src/mcp_stdio.py`):** `Sec-WebSocket-Accept` doğrulaması, HTTP `101` sonrası `leftover` frame tamponlaması, `16 MiB` frame sınırı, MCP sürüm müzakeresi (`SUPPORTED_PROTOCOL_VERSIONS`), yapısal JSON-RPC hata kodları ve safe-by-default `clean_scratch_cache` (`dry_run=true`) + MCP `annotations` eklendi.
+4. **Rate-Limit & DOM Seçici Dayanıklılığı (`config.py`, `src/quota_client.py`, `src/ui_payload.py`):** `FORCE_REFRESH_COOLDOWN_SEC=5s` (tıklama ve RPC spam koruması), `WATCHER_CHECK_INTERVAL_SEC=20s` ve `AGY_TARGET_BAR_SELECTOR` + `findTargetBar()` fallback zinciri eklendi.
+
 ---
 
 ## 2. Denenip Vazgeçilen Yollar (Discarded Approaches)

@@ -4,6 +4,24 @@
 
 ---
 
+### [2026-12-02 23:03] — 32. v1.5.0 Windows Bildirimleri, Protokol Sertleştirme, Ayrıştırılmış Watcher ve DOM Dayanıklılığı
+- **Windows 11 Masaüstü Bildirimleri (`src/notifier.py`, `main.py`):**
+  - Sıfır harici bağımlılıkla `powershell.exe` üzerinden WinRT `ToastNotificationManager` (`NotifyIcon` balon fallback'li, `CREATE_NO_WINDOW`, ortam değişkeni tabanlı injection korumalı ve XML escape'li) desteği eklendi; `--test-notify` çapraz platform hale getirildi.
+- **Ayrıştırılmış Mimari & Rate-Limit Korumaları (`src/ui_watcher.py`, `config.py`, `src/quota_client.py`, `src/ui_payload.py`):**
+  - `AGY_UI_INJECTION_ENABLED=false` ayarı artık yalnızca CDP arayüz enjeksiyonunu kapatır; `AGY_ENABLE_NOTIFICATIONS=true` iken arka plan lider bildirimleri bağımsız çalışır.
+  - `WATCHER_CHECK_INTERVAL_SEC` varsayılanı `8s` → `20s` yapıldı; `FORCE_REFRESH_COOLDOWN_SEC` (`5s`) hem tarayıcı tıklama (`CLICK_COOLDOWN_MS`) hem de Python `fetch_live_quota(force_refresh=True)` çağrılarına uygulandı.
+  - Argon'un `Gemini Models` içine birleştirildiği yanıtlarda eski `Argon: 100%` satırının gizlenmesi sağlandı.
+- **Protokol & Güvenlik Sertleştirme (`src/cdp_client.py`, `src/mcp_stdio.py`):**
+  - RFC-6455 `Sec-WebSocket-Accept` SHA-1 doğrulaması, HTTP `101` sonrası trailing frame byte'larını koruyan `leftover` tamponu, `16 MiB` frame / `64 KiB` header sınırları ve temiz `Close` (`0x08`) kapanışı eklendi.
+  - MCP `initialize` için gerçek sürüm müzakeresi (`SUPPORTED_PROTOCOL_VERSIONS`), standart JSON-RPC 2.0 hata kodları (`-32700`, `-32600`, `-32602`), tool exception koruması, MCP 2025-11-25 `annotations` ve safe-by-default `clean_scratch_cache` (`dry_run=true`) uygulandı.
+- **DOM Seçici Dayanıklılığı (`config.py`, `src/ui_payload.py`):**
+  - `AGY_TARGET_BAR_SELECTOR` env override desteği, `json.dumps` ile güvenli JS gömme ve `findTargetBar()` fallback seçici zinciri eklendi.
+- **Test, Sürüm ve Yayın:**
+  - `Makefile` `test`/`verify`/`update` hedefleri 26 birim testini (`tests/test_windows_and_v234.py`) ve 8 aşamalı `tests/verify_all.py` paketini birlikte koşturacak şekilde güncellendi.
+  - `config.py`, `pyproject.toml`, `.codex-plugin/plugin.json`, `SECURITY.md`, `README.md`, `README.tr.md` ve `tests/verify_all.py` `1.5.0` sürümüne senkronize edildi.
+
+---
+
 ### [2026-11-23 23:35] — 31. v1.4.0 Windows Platform Desteği, Antigravity v2.34.0 Uyumluluğu ve Kararlılık İyileştirmeleri (Issues #1, #2)
 - **Windows Çekirdek Uyumluluğu (`config.py`, `src/lock.py`, `src/discovery.py`):**
   - `LOCK_FILE_PATH` için `tempfile.gettempdir()`, `win32` üzerinde `%APPDATA%\Antigravity` / `antigravity` çözümlemesi eklendi.
