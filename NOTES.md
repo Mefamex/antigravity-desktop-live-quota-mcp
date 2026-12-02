@@ -60,8 +60,9 @@
 - **Yoklama (Polling) Eşiği:**
   - Ağdan kota çekme (`BROWSER_FETCH_INTERVAL_MS`): `60.000 ms` (Bulut hız sınırlarını korumak için).
   - DOM geri sayım render döngüsü: `5.000 ms` (Ağ isteği yapmadan sadece yerel süreyi akıtır).
-  - Lider izleyici kontrol sıklığı (`WATCHER_CHECK_INTERVAL_SEC`): `8 saniye`.
-  - Lider masaüstü bildirim yoklaması (`WATCHER_NOTIFY_INTERVAL_SEC`): `120 saniye` (`cdp_active=True` iken yerel önbellekten okur).
+  - Lider izleyici kontrol sıklığı (`WATCHER_CHECK_INTERVAL_SEC`): `20 saniye`.
+  - Zorlamalı bulut yenileme bekleme süresi (`FORCE_REFRESH_COOLDOWN_SEC`): `5 saniye` (hem tarayıcı rozeti tıklamasında hem `fetch_live_quota(force_refresh=True)` çağrılarında rate-limit koruması).
+  - Lider masaüstü bildirim yoklaması (`WATCHER_NOTIFY_INTERVAL_SEC`): `120 saniye` (`cdp_active=True` iken yerel önbellekten okur; `UI_Injection_Enabled=False` iken CDP'ye dokunmadan bağımsız çalışır).
 - **Zaman Aşımı (Timeout):** Yerel socket ve HTTP bağlantıları için `2.0 saniye`.
 
 ---

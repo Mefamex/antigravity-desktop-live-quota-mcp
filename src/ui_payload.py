@@ -41,6 +41,7 @@ def build_injection_js() -> str:
     const STYLE_ID = "agy-quota-pulse-style";
     const BAR_SELECTOR = '{config.TARGET_BAR_SELECTOR}';
     const POLL_MS = {config.BROWSER_FETCH_INTERVAL_MS};
+    const CLICK_COOLDOWN_MS = {int(config.FORCE_REFRESH_COOLDOWN_SEC * 1000)};
     const HIGH_PCT = {config.THRESHOLD_HIGH_PCT};
     const LOW_PCT = {config.THRESHOLD_LOW_PCT};
     const PULSE_THRESHOLD = {config.PULSE_ALERT_THRESHOLD_PCT};
@@ -101,6 +102,7 @@ def build_injection_js() -> str:
         lastQuota: null,
         lastArgonGroup: null,
         lastArgonAt: 0,
+        lastForceRefreshAt: 0,
         installedAt: prevInstalledAt,
         history: history
     }};
@@ -411,6 +413,10 @@ def build_injection_js() -> str:
             }};
             badge.onclick = async () => {{
                 if (state.isRefreshing) return;
+                const nowMs = Date.now();
+                if (CLICK_COOLDOWN_MS > 0 && (nowMs - state.lastForceRefreshAt) < CLICK_COOLDOWN_MS) {{
+                    return;
+                }}
                 state.isRefreshing = true;
                 badge.style.opacity = "0.5";
                 badge.style.cursor = "wait";
@@ -418,6 +424,7 @@ def build_injection_js() -> str:
                 try {{
                     const fresh = await fetchQuotaFromLocalServer(true);
                     if (applyQuotaResponse(fresh, seq)) {{
+                        state.lastForceRefreshAt = Date.now();
                         if (state.fetchTimerId) {{
                             clearInterval(state.fetchTimerId);
                         }}

@@ -105,29 +105,33 @@ class UIWatcherThread(threading.Thread):
         self.lock.release()
 
     def run(self) -> None:
-        if not config.UI_Injection_Enabled:
-            log.info("UI injection is disabled by configuration.")
+        if not config.UI_Injection_Enabled and not config.ENABLE_DESKTOP_NOTIFICATIONS:
+            log.info("Both UI injection and desktop notifications are disabled; watcher exiting.")
             return
+
+        if not config.UI_Injection_Enabled:
+            log.info("UI injection is disabled; running background watcher for desktop notifications only.")
 
         while not self._stop_event.is_set():
             if self.lock.try_acquire():
                 if not self._was_leader:
-                    log.info("This process has become active as the UI Leader.")
+                    log.info("This process has become active as the Leader.")
                     self._was_leader = True
                 cdp_active = False
-                try:
-                    res = inject_into_all_windows(force=False)
-                    cdp_active = bool(res.get("ok"))
-                    if cdp_active:
-                        self._cdp_warning_logged = False
-                    elif (
-                        res.get("diagnostics", {}).get("reason") == "cdp_disabled_in_antigravity_2_33"
-                        and not self._cdp_warning_logged
-                    ):
-                        log.warning(res["message"])
-                        self._cdp_warning_logged = True
-                except Exception as exc:
-                    log.debug(f"UI watch loop error: {exc}")
+                if config.UI_Injection_Enabled:
+                    try:
+                        res = inject_into_all_windows(force=False)
+                        cdp_active = bool(res.get("ok"))
+                        if cdp_active:
+                            self._cdp_warning_logged = False
+                        elif (
+                            res.get("diagnostics", {}).get("reason") == "cdp_disabled_in_antigravity_2_33"
+                            and not self._cdp_warning_logged
+                        ):
+                            log.warning(res["message"])
+                            self._cdp_warning_logged = True
+                    except Exception as exc:
+                        log.debug(f"UI watch loop error: {exc}")
 
                 # While acting as Leader, check desktop notifications (rate-limited);
                 # when the UI badge is active (`cdp_active=True`), the local cache is

@@ -35,20 +35,33 @@ TOOLS_SCHEMA: list[dict[str, Any]] = [
     {
         "name": "get_quota_status",
         "description": (
-            "Queries live AI model quota and usage status "
-            "(Gemini 5h/weekly, Claude/GPT, Argon) via the local Antigravity language_server."
+            "Read-only query for live Antigravity AI model quota percentages and reset times "
+            "(Gemini 5h/weekly, Claude/GPT 5h/weekly, plus Argon when reported separately) "
+            "via the local Antigravity language_server. "
+            "When to use: when the user asks about remaining quota, reset countdowns, or before planning heavy model usage. "
+            "Rate-limit guidance: keep force_refresh=false by default to read the local cache instantly; "
+            "set force_refresh=true only when the user explicitly requests a fresh cloud sync (subject to a 5s cooldown)."
         ),
+        "annotations": {
+            "readOnlyHint": True,
+            "destructiveHint": False,
+            "idempotentHint": True,
+            "openWorldHint": False,
+        },
         "inputSchema": {
             "type": "object",
             "properties": {
                 "include_raw": {
                     "type": "boolean",
-                    "description": "If true, also includes the raw response from the server.",
+                    "description": "If true, also includes the raw RetrieveUserQuotaSummary response for debugging (default: false).",
                     "default": False,
                 },
                 "force_refresh": {
                     "type": "boolean",
-                    "description": "If true, clears the local language server cache and fetches live quota directly from the cloud.",
+                    "description": (
+                        "If true, bypasses the local language_server cache to sync from the cloud. "
+                        "Rate-limited by a 5s cooldown; keep false unless fresh cloud data is explicitly needed."
+                    ),
                     "default": False,
                 },
             },
@@ -58,15 +71,22 @@ TOOLS_SCHEMA: list[dict[str, Any]] = [
     {
         "name": "reinject_badge",
         "description": (
-            "Immediately reinjects and refreshes the live quota indicator (badge) "
-            "in the Antigravity Desktop window title bar."
+            "Reinjects or refreshes the live quota badge inside open Antigravity Desktop window title bars via local CDP. "
+            "When to use: only when the user reports the title-bar badge is missing, frozen, or after restarting Antigravity. "
+            "When NOT to use: do not call routinely—the background leader watcher already maintains the badge automatically."
         ),
+        "annotations": {
+            "readOnlyHint": False,
+            "destructiveHint": False,
+            "idempotentHint": True,
+            "openWorldHint": False,
+        },
         "inputSchema": {
             "type": "object",
             "properties": {
                 "force": {
                     "type": "boolean",
-                    "description": "Forces reinstallation even if the badge is already present.",
+                    "description": "If true, forces reinstallation even if the badge is already active (default: true).",
                     "default": True,
                 }
             },
@@ -76,9 +96,16 @@ TOOLS_SCHEMA: list[dict[str, Any]] = [
     {
         "name": "get_instance_status",
         "description": (
-            "Returns PID, multi-instance leadership (Leader/Standby), "
-            "and lock status information for the running MCP server."
+            "Read-only diagnostics for this MCP server: returns PID, Leader/Standby role, lock status, "
+            "UI injection and notification flags, and CDP availability/fix hints. "
+            "When to use: when troubleshooting missing badges, CDP port issues, or multi-window leadership."
         ),
+        "annotations": {
+            "readOnlyHint": True,
+            "destructiveHint": False,
+            "idempotentHint": True,
+            "openWorldHint": False,
+        },
         "inputSchema": {
             "type": "object",
             "properties": {},
@@ -88,20 +115,28 @@ TOOLS_SCHEMA: list[dict[str, Any]] = [
     {
         "name": "clean_scratch_cache",
         "description": (
-            "Safely cleans temporary scratch directories "
-            "(~/.gemini/antigravity/brain/*/scratch/) created by Antigravity Desktop during sessions."
+            "Optional maintenance tool that inspects or removes temporary files inside "
+            "~/.gemini/antigravity/brain/*/scratch/ (never touches transcripts, configs, or workspace files). "
+            "Safety & side effects: safe-by-default (dry_run=true). Setting dry_run=false permanently deletes matched scratch files. "
+            "Always preview with dry_run=true first and obtain explicit user confirmation before calling with dry_run=false."
         ),
+        "annotations": {
+            "readOnlyHint": False,
+            "destructiveHint": True,
+            "idempotentHint": False,
+            "openWorldHint": False,
+        },
         "inputSchema": {
             "type": "object",
             "properties": {
                 "dry_run": {
                     "type": "boolean",
-                    "description": "If true, calculates the cleanable size without deleting files.",
-                    "default": False,
+                    "description": "If true (default), previews cleanable files and size without deleting anything. Set false only after user confirmation.",
+                    "default": True,
                 },
                 "older_than_hours": {
                     "type": "number",
-                    "description": "Cleans files older than the specified number of hours (0 means all).",
+                    "description": "Only target scratch files older than this many hours (0 means all; use e.g. 24 to preserve active sessions).",
                     "default": 0,
                 },
             },
@@ -149,12 +184,13 @@ def _handle_tool_call(
             "lock_file": str(config.LOCK_FILE_PATH),
             "devtools_port_file": str(config.DEVTOOLS_PORT_FILE),
             "ui_injection_enabled": config.UI_Injection_Enabled,
+            "desktop_notifications_enabled": config.ENABLE_DESKTOP_NOTIFICATIONS,
             "cdp_status": diagnose_cdp_status(),
         }
         return (False, status)
 
     if name == "clean_scratch_cache":
-        dry_run = bool(arguments.get("dry_run", False))
+        dry_run = bool(arguments.get("dry_run", True))
         older_than_hours = float(arguments.get("older_than_hours", 0.0))
         result = clean_scratch_cache(older_than_hours=older_than_hours, dry_run=dry_run)
         return (not result.get("ok", False), result)

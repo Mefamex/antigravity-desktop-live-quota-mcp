@@ -26,6 +26,7 @@ RPC_PATH = "/exa.language_server_pb.LanguageServerService/RetrieveUserQuotaSumma
 
 _CACHE_LOCK = threading.Lock()
 _CACHED_ENDPOINT: tuple[int, int, str, str] | None = None
+_LAST_FORCE_REFRESH_TS: float = 0.0
 _ARGON_TTL_SEC = 600.0
 _CACHED_ARGON: tuple[float, GroupQuota, int | None] | None = None
 
@@ -155,17 +156,30 @@ def fetch_live_quota(force_refresh: bool = False) -> QuotaReport:
     """
     Uses the cached working endpoint (if available); on failure, discovers active
     language_server processes and returns a live quota report from the first one
-    that succeeds.
+    that succeeds. Enforces `FORCE_REFRESH_COOLDOWN_SEC` so rapid `force_refresh=True`
+    calls fall back to the local cache instead of hammering the cloud endpoint.
     """
-    global _CACHED_ENDPOINT
+    global _CACHED_ENDPOINT, _LAST_FORCE_REFRESH_TS
 
+    effective_force_refresh = force_refresh
     with _CACHE_LOCK:
         cached = _CACHED_ENDPOINT
+        if force_refresh and config.FORCE_REFRESH_COOLDOWN_SEC > 0:
+            now = time.monotonic()
+            if _LAST_FORCE_REFRESH_TS > 0.0 and (now - _LAST_FORCE_REFRESH_TS) < config.FORCE_REFRESH_COOLDOWN_SEC:
+                effective_force_refresh = False
+                log.debug(
+                    f"force_refresh suppressed by {config.FORCE_REFRESH_COOLDOWN_SEC:.0f}s cooldown; "
+                    "reading local language_server cache."
+                )
 
     if cached is not None:
         _, port, scheme, token = cached
-        raw_data = _call_rpc_single(port, scheme, token, force_refresh=force_refresh)
+        raw_data = _call_rpc_single(port, scheme, token, force_refresh=effective_force_refresh)
         if raw_data is not None:
+            if effective_force_refresh:
+                with _CACHE_LOCK:
+                    _LAST_FORCE_REFRESH_TS = time.monotonic()
             return _parse_quota_response(raw_data)
         with _CACHE_LOCK:
             if _CACHED_ENDPOINT == cached:
@@ -179,7 +193,7 @@ def fetch_live_quota(force_refresh: bool = False) -> QuotaReport:
             gemini_5h_pct=0,
             claude_weekly_pct=0,
             claude_5h_pct=0,
-            argon_weekly_pct=0,
+            argon_weekly_pct=None,
             error="No running Antigravity language_server process found.",
         )
 
@@ -187,11 +201,13 @@ def fetch_live_quota(force_refresh: bool = False) -> QuotaReport:
         for port in ep.ports:
             for scheme in ("http", "https"):
                 raw_data = _call_rpc_single(
-                    port, scheme, ep.csrf_token, force_refresh=force_refresh
+                    port, scheme, ep.csrf_token, force_refresh=effective_force_refresh
                 )
                 if raw_data is not None:
                     with _CACHE_LOCK:
                         _CACHED_ENDPOINT = (ep.pid, port, scheme, ep.csrf_token)
+                        if effective_force_refresh:
+                            _LAST_FORCE_REFRESH_TS = time.monotonic()
                     return _parse_quota_response(raw_data)
 
     return QuotaReport(
@@ -200,6 +216,6 @@ def fetch_live_quota(force_refresh: bool = False) -> QuotaReport:
         gemini_5h_pct=0,
         claude_weekly_pct=0,
         claude_5h_pct=0,
-        argon_weekly_pct=0,
+        argon_weekly_pct=None,
         error="No response received from language_server ports.",
     )

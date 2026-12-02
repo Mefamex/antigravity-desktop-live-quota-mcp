@@ -13,7 +13,7 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 import config
-from src import discovery, lock, notifier, quota_client, ui_payload, windows_setup
+from src import discovery, lock, mcp_stdio, models, notifier, quota_client, ui_payload, ui_watcher, windows_setup
 
 
 class TestWindowsConfig(unittest.TestCase):
@@ -286,6 +286,97 @@ class TestWindowsNotifications(unittest.TestCase):
             notifier, "_resolve_windows_powershell", return_value="powershell.exe"
         ), patch.object(notifier.subprocess, "run", return_value=fake_res):
             self.assertFalse(notifier.send_desktop_notification("T", "M"))
+
+
+class TestDecoupledWatcherAndGuards(unittest.TestCase):
+    def test_watcher_runs_notifications_when_ui_injection_disabled(self) -> None:
+        fake_lock = MagicMock()
+        fake_lock.try_acquire.return_value = True
+        watcher = ui_watcher.UIWatcherThread(lock=fake_lock)
+
+        # Stop after the first loop iteration
+        def stop_on_wait(timeout: float = 0.0) -> bool:
+            watcher._stop_event.set()
+            return True
+
+        fake_report = models.QuotaReport(
+            ok=True,
+            gemini_weekly_pct=80,
+            gemini_5h_pct=90,
+            claude_weekly_pct=100,
+            claude_5h_pct=100,
+        )
+        with patch.object(config, "UI_Injection_Enabled", False), patch.object(
+            config, "ENABLE_DESKTOP_NOTIFICATIONS", True
+        ), patch.object(config, "WATCHER_NOTIFY_INTERVAL_SEC", 0), patch.object(
+            ui_watcher, "inject_into_all_windows"
+        ) as inject_mock, patch.object(
+            ui_watcher, "fetch_live_quota", return_value=fake_report
+        ) as fetch_mock, patch.object(
+            watcher._notifier, "check_and_notify", return_value=[]
+        ) as notify_mock, patch.object(
+            watcher._stop_event, "wait", side_effect=stop_on_wait
+        ):
+            watcher.run()
+
+        inject_mock.assert_not_called()
+        fetch_mock.assert_called_once_with(force_refresh=True)
+        notify_mock.assert_called_once_with(fake_report, is_leader=True)
+
+    def test_watcher_exits_immediately_when_both_disabled(self) -> None:
+        fake_lock = MagicMock()
+        watcher = ui_watcher.UIWatcherThread(lock=fake_lock)
+        with patch.object(config, "UI_Injection_Enabled", False), patch.object(
+            config, "ENABLE_DESKTOP_NOTIFICATIONS", False
+        ):
+            watcher.run()
+        fake_lock.try_acquire.assert_not_called()
+
+    def test_force_refresh_cooldown_suppresses_rapid_cloud_calls(self) -> None:
+        sample_resp = {
+            "response": {
+                "groups": [
+                    {"displayName": "Gemini Models", "buckets": [{"window": "weekly", "remainingFraction": 0.9}]}
+                ]
+            }
+        }
+        with patch.object(quota_client, "_CACHED_ENDPOINT", (1234, 51234, "http", "tok")), patch.object(
+            quota_client, "_LAST_FORCE_REFRESH_TS", 0.0
+        ), patch.object(config, "FORCE_REFRESH_COOLDOWN_SEC", 5.0), patch.object(
+            quota_client, "_call_rpc_single", return_value=sample_resp
+        ) as rpc_mock:
+            r1 = quota_client.fetch_live_quota(force_refresh=True)
+            r2 = quota_client.fetch_live_quota(force_refresh=True)
+
+        self.assertTrue(r1.ok and r2.ok)
+        self.assertEqual(rpc_mock.call_count, 2)
+        self.assertIs(rpc_mock.call_args_list[0].kwargs["force_refresh"], True)
+        self.assertIs(rpc_mock.call_args_list[1].kwargs["force_refresh"], False)
+
+    def test_ui_payload_includes_click_cooldown_guard(self) -> None:
+        js = ui_payload.build_injection_js()
+        self.assertIn("CLICK_COOLDOWN_MS", js)
+        self.assertIn("lastForceRefreshAt", js)
+
+    def test_mcp_tool_schemas_safe_defaults_and_annotations(self) -> None:
+        by_name = {t["name"]: t for t in mcp_stdio.TOOLS_SCHEMA}
+        self.assertTrue(by_name["get_quota_status"]["annotations"]["readOnlyHint"])
+        self.assertTrue(by_name["get_instance_status"]["annotations"]["readOnlyHint"])
+        self.assertTrue(by_name["clean_scratch_cache"]["annotations"]["destructiveHint"])
+        self.assertIs(by_name["clean_scratch_cache"]["inputSchema"]["properties"]["dry_run"]["default"], True)
+
+        fake_lock = MagicMock()
+        fake_lock.is_leader = True
+        fake_lock.read_holder_pid.return_value = 1234
+        with patch.object(mcp_stdio, "clean_scratch_cache", return_value={"ok": True}) as clean_mock:
+            is_err, _ = mcp_stdio._handle_tool_call("clean_scratch_cache", {}, fake_lock)
+        self.assertFalse(is_err)
+        clean_mock.assert_called_once_with(older_than_hours=0.0, dry_run=True)
+
+        with patch.object(mcp_stdio, "diagnose_cdp_status", return_value={"cdp_available": False}):
+            is_err, status = mcp_stdio._handle_tool_call("get_instance_status", {}, fake_lock)
+        self.assertFalse(is_err)
+        self.assertIn("desktop_notifications_enabled", status)
 
 
 if __name__ == "__main__":

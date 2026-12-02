@@ -11,7 +11,7 @@
 | **Updated**  | 2026-12-02                                                    |
 | **Stack**    | Python ≥ 3.10 (Sıfır Harici Bağımlılık / Pure Python Stdlib)  |
 | **Platform** | Linux (Arch, Ubuntu, Wayland/X11) & Windows 11                |
-| **Status**   | ✅ Production Ready                                            |
+| **Status**   | 🧪 Aktif / Beta (v1.4.0 — Linux & Windows 11)                 |
 
 Google Antigravity Desktop (2.0) uygulamasında menüler altında gizli kalan canlı yapay zekâ model kotalarını, sıfırlanma geri sayımlarını ve aktif seçili modeli doğrudan pencerenin üst başlık çubuğuna (`[data-testid="title-menu-bar"]`) enjekte eden, sıfır bağımlılıklı hafif bir Model Context Protocol (MCP) sunucusudur. Harici bir sistem servisi veya paket yöneticisi yükü getirmeden yapay zekâ ajanlarına anlık kota telemetrisi sağlar.
 
@@ -138,14 +138,15 @@ Hassas veriler veya geçici ayarlar kod değiştirilmeden ortam değişkenleri �
 | Değişken | Varsayılan | Açıklama |
 | :--- | :--- | :--- |
 | `AGY_BROWSER_FETCH_MS` | `60000` | Tarayıcı JS döngüsünün yerel kota sorgulama periyodu (milisaniye) |
-| `AGY_WATCHER_CHECK_SEC` | `8` | Lider sürecin pencere varlığını ve rozet durumunu denetleme sıklığı (saniye) |
+| `AGY_WATCHER_CHECK_SEC` | `20` | Lider sürecin pencere varlığını ve rozet durumunu denetleme sıklığı (saniye) |
 | `AGY_WATCHER_NOTIFY_SEC` | `120` | Lider sürecin masaüstü bildirimleri için kota kontrol sıklığı (saniye) |
-| `AGY_UI_INJECTION_ENABLED` | `true` | Arka plan izleyici iş parçacığını (`UIWatcherThread`) kontrol eder; `false` yapılırsa hem otomatik arayüz rozeti enjeksiyonu hem de arka plan masaüstü bildirimleri devre dışı kalır, yalnızca isteğe bağlı MCP stdio araçları çalışır |
+| `AGY_FORCE_REFRESH_COOLDOWN_SEC` | `5` | Tıklama veya `force_refresh=true` ile zorlamalı bulut yenilemeleri arasındaki en kısa bekleme süresi (saniye) |
+| `AGY_UI_INJECTION_ENABLED` | `true` | Otomatik CDP üst bar rozeti enjeksiyonunu açar/kapatır (`false` yalnızca UI enjeksiyonunu kapatır; arka plan masaüstü bildirimleri `AGY_ENABLE_NOTIFICATIONS` ile bağımsız kontrol edilir) |
 | `AGY_THRESHOLD_HIGH` | `50` | Yeşil gösterge eşik yüzdesi (`> %50`) |
 | `AGY_THRESHOLD_LOW` | `20` | Sarı gösterge eşik yüzdesi (`> %20`, altı kırmızı) |
 | `AGY_PULSE_ALERT_THRESHOLD_PCT` | `15` | Kritik kota kırmızı nabız animasyonu eşiği (`≤ %15`) |
 | `AGY_ENABLE_PULSE_ALERT` | `true` | Nabız animasyonunu etkinleştirme bayrağı |
-| `AGY_ENABLE_NOTIFICATIONS` | `true` | Linux `notify-send` masaüstü bildirimlerini etkinleştirir |
+| `AGY_ENABLE_NOTIFICATIONS` | `true` | Masaüstü bildirimlerini etkinleştirir (Linux `notify-send` / Windows 11 Toast) |
 | `AGY_NOTIFY_THRESHOLD_PCT` | `15` | Kritik kota masaüstü bildirimi eşik yüzdesi (`≤ %15`) |
 | `AGY_NOTIFY_COOLDOWN_MIN` | `30` | Aynı kota havuzu için ardışık uyarılar arası bekleme süresi (dakika) |
 | `AGY_ENABLE_RESET_NOTIFY` | `true` | Kota sıfırlanıp `%90+` seviyesine döndüğünde yenilenme bildirimi gönderir |
@@ -202,7 +203,7 @@ Antigravity içindeki yapay zekâ ajanları (veya herhangi bir MCP stdio istemci
 
 - **Sıfır Dış Ağ Trafiği:** Bu sunucu ve enjekte edilen tarayıcı scripti, hiçbir harici sunucuya veya üçüncü taraf analitik servisine veri göndermez.
 - **Sadece Yerel İletişim (Localhost-Only):** Tüm iletişim yerel makinedeki `127.0.0.1` soketleri ve `language_server` süreciyle sınırlıdır.
-- **Yerel CDP Güvenlik Dengesi (`--remote-debugging-port=0`):** Varsayılan launcher kurulumunun eklediği `--remote-debugging-port=0` bayrağı, `127.0.0.1` loopback arayüzü üzerinde bir DevTools soketi açar. Bu soket ağa kapalı olsa da aynı işletim sistemi kullanıcısı altında çalışan diğer yerel süreçlerin CDP üzerinden (`Runtime.evaluate`) uygulamaya bağlanabilmesine olanak tanır — Antigravity Desktop `2.33.0+` sürümünde uzak hata ayıklamanın varsayılan olarak kapatılmasının nedeni de budur. Sıkı süreç izolasyonu isteyen ve yerel CDP hata ayıklama portunu açmadan yalnızca MCP kota araçları ile arka plan masaüstü bildirimlerini kullanmak isteyen kullanıcılar `./install.sh --no-cdp-launcher` komutuyla kurulum yapabilir (bu modda CDP launcher geçersiz kılmaları oluşturulmaz ve varsayılan `AGY_UI_INJECTION_ENABLED=true` ayarı korunur). Arka plan izleyici iş parçacığını (`UIWatcherThread`) ve masaüstü bildirimlerini de durdurup yalnızca isteğe bağlı MCP stdio araçlarının (`get_quota_status`, `clean_scratch_cache` vb.) çalışmasını istiyorsanız çalışma zamanında `AGY_UI_INJECTION_ENABLED=false` ayarlayın. Ayrıntılar için [`SECURITY.md`](./SECURITY.md) dosyasına bakın.
+- **Yerel CDP Güvenlik Dengesi (`--remote-debugging-port=0`):** Varsayılan launcher kurulumunun eklediği `--remote-debugging-port=0` bayrağı, `127.0.0.1` loopback arayüzü üzerinde bir DevTools soketi açar. Bu soket ağa kapalı olsa da aynı işletim sistemi kullanıcısı altında çalışan diğer yerel süreçlerin CDP üzerinden (`Runtime.evaluate`) uygulamaya bağlanabilmesine olanak tanır — Antigravity Desktop `2.33.0+` sürümünde uzak hata ayıklamanın varsayılan olarak kapatılmasının nedeni de budur. Sıkı süreç izolasyonu isteyen kullanıcılar `./install.sh --no-cdp-launcher` ile kurulum yapıp `AGY_UI_INJECTION_ENABLED=false` ayarlayabilir; böylece CDP portu açılmadan ve UI enjeksiyonu yapılmadan MCP kota araçları ve arka plan masaüstü bildirimleri bağımsız olarak çalışmaya devam eder. Arka plan izleyicisini tamamen durdurmak için `AGY_ENABLE_NOTIFICATIONS=false` da ayarlayabilirsiniz. Ayrıntılar için [`SECURITY.md`](./SECURITY.md) dosyasına bakın.
 - **Stdout Akış İzolasyonu:** JSON-RPC 2.0 protokol bütünlüğünü bozmamak için `stdout` akışına kesinlikle log basılmaz; tüm operasyonel loglar `sys.stderr` üzerinden yürütülür.
 - **Sıfır İkili Dosya Değişikliği:** Antigravity Desktop ikili dosyalarına (`binary patch`) dokunulmaz; yalnızca Chrome DevTools Protocol (`Runtime.evaluate`) üzerinden arayüz manipülasyonu yapılır.
 

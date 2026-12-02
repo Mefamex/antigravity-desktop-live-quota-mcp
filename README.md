@@ -31,7 +31,7 @@ make install   # then fully restart Antigravity Desktop once
 | **License**  | MIT                                                          |
 | **Stack**    | Python ≥ 3.10, pure standard library (zero dependencies)     |
 | **Platform** | Linux (Arch, Ubuntu, Wayland/X11) & Windows 11               |
-| **Status**   | ✅ Production ready (v1.4.0)                                  |
+| **Status**   | 🧪 Active / Beta (v1.4.0 — Linux & Windows 11)               |
 
 ---
 
@@ -153,9 +153,10 @@ Any setting can be overridden with an environment variable, without touching the
 | Variable | Default | Description |
 | :--- | :--- | :--- |
 | `AGY_BROWSER_FETCH_MS` | `60000` | How often the in-page JS loop polls the local quota (ms) |
-| `AGY_WATCHER_CHECK_SEC` | `8` | How often the leader checks that the window and badge exist (s) |
+| `AGY_WATCHER_CHECK_SEC` | `20` | How often the leader checks that the window and badge exist (s) |
 | `AGY_WATCHER_NOTIFY_SEC` | `120` | How often the leader checks quotas for desktop notifications (s) |
-| `AGY_UI_INJECTION_ENABLED` | `true` | Controls the background watcher thread (`UIWatcherThread`). `false` disables both automatic badge injection and background notifications; only the on-demand MCP stdio tools keep working |
+| `AGY_FORCE_REFRESH_COOLDOWN_SEC` | `5` | Minimum cooldown between forced cloud refreshes on click or `force_refresh=true` (s) |
+| `AGY_UI_INJECTION_ENABLED` | `true` | Enables automatic CDP title-bar badge injection (`false` disables UI injection only; background desktop notifications remain independently controlled by `AGY_ENABLE_NOTIFICATIONS`) |
 | `AGY_THRESHOLD_HIGH` | `50` | Green indicator threshold (`> 50%`) |
 | `AGY_THRESHOLD_LOW` | `20` | Yellow indicator threshold (`> 20%`, red below) |
 | `AGY_PULSE_ALERT_THRESHOLD_PCT` | `15` | Critical quota red pulse animation threshold (`≤ 15%`) |
@@ -200,7 +201,7 @@ AI agents in Antigravity (or any MCP stdio client) can call these tools:
 
 - **No external network traffic:** neither the server nor the injected script sends data to any external server or analytics service.
 - **Localhost only:** all communication stays on `127.0.0.1` sockets and the local `language_server` process.
-- **The local CDP trade-off (`--remote-debugging-port=0`):** the default launcher adds this flag, which opens a DevTools socket on the `127.0.0.1` loopback interface. It is not reachable from the network, but other local processes running as the same OS user could connect to the app over CDP (`Runtime.evaluate`) — which is why Antigravity `2.33.0+` turned remote debugging off by default. If you want strict process isolation, install with `./install.sh --no-cdp-launcher`: no CDP launcher overrides are created, and you still get the MCP quota tools and background notifications. To also stop the background watcher and notifications, set `AGY_UI_INJECTION_ENABLED=false`. See [`SECURITY.md`](./SECURITY.md) for details.
+- **The local CDP trade-off (`--remote-debugging-port=0`):** the default launcher adds this flag, which opens a DevTools socket on the `127.0.0.1` loopback interface. It is not reachable from the network, but other local processes running as the same OS user could connect to the app over CDP (`Runtime.evaluate`) — which is why Antigravity `2.33.0+` turned remote debugging off by default. If you want strict process isolation without opening any CDP debug port, install with `./install.sh --no-cdp-launcher` and set `AGY_UI_INJECTION_ENABLED=false`: UI injection is disabled while MCP quota tools and background desktop notifications continue working independently. Set `AGY_ENABLE_NOTIFICATIONS=false` as well to stop the background watcher completely. See [`SECURITY.md`](./SECURITY.md) for details.
 - **Clean stdout:** nothing is logged to `stdout`, so the JSON-RPC 2.0 stream stays intact; all logs go to `sys.stderr`.
 - **No binary patching:** Antigravity Desktop's binaries are never modified; the UI is changed only through the Chrome DevTools Protocol (`Runtime.evaluate`).
 
