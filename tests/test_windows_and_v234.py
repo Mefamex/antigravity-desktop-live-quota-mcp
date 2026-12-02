@@ -13,7 +13,7 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 import config
-from src import discovery, lock, quota_client, ui_payload, windows_setup
+from src import discovery, lock, notifier, quota_client, ui_payload, windows_setup
 
 
 class TestWindowsConfig(unittest.TestCase):
@@ -243,6 +243,49 @@ class TestArgonStability(unittest.TestCase):
         self.assertIn("lastArgonGroup", js)
         self.assertIn("ARGON_TTL_MS", js)
         self.assertIn("argonMergedIntoGemini", js)
+
+
+class TestWindowsNotifications(unittest.TestCase):
+    def test_win32_notification_backend_availability(self) -> None:
+        with patch.object(notifier.sys, "platform", "win32"):
+            with patch.object(notifier, "_resolve_windows_powershell", return_value="C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe"):
+                self.assertTrue(notifier.is_notification_backend_available())
+            with patch.object(notifier, "_resolve_windows_powershell", return_value=None):
+                self.assertFalse(notifier.is_notification_backend_available())
+
+    def test_win32_send_desktop_notification_uses_powershell_env_and_no_window(self) -> None:
+        fake_res = SimpleNamespace(returncode=0, stderr="")
+        special_title = '⚠️ Quota <10%> & "$(calc)"'
+        special_msg = "Line 1\nLine 2 'quoted'"
+        with patch.object(notifier.sys, "platform", "win32"), patch.object(
+            notifier, "_resolve_windows_powershell", return_value="powershell.exe"
+        ), patch.object(notifier.subprocess, "run", return_value=fake_res) as run_mock:
+            ok = notifier.send_desktop_notification(
+                title=special_title,
+                message=special_msg,
+                urgency="critical",
+                timeout_ms=7000,
+            )
+            self.assertTrue(ok)
+            run_mock.assert_called_once()
+            args, kwargs = run_mock.call_args
+            cmd = args[0]
+            self.assertEqual(cmd[0], "powershell.exe")
+            self.assertEqual(kwargs["creationflags"], notifier._WIN_CREATE_NO_WINDOW)
+            self.assertEqual(kwargs["env"]["AGY_NOTIFY_TITLE"], special_title)
+            self.assertEqual(kwargs["env"]["AGY_NOTIFY_MESSAGE"], special_msg)
+            self.assertEqual(kwargs["env"]["AGY_NOTIFY_URGENCY"], "critical")
+            self.assertEqual(kwargs["env"]["AGY_NOTIFY_TIMEOUT_MS"], "7000")
+            # Ensure untrusted title/message are never interpolated into the PS command string
+            self.assertNotIn("$(calc)", cmd[-1])
+            self.assertNotIn("Line 2", cmd[-1])
+
+    def test_win32_send_desktop_notification_returns_false_on_error(self) -> None:
+        fake_res = SimpleNamespace(returncode=1, stderr="toast failed")
+        with patch.object(notifier.sys, "platform", "win32"), patch.object(
+            notifier, "_resolve_windows_powershell", return_value="powershell.exe"
+        ), patch.object(notifier.subprocess, "run", return_value=fake_res):
+            self.assertFalse(notifier.send_desktop_notification("T", "M"))
 
 
 if __name__ == "__main__":

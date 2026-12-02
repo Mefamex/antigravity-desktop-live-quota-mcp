@@ -29,7 +29,7 @@ from src.discovery import diagnose_cdp_status, discover_cdp_page_targets, discov
 from src.lock import LeaderLock
 from src.logger import get_logger
 from src.mcp_stdio import run_stdio_server
-from src.notifier import is_notify_send_available, send_desktop_notification
+from src.notifier import is_notification_backend_available, send_desktop_notification
 from src.quota_client import fetch_live_quota
 from src.scratch_cleaner import clean_scratch_cache
 from src.ui_watcher import UIWatcherThread, inject_into_all_windows
@@ -79,8 +79,11 @@ def _run_cli_clean_scratch(dry_run: bool = False, hours: float = 0.0) -> int:
 
 def _run_cli_test_notify() -> int:
     """Sends a test desktop notification when invoked from the terminal with `--test-notify`."""
-    if not is_notify_send_available():
-        sys.stderr.write("[ERROR] `notify-send` was not found on your system (libnotify is not installed).\n")
+    if not is_notification_backend_available():
+        if sys.platform == "win32":
+            sys.stderr.write("[ERROR] PowerShell (`powershell.exe` / `pwsh`) was not found on your system.\n")
+        else:
+            sys.stderr.write("[ERROR] `notify-send` was not found on your system (libnotify is not installed).\n")
         return 1
 
     ok = send_desktop_notification(
