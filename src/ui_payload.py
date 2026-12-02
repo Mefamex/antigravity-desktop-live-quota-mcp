@@ -24,8 +24,9 @@ import config
 
 def build_check_badge_js() -> str:
     """Returns the JS expression checking whether the badge is active in the DOM."""
+    badge_id = json.dumps(config.BADGE_ELEMENT_ID)
     return (
-        f"Boolean(document.getElementById('{config.BADGE_ELEMENT_ID}') && "
+        f"Boolean(document.getElementById({badge_id}) && "
         f"window.__AGY_QUOTA_STATE__ && window.__AGY_QUOTA_STATE__.active)"
     )
 
@@ -399,7 +400,9 @@ def build_injection_js() -> str:
                 if (!el) continue;
                 if (typeof el.getBoundingClientRect === "function") {{
                     const rect = el.getBoundingClientRect();
-                    if (rect && rect.height > 0 && (rect.height > 72 || rect.top > 24)) {{
+                    // Reject hidden (zero-height) elements and anything that is not a
+                    // thin strip at the very top of the window (title bar heuristics).
+                    if (!rect || rect.height <= 0 || rect.height > 72 || rect.top > 24) {{
                         continue;
                     }}
                 }}
@@ -456,6 +459,8 @@ def build_injection_js() -> str:
                 if (CLICK_COOLDOWN_MS > 0 && (nowMs - state.lastForceRefreshAt) < CLICK_COOLDOWN_MS) {{
                     return;
                 }}
+                // Stamp at click time so failed/slow requests are rate-limited too
+                state.lastForceRefreshAt = nowMs;
                 state.isRefreshing = true;
                 badge.style.opacity = "0.5";
                 badge.style.cursor = "wait";
@@ -463,7 +468,6 @@ def build_injection_js() -> str:
                 try {{
                     const fresh = await fetchQuotaFromLocalServer(true);
                     if (applyQuotaResponse(fresh, seq)) {{
-                        state.lastForceRefreshAt = Date.now();
                         if (state.fetchTimerId) {{
                             clearInterval(state.fetchTimerId);
                         }}

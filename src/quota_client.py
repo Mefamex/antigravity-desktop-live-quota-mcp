@@ -172,14 +172,15 @@ def fetch_live_quota(force_refresh: bool = False) -> QuotaReport:
                     f"force_refresh suppressed by {config.FORCE_REFRESH_COOLDOWN_SEC:.0f}s cooldown; "
                     "reading local language_server cache."
                 )
+            else:
+                # Reserve the slot atomically so concurrent callers cannot both
+                # pass the check; failed attempts are rate-limited as well.
+                _LAST_FORCE_REFRESH_TS = now
 
     if cached is not None:
         _, port, scheme, token = cached
         raw_data = _call_rpc_single(port, scheme, token, force_refresh=effective_force_refresh)
         if raw_data is not None:
-            if effective_force_refresh:
-                with _CACHE_LOCK:
-                    _LAST_FORCE_REFRESH_TS = time.monotonic()
             return _parse_quota_response(raw_data)
         with _CACHE_LOCK:
             if _CACHED_ENDPOINT == cached:
@@ -206,8 +207,6 @@ def fetch_live_quota(force_refresh: bool = False) -> QuotaReport:
                 if raw_data is not None:
                     with _CACHE_LOCK:
                         _CACHED_ENDPOINT = (ep.pid, port, scheme, ep.csrf_token)
-                        if effective_force_refresh:
-                            _LAST_FORCE_REFRESH_TS = time.monotonic()
                     return _parse_quota_response(raw_data)
 
     return QuotaReport(

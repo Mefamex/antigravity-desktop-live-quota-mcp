@@ -17,6 +17,7 @@ Features:
 
 from __future__ import annotations
 
+import base64
 import os
 import shutil
 import subprocess
@@ -100,14 +101,17 @@ def _send_windows_notification(
     env["AGY_NOTIFY_URGENCY"] = str(urgency)
     env["AGY_NOTIFY_TIMEOUT_MS"] = str(int(timeout_ms))
 
+    # `-EncodedCommand` (Base64 UTF-16LE) avoids Windows command-line quoting pitfalls
+    # with the embedded double quotes / newlines of the script.
+    encoded_script = base64.b64encode(_WINDOWS_TOAST_PS_SCRIPT.encode("utf-16-le")).decode("ascii")
     cmd = [
         ps_bin,
         "-NoProfile",
         "-NonInteractive",
         "-ExecutionPolicy",
         "Bypass",
-        "-Command",
-        _WINDOWS_TOAST_PS_SCRIPT,
+        "-EncodedCommand",
+        encoded_script,
     ]
     try:
         res = subprocess.run(
@@ -115,6 +119,7 @@ def _send_windows_notification(
             stdout=subprocess.DEVNULL,
             stderr=subprocess.PIPE,
             text=True,
+            errors="replace",
             timeout=10,
             env=env,
             creationflags=_WIN_CREATE_NO_WINDOW,

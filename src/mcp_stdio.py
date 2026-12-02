@@ -17,6 +17,7 @@ This module implements the MCP protocol directly using only Python's built-in
 from __future__ import annotations
 
 import json
+import math
 import os
 import sys
 from typing import Any
@@ -169,13 +170,44 @@ def _write_jsonrpc(payload: dict[str, Any]) -> None:
     sys.stdout.flush()
 
 
+TOOL_NAMES: frozenset[str] = frozenset(t["name"] for t in TOOLS_SCHEMA)
+_TOOL_ALLOWED_ARGS: dict[str, frozenset[str]] = {
+    t["name"]: frozenset(t["inputSchema"].get("properties", {}).keys()) for t in TOOLS_SCHEMA
+}
+
+
+class ToolInputError(ValueError):
+    """Tool argument validation failure (reported as `isError: true` per MCP 2025-11-25 / SEP-1303)."""
+
+
+def _get_bool_arg(arguments: dict[str, Any], key: str, default: bool) -> bool:
+    """Reads a strictly typed boolean tool argument (rejects e.g. the string "false")."""
+    value = arguments.get(key, default)
+    if not isinstance(value, bool):
+        raise ToolInputError(f"'{key}' must be a boolean (true/false), got {type(value).__name__}.")
+    return value
+
+
+def _validate_tool_arguments(name: str, arguments: dict[str, Any]) -> None:
+    """Rejects unknown argument keys (inputSchema declares `additionalProperties: false`)."""
+    allowed = _TOOL_ALLOWED_ARGS.get(name, frozenset())
+    unknown = sorted(k for k in arguments if k not in allowed)
+    if unknown:
+        raise ToolInputError(
+            f"Unknown argument(s) for '{name}': {', '.join(unknown)}. "
+            f"Allowed: {', '.join(sorted(allowed)) or '(none)'}."
+        )
+
+
 def _handle_tool_call(
     name: str, arguments: dict[str, Any], lock: LeaderLock
 ) -> tuple[bool, Any]:
     """Executes the specified MCP tool and returns `(is_error, result_dict)`."""
+    _validate_tool_arguments(name, arguments)
+
     if name == "get_quota_status":
-        include_raw = bool(arguments.get("include_raw", False))
-        force_refresh = bool(arguments.get("force_refresh", False))
+        include_raw = _get_bool_arg(arguments, "include_raw", False)
+        force_refresh = _get_bool_arg(arguments, "force_refresh", False)
         report = fetch_live_quota(force_refresh=force_refresh)
         data = report.to_dict()
         if not include_raw:
@@ -184,7 +216,7 @@ def _handle_tool_call(
         return (not report.ok, data)
 
     if name == "reinject_badge":
-        force = bool(arguments.get("force", True))
+        force = _get_bool_arg(arguments, "force", True)
         result = inject_into_all_windows(force=force)
         return (not result.get("ok", False), result)
 
@@ -204,18 +236,17 @@ def _handle_tool_call(
         return (False, status)
 
     if name == "clean_scratch_cache":
-        dry_run = bool(arguments.get("dry_run", True))
+        dry_run = _get_bool_arg(arguments, "dry_run", True)
         raw_hours = arguments.get("older_than_hours", 0.0)
-        try:
-            older_than_hours = float(raw_hours)
-        except (TypeError, ValueError) as exc:
-            raise ValueError(f"Invalid 'older_than_hours' value: {raw_hours!r}") from exc
-        if older_than_hours < 0:
-            raise ValueError("'older_than_hours' must be >= 0.")
+        if isinstance(raw_hours, bool) or not isinstance(raw_hours, (int, float)):
+            raise ToolInputError(f"'older_than_hours' must be a number, got {raw_hours!r}.")
+        older_than_hours = float(raw_hours)
+        if not math.isfinite(older_than_hours) or older_than_hours < 0:
+            raise ToolInputError("'older_than_hours' must be a finite number >= 0.")
         result = clean_scratch_cache(older_than_hours=older_than_hours, dry_run=dry_run)
         return (not result.get("ok", False), result)
 
-    return (True, {"error": f"Unknown tool: {name}"})
+    raise ToolInputError(f"Unknown tool: {name}")
 
 
 def _make_jsonrpc_error(msg_id: Any, code: int, message: str) -> dict[str, Any]:
@@ -300,10 +331,17 @@ def _dispatch_jsonrpc_message(msg: Any, lock: LeaderLock) -> dict[str, Any] | No
         else:
             return _make_jsonrpc_error(msg_id, -32602, "Invalid params: 'arguments' must be an object.")
 
+        # Unknown tool names are protocol errors (JSON-RPC -32602) per MCP spec.
+        if tool_name not in TOOL_NAMES:
+            return _make_jsonrpc_error(msg_id, -32602, f"Unknown tool: {tool_name}")
+
+        # Input validation failures are tool execution errors (isError: true) so the
+        # model can read the message and self-correct (MCP 2025-11-25, SEP-1303).
         try:
             is_err, output = _handle_tool_call(tool_name, tool_args, lock)
-        except ValueError as exc:
-            return _make_jsonrpc_error(msg_id, -32602, f"Invalid params: {exc}")
+        except ToolInputError as exc:
+            is_err = True
+            output = {"ok": False, "error": f"Invalid arguments: {exc}"}
         except Exception as exc:
             log.warning(f"Unhandled error in tool '{tool_name}': {exc}")
             is_err = True

@@ -1,6 +1,9 @@
 from __future__ import annotations
 
+import base64
 import json
+import shutil
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -279,6 +282,11 @@ class TestWindowsNotifications(unittest.TestCase):
             # Ensure untrusted title/message are never interpolated into the PS command string
             self.assertNotIn("$(calc)", cmd[-1])
             self.assertNotIn("Line 2", cmd[-1])
+            # Script is passed as Base64 UTF-16LE via -EncodedCommand (no quoting pitfalls)
+            self.assertEqual(cmd[-2], "-EncodedCommand")
+            decoded = base64.b64decode(cmd[-1]).decode("utf-16-le")
+            self.assertEqual(decoded, notifier._WINDOWS_TOAST_PS_SCRIPT)
+            self.assertNotIn(special_title, decoded)
 
     def test_win32_send_desktop_notification_returns_false_on_error(self) -> None:
         fake_res = SimpleNamespace(returncode=1, stderr="toast failed")
@@ -417,7 +425,16 @@ class TestProtocolHardening(unittest.TestCase):
             {"jsonrpc": "2.0", "id": 4, "method": "tools/call", "params": {"name": "clean_scratch_cache", "arguments": {"older_than_hours": "not-a-number"}}},
             fake_lock,
         )
-        self.assertEqual(r_bad_args["error"]["code"], -32602)
+        # MCP 2025-11-25 (SEP-1303): input validation errors are tool execution errors
+        self.assertNotIn("error", r_bad_args)
+        self.assertTrue(r_bad_args["result"]["isError"])
+        self.assertIn("older_than_hours", r_bad_args["result"]["content"][0]["text"])
+
+        r_unknown_tool = mcp_stdio._dispatch_jsonrpc_message(
+            {"jsonrpc": "2.0", "id": 6, "method": "tools/call", "params": {"name": "does_not_exist", "arguments": {}}},
+            fake_lock,
+        )
+        self.assertEqual(r_unknown_tool["error"]["code"], -32602)
 
         with patch.object(mcp_stdio, "fetch_live_quota", side_effect=RuntimeError("boom")):
             r_crash = mcp_stdio._dispatch_jsonrpc_message(
@@ -448,6 +465,124 @@ class TestProtocolHardening(unittest.TestCase):
         fake_sock = MagicMock()
         with self.assertRaises(ConnectionError):
             cdp_client._recv_ws_text_frame(fake_sock, buffer=oversized)
+
+
+class TestReviewHardening(unittest.TestCase):
+    """Regression tests for the post-v1.5.0 self-review findings."""
+
+    def _call(self, name: str, arguments: dict) -> dict:
+        return mcp_stdio._dispatch_jsonrpc_message(
+            {"jsonrpc": "2.0", "id": 99, "method": "tools/call", "params": {"name": name, "arguments": arguments}},
+            MagicMock(),
+        )
+
+    def test_mcp_rejects_non_boolean_flags_instead_of_truthy_coercion(self) -> None:
+        # Non-boolean inputs (e.g. "", 0, "false", "true") must be rejected instead of
+        # silently coerced via bool() (where bool("")/bool(0) is False and bool("false") is True)
+        with patch.object(mcp_stdio, "clean_scratch_cache", return_value={"ok": True}) as clean_mock:
+            resp_str = self._call("clean_scratch_cache", {"dry_run": "false"})
+            resp_empty = self._call("clean_scratch_cache", {"dry_run": ""})
+            resp_zero = self._call("clean_scratch_cache", {"dry_run": 0})
+        clean_mock.assert_not_called()
+        for resp in (resp_str, resp_empty, resp_zero):
+            self.assertTrue(resp["result"]["isError"])
+            self.assertIn("dry_run", resp["result"]["content"][0]["text"])
+
+        with patch.object(mcp_stdio, "fetch_live_quota") as fetch_mock:
+            resp = self._call("get_quota_status", {"force_refresh": "false"})
+        fetch_mock.assert_not_called()
+        self.assertTrue(resp["result"]["isError"])
+
+    def test_mcp_rejects_unknown_arguments_and_non_finite_hours(self) -> None:
+        with patch.object(mcp_stdio, "clean_scratch_cache", return_value={"ok": True}) as clean_mock:
+            r_unknown = self._call("clean_scratch_cache", {"dryrun": False})
+            r_nan = self._call("clean_scratch_cache", {"older_than_hours": float("nan")})
+            r_bool = self._call("clean_scratch_cache", {"older_than_hours": True})
+            r_neg = self._call("clean_scratch_cache", {"older_than_hours": -1})
+            r_ok = self._call("clean_scratch_cache", {"older_than_hours": 24})
+        for resp in (r_unknown, r_nan, r_bool, r_neg):
+            self.assertTrue(resp["result"]["isError"], resp)
+        self.assertFalse(r_ok["result"]["isError"])
+        clean_mock.assert_called_once_with(older_than_hours=24.0, dry_run=True)
+
+    def test_force_refresh_cooldown_applies_even_when_first_attempt_fails(self) -> None:
+        with patch.object(quota_client, "_CACHED_ENDPOINT", None), patch.object(
+            quota_client, "_LAST_FORCE_REFRESH_TS", 0.0
+        ), patch.object(config, "FORCE_REFRESH_COOLDOWN_SEC", 5.0), patch.object(
+            quota_client, "discover_language_servers", return_value=[]
+        ):
+            quota_client.fetch_live_quota(force_refresh=True)
+            first_ts = quota_client._LAST_FORCE_REFRESH_TS
+            self.assertGreater(first_ts, 0.0)
+            quota_client.fetch_live_quota(force_refresh=True)
+            self.assertEqual(quota_client._LAST_FORCE_REFRESH_TS, first_ts)
+
+    @unittest.skipUnless(shutil.which("node"), "node is required for the headless DOM test")
+    def test_find_target_bar_fallbacks_and_click_cooldown_behaviour(self) -> None:
+        with patch.object(config, "TARGET_BAR_SELECTOR", '[data-testid="missing-bar"]'), patch.object(
+            config, "FORCE_REFRESH_COOLDOWN_SEC", 5.0
+        ):
+            js_code = ui_payload.build_injection_js()
+        harness = r"""
+const vm = require("node:vm");
+const assert = require("node:assert/strict");
+const JS_CODE = process.argv[1];
+let now = 1_000_000;
+class FakeDate extends Date { static now() { return now; } }
+const mk = (name, rect) => ({
+  name, children: [], style: {},
+  appendChild(c) { this.children.push(c); },
+  getBoundingClientRect() { return rect; }
+});
+const hiddenBar = mk("hidden", { top: 0, height: 0 });
+const tallHeader = mk("tall", { top: 0, height: 400 });
+const titleBar = mk("title", { top: 0, height: 32 });
+const elements = {
+  '[data-testid*="title-menu"]': hiddenBar,
+  '[data-testid*="title-bar"]': tallHeader,
+  '[role="banner"]': titleBar,
+};
+let badge = null;
+let fetchCount = 0;
+let failFetch = true;
+const document = {
+  head: { appendChild() {} },
+  getElementById(id) { return id === "agy-live-quota-pill" ? badge : null; },
+  createElement(tag) { const el = { tagName: tag, style: {}, innerHTML: "", title: "" }; return el; },
+  querySelector(sel) { return elements[sel] || null; },
+  querySelectorAll() { return []; },
+};
+const sandbox = {
+  window: {}, document, Date: FakeDate, console,
+  MutationObserver: class { observe() {} disconnect() {} },
+  requestAnimationFrame() { return 1; }, cancelAnimationFrame() {},
+  setInterval() { return 1; }, clearInterval() {}, setTimeout() { return 1; },
+  fetch: async () => { fetchCount++; if (failFetch) throw new Error("net"); return { ok: true, json: async () => ({ response: { groups: [] } }) }; },
+  Array, String, Math, Boolean, JSON, Promise, Number, Object, Error,
+};
+(async () => {
+  const origAppend = titleBar.appendChild.bind(titleBar);
+  titleBar.appendChild = (c) => { badge = c; origAppend(c); };
+  assert.equal(vm.runInNewContext(JS_CODE, sandbox), "OK");
+  for (let i = 0; i < 6; i++) await new Promise(r => setImmediate(r));
+  assert.equal(hiddenBar.children.length, 0, "hidden (0px) fallback must be skipped");
+  assert.equal(tallHeader.children.length, 0, "tall header must be skipped");
+  assert.equal(titleBar.children.length, 1, "badge must attach to the thin top bar");
+  assert.equal(sandbox.window.__AGY_QUOTA_STATE__.barMissing, false);
+  const base = fetchCount;
+  await badge.onclick();          // fails (network) but must still start cooldown
+  await badge.onclick();          // within cooldown -> ignored
+  assert.equal(fetchCount - base, 1, "failed click must still be rate-limited");
+  now += 5001;
+  failFetch = false;
+  await badge.onclick();
+  assert.equal(fetchCount - base, 2, "click allowed after cooldown");
+})().catch((e) => { console.error(e); process.exit(1); });
+"""
+        proc = subprocess.run(
+            ["node", "-e", harness, js_code], text=True, capture_output=True, timeout=15
+        )
+        self.assertEqual(proc.returncode, 0, proc.stderr + proc.stdout)
 
 
 if __name__ == "__main__":

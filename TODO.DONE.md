@@ -4,6 +4,15 @@
 
 ---
 
+### [2026-12-02 23:25] — 33. v1.5.0 Sonrası Öz-İnceleme Düzeltmeleri
+- **MCP Hata Semantiği (`src/mcp_stdio.py`):** MCP 2025-11-25 (SEP-1303) gereği argüman doğrulama hataları artık JSON-RPC `-32602` yerine `isError: true` tool sonucu olarak dönüyor (model hatayı görüp düzeltebilir); bilinmeyen tool adı ise `-32602` protokol hatası. Boolean argümanlar sıkı tip kontrollü (`"false"`/`""`/`0` gibi boolean dışı değerler artık sessizce `bool()` ile dönüştürülemiyor), şemada olmayan argümanlar reddediliyor, `older_than_hours` için `NaN`/`inf`/`bool` engellendi.
+- **Rate-Limit Doğruluğu (`src/quota_client.py`, `src/ui_payload.py`):** `force_refresh` bekleme slotu karar anında atomik olarak ayrılıyor (eşzamanlı çağrı yarışı kapandı); hem Python hem rozet tıklamasında başarısız istekler de bekleme süresine tabi.
+- **DOM Fallback (`src/ui_payload.py`):** Yüksekliği `0` olan (gizli) yedek başlık elemanları artık reddediliyor; `build_check_badge_js` da `json.dumps` kullanıyor.
+- **Windows Bildirimi (`src/notifier.py`):** PowerShell betiği `-Command` yerine `-EncodedCommand` (Base64 UTF-16LE) ile geçiriliyor (komut satırı tırnak sorunları ortadan kalktı); stderr çözümlemesi `errors="replace"`.
+- **Testler:** 4 yeni regresyon testi (Node.js headless DOM davranış testi dahil) → toplam 30 birim testi + `verify_all.py --strict-cdp` ALL_OK.
+
+---
+
 ### [2026-12-02 23:03] — 32. v1.5.0 Windows Bildirimleri, Protokol Sertleştirme, Ayrıştırılmış Watcher ve DOM Dayanıklılığı
 - **Windows 11 Masaüstü Bildirimleri (`src/notifier.py`, `main.py`):**
   - Sıfır harici bağımlılıkla `powershell.exe` üzerinden WinRT `ToastNotificationManager` (`NotifyIcon` balon fallback'li, `CREATE_NO_WINDOW`, ortam değişkeni tabanlı injection korumalı ve XML escape'li) desteği eklendi; `--test-notify` çapraz platform hale getirildi.
