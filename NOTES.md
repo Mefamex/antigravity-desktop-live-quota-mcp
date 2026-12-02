@@ -43,7 +43,7 @@
 ### v1.6.0 Güvenli Kurulum Akışı, MCP SEP-1303 Sertleştirme ve Tükenen Kota UX Kararları
 1. **MCP SEP-1303 & Doğrulama Sertleştirmesi (`src/mcp_stdio.py`, `src/quota_client.py`, `src/notifier.py`):** MCP 2025-11-25 (SEP-1303) uyumlu `isError: true` girdi doğrulama hataları, katı boolean/sonlu sayı kontrolü, bilinmeyen argüman reddi, `clean_scratch_cache` için 24 saat varsayılan aktif oturum koruması, atomik `force_refresh` bekleme slotu, gizli (`height <= 0`) yedek bar filtrelemesi ve Windows `-EncodedCommand` bildirimi uygulandı.
 2. **Şeffaf CDP Kurulum Onayı & Geri Alma (`install.sh`, `Makefile`, `scripts/disable-cdp.ps1`, `main.py`):** Etkileşimli kurulumda `[Y/n]` onay akışı, etkileşimsiz ortamlarda güvenli varsayılan (`--with-cdp` / `--no-cdp`), tek komutla kaldırma (`make disable-cdp` / `--disable-cdp-windows`) ve `mcp_config.json` otomatik `AGY_UI_INJECTION_ENABLED` senkronu eklendi.
-3. **Tükenen Kota UX İyileştirmesi (`src/ui_payload.py`, `src/notifier.py`):** Aktif grup odaklı pulse (`0 < pct <= 20`), haftalık `0%` olan gruplar için soluk + kompakt görünüm, aktif `0%` için sabit kırmızı kenarlık ve tek seferlik `🛑 AI Quota Exhausted` masaüstü bildirimi eklendi.
+3. **Tükenen Kota UX İyileştirmesi (`src/ui_payload.py`, `src/notifier.py`):** Aktif grup odaklı pulse (`0 < pct <= 15`, `PULSE_ALERT_THRESHOLD_PCT`), haftalık `0%` olan gruplar için soluk + kompakt görünüm, aktif `0%` için sabit kırmızı kenarlık ve tek seferlik `🛑 AI Quota Exhausted` masaüstü bildirimi eklendi.
 
 ---
 

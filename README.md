@@ -79,13 +79,14 @@ The badge is injected into the title bar (`[data-testid="title-menu-bar"]`) over
 * **All active quota groups in one place:** tracks `⚡G` (Gemini Models, 5-hour and weekly) and `C` (Claude/GPT, 5-hour and weekly) simultaneously, and dynamically adds `Ar` whenever a separate Argon quota group is reported by the backend.
 * **Live reset countdowns:** computed from `resetTime` instead of static labels (`0:50h`, `6.8d`, `7.0d`). A local DOM loop (every 5 s) ticks the timers without any network traffic.
 * **Active model highlight:** the model used in the current chat is matched against the API's `quota.groups[].description` / `displayName` (with keyword fallback so new models are picked up automatically), and its label (`⚡G:`, `Ar:`, `C:`) is highlighted with a bright pill and soft glow.
+* **Smart active-group pulse & exhausted-quota display:** the critical pulse animation only triggers when the currently active model group is running low (`0 < pct <= 15%`). Weekly-exhausted (`0%`) groups render dimmed and compact (hiding the redundant `5h` window), and an exhausted active group shows a calm steady red border instead of blinking.
 * **Click to force refresh:** clicking the badge sends `{ forceRefresh: true }` to refresh the language server's cache. A monotonic sequence (`fetchSeq`) stops stale responses from overwriting fresh data.
 * **Rate-limit friendly:** background polling is tuned to avoid cloud rate limits (`60 s` browser loop, `120 s` notification check, no double refresh while the badge is active), and the working `language_server` endpoint is cached for instant local calls.
 * **Full RFC-6455 WebSocket client, no dependencies:** reassembles fragmented frames and handles `Ping`/`Pong`/`Close` control frames. The in-page `MutationObserver` is debounced with `requestAnimationFrame` to avoid needless re-injection on React re-renders.
 * **Multi-window safe:** a cross-platform OS file lock (`fcntl.flock` on Linux, `msvcrt.locking` on Windows) elects a single `LEADER` when several windows or CLIs run. Others wait in `STANDBY` and take over automatically if the leader exits.
 * **Responsive styling:** `clamp(6px, 1vw, 12px)` and `flex-shrink: 0` keep the badge readable on HiDPI and fractional-scaling displays.
 * **Burn-rate analytics:** separate history buffers for the 5-hour Gemini (`g5h`) and Claude/GPT (`c5h`) buckets. The tooltip shows hourly usage and estimated time to depletion (`🔥 ~X%/hr (Est. depletion: ~Ym)`); a bucket's history resets automatically when its quota refills by more than 5%.
-* **Desktop notifications:** a native notification (`notify-send` on Linux, WinRT Toast / balloon via PowerShell on Windows 11) when a quota drops to a critical level (`≤ 15%`) or refills back to `90%+`, with a 30-minute anti-spam cooldown.
+* **Desktop notifications:** a native notification (`notify-send` on Linux, WinRT Toast / balloon via PowerShell on Windows 11) when a quota drops to a critical level (`≤ 15%`) or refills back to `90%+` (with a 30-minute anti-spam cooldown), plus a one-shot `🛑 AI Quota Exhausted` alert when a pool hits `0%` (muted until quota recovers, deduplicated when `weekly=0`).
 * **Portable install:** `install.sh` resolves the real `antigravity` binary from `$PATH` and standard locations (skipping the managed wrapper to avoid recursion).
 * **One-click scratch cleanup:** the `clean_scratch_cache` tool and `make clean-scratch` safely remove temporary session leftovers from Antigravity's brain directory.
 
@@ -159,6 +160,7 @@ Any setting can be overridden with an environment variable, without touching the
 | `AGY_WATCHER_NOTIFY_SEC` | `120` | How often the leader checks quotas for desktop notifications (s) |
 | `AGY_FORCE_REFRESH_COOLDOWN_SEC` | `5` | Minimum cooldown between forced cloud refreshes on click or `force_refresh=true` (s) |
 | `AGY_UI_INJECTION_ENABLED` | `true` | Enables automatic CDP title-bar badge injection (`false` disables UI injection only; background desktop notifications remain independently controlled by `AGY_ENABLE_NOTIFICATIONS`) |
+| `AGY_TARGET_BAR_SELECTOR` | `[data-testid="title-menu-bar"]` | Custom CSS selector for the target title bar (with built-in fallback selectors) |
 | `AGY_THRESHOLD_HIGH` | `50` | Green indicator threshold (`> 50%`) |
 | `AGY_THRESHOLD_LOW` | `20` | Yellow indicator threshold (`> 20%`, red below) |
 | `AGY_PULSE_ALERT_THRESHOLD_PCT` | `15` | Critical quota red pulse animation threshold (`≤ 15%`) |

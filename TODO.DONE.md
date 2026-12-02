@@ -11,6 +11,7 @@
 - **Tek Seferlik Tükenme Bildirimi (`src/notifier.py`):**
   - `QuotaNotifier` içine `exhausted_notified` takibi eklendi: `0%` olan havuz için tek seferlik `🛑 AI Quota Exhausted` bildirimi gönderilip kota `> 0%` olana kadar susturuluyor; aynı grupta `weekly=0` iken `5h=0` için çift bildirim atılmıyor.
 - **Testler (`tests/test_windows_and_v234.py`):** A1–A8 (Node.js headless DOM) ve B1–B5 (Python `QuotaNotifier`) senaryo testleri eklendi.
+- **Sürüm & Dokümantasyon (`v1.6.0`):** `v1.6.0` sürümü yayınlandı; `README.md`, `README.tr.md`, `NOTES.md`, `SECURITY.md`, `config.py`, `pyproject.toml`, `.codex-plugin/plugin.json` ve `tests/verify_all.py` tam senkronize edildi (`AGY_TARGET_BAR_SELECTOR`, `0 < pct <= 15` eşiği ve yeni UX özellikleri dahil).
 
 ---
 

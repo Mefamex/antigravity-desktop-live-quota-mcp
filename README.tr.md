@@ -8,7 +8,7 @@
 | **Website**  | [https://www.mefamex.com](https://www.mefamex.com)            |
 | **License**  | MIT                                                           |
 | **Created**  | 2026-11-07                                                    |
-| **Updated**  | 2026-12-02                                                    |
+| **Updated**  | 2026-12-03                                                    |
 | **Stack**    | Python ≥ 3.10 (Sıfır Harici Bağımlılık / Pure Python Stdlib)  |
 | **Platform** | Linux (Arch, Ubuntu, Wayland/X11) & Windows 11                |
 | **Status**   | 🧪 Aktif / Beta (v1.6.0 — Linux & Windows 11)                 |
@@ -51,6 +51,7 @@ Google Antigravity Desktop (2.0) uygulamasında menüler altında gizli kalan ca
 | :--- | :--- |
 | [`README.md`](./README.md) | Proje vitrini (İngilizce) |
 | [`README.tr.md`](./README.tr.md) | Proje vitrini, mimari detaylar ve operasyonel kullanım kılavuzu (bu dosya) |
+| [`SECURITY.md`](./SECURITY.md) | Güvenlik modeli ve yerel CDP dengesi |
 | [`NOTES.md`](./NOTES.md) | Dahili teknik bellek, elenen yöntemler, sistem kısıtları ve Git referansı |
 | [`TODO.md`](./TODO.md) | 5 seviyeli görev takibi, aktif sprint ve gelecek yol haritası |
 | [`TODO.DONE.md`](./TODO.DONE.md) | Tamamlanan ve doğrulanan adımların ters kronolojik teknik günlüğü |
@@ -65,12 +66,13 @@ Google Antigravity Desktop (2.0) uygulamasında menüler altında gizli kalan ca
 * **Tüm Aktif Kota Gruplarının Entegrasyonu:** `⚡G` (Gemini Models 5h ve haftalık) ve `C` (Claude/GPT 5h ve haftalık) kotalarını eşzamanlı izler; backend ayrı bir `Argon` grubu döndürdüğünde `Ar` segmentini dinamik olarak ekler.
 * **Dinamik Kalan Süre Sayacı:** Statik etiketler yerine `resetTime` verisinden canlı hesaplanan geri sayımları gösterir (`0:50h`, `6.8d`, `7.0d`). Yerel DOM döngüsü (5 sn) ağ trafiği üretmeden süreyi akıtır.
 * **Dinamik Aktif Model Vurgusu:** Sohbet oturumunda kullanılan modeli API'nin `quota.groups[].description` ve `displayName` alanlarına karşı dinamik olarak eşleştirir (yeni çıkacak modellerin otomatik tanınması için anahtar kelime yedeklemesiyle birlikte) ve ilgili etiketi (`⚡G:`, `Ar:`, `C:`) parlak arka plan kapsülü ve hafif ışıltı ile görsel olarak öne çıkarır.
+* **Akıllı Aktif Grup Nabzı & Tükenen Kota Görünümü:** Kritik nabız animasyonu yalnızca aktif seçili model grubunun kotası düşükken (`0 < pct <= %15`) çalışır. Haftalık kotası `0%` olan gruplar soluk ve kompakt (anlamsız `5h` gizli) görünür; seçili model `0%` ise yanıp sönmek yerine sabit kırmızı kenarlık gösterir.
 * **Anında Zorlamalı Yenileme, Bulut RPC Kısıtlaması ve Uç Nokta Önbelleği:** Rozete tıklandığında `{ forceRefresh: true }` parametresi gönderilerek yerel dil sunucusunun önbelleği tazelenir; monoton sıralama (`fetchSeq`) eski yanıtların taze veriyi ezmesini önler. Arka plan sorguları bulut hız sınırlarına (rate-limit) karşı optimize edilmiştir (`60000 ms` tarayıcı döngüsü, `120 sn` bildirim denetimi ve arayüz rozeti aktifken çift bulut yenilemesinden kaçınma) ve çalışan `language_server` uç noktası (`_CACHED_ENDPOINT`) önbelleklenerek sonraki yerel çağrılar gecikmesiz yanıtlanır.
 * **Tam RFC-6455 WebSocket & Debounce Edilmiş DOM Gözlemcisi:** Harici bağımlılık olmadan parçalı (fragmented) WebSocket çerçevelerini (`0x01`/`0x00`) yeniden birleştirir ve sunucu `Ping`/`Pong` (`0x09`/`0x0A`) ile `Close` (`0x08`) kontrol çerçevelerini tam uyumlu işler. Pencere içi `MutationObserver`, `requestAnimationFrame` ile debounce edilerek React DOM mutasyonlarında gereksiz yeniden enjeksiyon yükünü ortadan kaldırır.
 * **Çift Katmanlı Çakışma Koruması:** Çapraz platform dosya kilidi (Linux'ta `fcntl.flock`, Windows'ta `msvcrt.locking`) ile birden fazla pencere/CLI açıldığında tek bir `LEADER` belirlenir. Diğer süreçler `STANDBY` modunda bekler; lider kapanırsa otomatik devir (failover) gerçekleşir.
 * **Adaptif ve Responsive Stil:** HiDPI ve fractional scaling ekranlar için `clamp(6px, 1vw, 12px)` ve `flex-shrink: 0` CSS kuralları ile pencere genişliğine uyum sağlar.
 * **Kova Bazlı Tüketim Hızı & Sıfırlama İzolasyonu (Burn-Rate Analytics):** 5 saatlik Gemini (`g5h`) ve Claude/GPT (`c5h`) kotaları için ayrı geçmiş tamponları tutar; kota `> +%5` oranında dolduğunda ilgili kovanın geçmişini otomatik sıfırlar ve rozet ipucunda saatlik tüketim hızı ile tahmini tükenme süresini (`🔥 ~X%/hr (Est. depletion: ~Ym)`) gösterir.
-* **Kritik Kota & Yenilenme Masaüstü Bildirimleri:** Kota kritik eşiğe (`<= %15`) düştüğünde veya sayaç sıfırlanıp `%90+` seviyesine yenilendiğinde 30 dk anti-spam korumalı yerel masaüstü bildirimi gönderir (Linux'ta `notify-send`, Windows 11'de PowerShell üzerinden WinRT Toast / balon fallback).
+* **Kritik Kota & Yenilenme Masaüstü Bildirimleri:** Kota kritik eşiğe (`<= %15`) düştüğünde veya sayaç sıfırlanıp `%90+` seviyesine yenilendiğinde 30 dk anti-spam korumalı yerel masaüstü bildirimi gönderir (Linux'ta `notify-send`, Windows 11'de PowerShell üzerinden WinRT Toast / balon fallback); havuz `0%` olduğunda ise yenilenene kadar susturulan tek seferlik `🛑 AI Quota Exhausted` uyarısı verir (`weekly=0` iken tekrarlayan `5h` bildirimini bastırır).
 * **Taşınabilir Kurulum & İngilizce Çekirdek Standardizasyonu (`v1.3.0`):** `install.sh`, sistemdeki gerçek `antigravity` ikili dosyasını `$PATH` ve standart yollar üzerinden dinamik olarak çözer (yönetilen sarmalayıcıyı atlayarak özyineleme döngüsünü önler). Tüm kaynak kod, loglar, testler ve arayüz rozet metinleri (`99%`, `Live Quota Status`) İngilizce olarak standartlaştırılmıştır.
 * **Tek Tıkla Scratch Temizliği:** Antigravity brain dizininde biriken geçici oturum kalıntılarını güvenle temizleyen `clean_scratch_cache` aracı ve `make clean-scratch` komutu.
 
@@ -144,6 +146,7 @@ Hassas veriler veya geçici ayarlar kod değiştirilmeden ortam değişkenleri �
 | `AGY_WATCHER_NOTIFY_SEC` | `120` | Lider sürecin masaüstü bildirimleri için kota kontrol sıklığı (saniye) |
 | `AGY_FORCE_REFRESH_COOLDOWN_SEC` | `5` | Tıklama veya `force_refresh=true` ile zorlamalı bulut yenilemeleri arasındaki en kısa bekleme süresi (saniye) |
 | `AGY_UI_INJECTION_ENABLED` | `true` | Otomatik CDP üst bar rozeti enjeksiyonunu açar/kapatır (`false` yalnızca UI enjeksiyonunu kapatır; arka plan masaüstü bildirimleri `AGY_ENABLE_NOTIFICATIONS` ile bağımsız kontrol edilir) |
+| `AGY_TARGET_BAR_SELECTOR` | `[data-testid="title-menu-bar"]` | Hedef üst başlık çubuğu için özel CSS seçici (yerleşik yedek seçicilerle birlikte) |
 | `AGY_THRESHOLD_HIGH` | `50` | Yeşil gösterge eşik yüzdesi (`> %50`) |
 | `AGY_THRESHOLD_LOW` | `20` | Sarı gösterge eşik yüzdesi (`> %20`, altı kırmızı) |
 | `AGY_PULSE_ALERT_THRESHOLD_PCT` | `15` | Kritik kota kırmızı nabız animasyonu eşiği (`≤ %15`) |
