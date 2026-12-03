@@ -381,16 +381,17 @@ def main() -> int:
         print(f"[PASS] Process 1 (PID: {proc1.pid}) initialize handshake: {elapsed_ms:.1f} ms")
         assert init_resp["result"]["serverInfo"]["name"] == "antigravity-desktop-live-quota-mcp"
 
-        # Wait up to 2s for Process 1 watcher thread to acquire the leadership lock
+        # Wait for Process 1 watcher thread to acquire the leadership lock
+        time.sleep(0.25)
         req_id = 10
         status1: dict[str, Any] = {}
-        deadline = time.monotonic() + 2.0
+        deadline = time.monotonic() + 10.0
         while time.monotonic() < deadline:
             req_id += 1
             status1 = call_tool(proc1, req_id, "get_instance_status")
             if status1.get("role") == "LEADER":
                 break
-            time.sleep(0.05)
+            time.sleep(0.1)
 
         print("\n" + "=" * 68)
         print("2. MULTI-INSTANCE (2 CONCURRENT MCP PROCESSES) COLLISION PREVENTION TEST")
@@ -438,15 +439,16 @@ def main() -> int:
         proc1.wait(timeout=3)
         print(f"• Process 1 (PID: {proc1.pid}) terminated. Waiting for Process 2 to take over leadership...")
 
+        time.sleep(1.1)
         status2_after: dict[str, Any] = {}
-        failover_deadline = time.monotonic() + 3.0
+        failover_deadline = time.monotonic() + 10.0
         failover_req_id = 40
         while time.monotonic() < failover_deadline:
             failover_req_id += 1
             status2_after = call_tool(proc2, failover_req_id, "get_instance_status")
             if status2_after.get("role") == "LEADER":
                 break
-            time.sleep(0.15)
+            time.sleep(0.2)
         print(f"• Process 2 New Status: PID={status2_after['pid']}, Role={status2_after['role']}, LeaderPID={status2_after['leader_pid']}")
         assert status2_after["role"] == "LEADER", "Process 2 should automatically become LEADER when Process 1 exits!"
         assert status2_after.get("server_version") == "1.6.1", f"Expected version 1.6.1, got: {status2_after.get('server_version')}"

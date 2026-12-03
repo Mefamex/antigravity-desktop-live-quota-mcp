@@ -94,8 +94,10 @@ jobs:
               descs = [t["description"] for t in tools["result"]["tools"]]
               assert any("\u2014" in d for d in descs), "Expected em-dash in tools/list to decode cleanly as UTF-8"
 
-              # Wait for proc1 to become LEADER
-              deadline = time.monotonic() + 3.0
+              # Wait for proc1 to become LEADER (give watcher thread a head start before first status call,
+              # since cold PowerShell inside diagnose_cdp_status() can take ~2-3s on Windows CI)
+              time.sleep(0.3)
+              deadline = time.monotonic() + 10.0
               s1 = {}
               rid = 10
               while time.monotonic() < deadline:
@@ -103,7 +105,7 @@ jobs:
                   s1 = call_tool(proc1, rid, "get_instance_status")
                   if s1.get("role") == "LEADER":
                       break
-                  time.sleep(0.05)
+                  time.sleep(0.1)
               assert s1.get("role") == "LEADER", f"proc1 did not become LEADER: {s1}"
 
               # Start proc2 -> must be STANDBY and still read proc1.pid despite Windows mandatory lock
@@ -112,7 +114,7 @@ jobs:
                   stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=env,
               )
               send_rpc(proc2, {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {}})
-              time.sleep(0.25)
+              time.sleep(0.3)
               s2 = call_tool(proc2, 2, "get_instance_status")
               assert s2.get("role") == "STANDBY", f"proc2 should be STANDBY: {s2}"
               assert s2.get("leader_pid") == proc1.pid, f"proc2 should see leader_pid={proc1.pid}, got: {s2}"
@@ -120,14 +122,15 @@ jobs:
               # Terminate proc1 -> proc2 must automatically fail over to LEADER
               proc1.terminate()
               proc1.wait(timeout=5)
-              deadline = time.monotonic() + 4.0
+              time.sleep(1.2)
+              deadline = time.monotonic() + 10.0
               s2_after = {}
               while time.monotonic() < deadline:
                   rid += 1
                   s2_after = call_tool(proc2, rid, "get_instance_status")
                   if s2_after.get("role") == "LEADER":
                       break
-                  time.sleep(0.1)
+                  time.sleep(0.2)
               assert s2_after.get("role") == "LEADER", f"proc2 did not fail over to LEADER: {s2_after}"
               print(f"[PASS] CI MCP stdio + lock/failover smoke test succeeded on {sys.platform} (Python {sys.version.split()[0]})")
           finally:
