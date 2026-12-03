@@ -66,6 +66,7 @@ The badge is injected into the title bar (`[data-testid="title-menu-bar"]`) over
 | [`README.md`](./README.md) | Project overview, architecture and usage guide (this file) |
 | [`README.tr.md`](./README.tr.md) | Turkish version of this README |
 | [`SECURITY.md`](./SECURITY.md) | Security model and the local CDP trade-off |
+| [`AGENTS.md`](./AGENTS.md) | AI agent instructions, conventions and GitHub issue reporting guide |
 | [`NOTES.md`](./NOTES.md) | Internal technical memory, rejected approaches, constraints (Turkish) |
 | [`TODO.md`](./TODO.md) / [`TODO.DONE.md`](./TODO.DONE.md) | Roadmap and completed-work log (Turkish) |
 | [`config.py`](./config.py) | 3-layer settings engine (`ENV > config.py > defaults`) |

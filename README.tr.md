@@ -52,6 +52,7 @@ Google Antigravity Desktop (2.0) uygulamasında menüler altında gizli kalan ca
 | [`README.md`](./README.md) | Proje vitrini (İngilizce) |
 | [`README.tr.md`](./README.tr.md) | Proje vitrini, mimari detaylar ve operasyonel kullanım kılavuzu (bu dosya) |
 | [`SECURITY.md`](./SECURITY.md) | Güvenlik modeli ve yerel CDP dengesi |
+| [`AGENTS.md`](./AGENTS.md) | Yapay zekâ ajanları için proje kuralları ve GitHub issue bildirim rehberi |
 | [`NOTES.md`](./NOTES.md) | Dahili teknik bellek, elenen yöntemler, sistem kısıtları ve Git referansı |
 | [`TODO.md`](./TODO.md) | 5 seviyeli görev takibi, aktif sprint ve gelecek yol haritası |
 | [`TODO.DONE.md`](./TODO.DONE.md) | Tamamlanan ve doğrulanan adımların ters kronolojik teknik günlüğü |
