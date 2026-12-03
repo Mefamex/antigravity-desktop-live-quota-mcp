@@ -4,6 +4,15 @@
 
 ---
 
+### [2026-12-03 23:02] — 36. AGENTS.md & Windows v1.6.1 Düzeltmeleri (Issue #5)
+- **Ajan Kılavuzu (`AGENTS.md`):** Yapay zekâ ajanları için proje kuralları ve kurulum/kullanım sırasında karşılaşılan hata veya geliştirme önerileri için GitHub Issue bildirim rehberi İngilizce olarak eklendi (`README.md` ve `README.tr.md` belge haritasına işlendi).
+- **Windows MCP Stdio UTF-8 / `cp1254` Çökme Düzeltmesi (`src/mcp_stdio.py`, `main.py`):** `configure_utf8_stdio()` ile `stdin`/`stdout`/`stderr` UTF-8'e zorlandı (`stdout` `newline="\n"`) ve `_write_jsonrpc` içinde `ensure_ascii=True` ile ikinci savunma katmanı eklendi; `TOOLS_SCHEMA` içindeki em-dash (`—`) ve emojilerin Windows yerel kod sayfalarında (`cp1254`) geçersiz bayt (`\x97`) veya `UnicodeEncodeError` üretmesi engellendi.
+- **Windows Testlerde `WinError 206` Düzeltmesi (`tests/test_windows_and_v234.py`, `tests/verify_all.py`):** Tüm headless Node.js testleri uzun JS payload'ını komut satırı argümanı (`node -e ...`) yerine UTF-8 `stdin` (`node -`) üzerinden iletecek şekilde güncellendi.
+- **Windows Zorunlu Kilit (`msvcrt.locking`) PID Okuma Düzeltmesi (`src/lock.py`, `tests/verify_all.py`):** `LeaderLock`, kilitli `lock_path` yanında kilitsiz `.pid` sidecar dosyası (`self.pid_path`) yazar ve `read_holder_pid()` Windows'ta `WinError 33` (`PermissionError`) alındığında `.pid` dosyasına düşer; `verify_all.py` UTF-8 subprocess/konsol ve bekleme döngüleriyle sağlamlaştırıldı.
+- **Doğrulama:** `make verify` (36/36 birim testi + 8/8 entegrasyon aşaması) ve `--strict-cdp` -> `ALL_OK` (`v1.6.1`).
+
+---
+
 ### [2026-12-03 00:11] — 35. Tükenen Kota UX İyileştirmesi (Aktif Grup Odaklı Pulse, Soluk/Kompakt Gösterim ve Tek Seferlik Bildirim)
 - **Aktif Grup Odaklı Pulse & Sakin Tükenme Gösterimi (`src/ui_payload.py`):**
   - Kritik yanıp sönme (pulse) efekti artık yalnızca aktif seçili model grubunun (veya aktif grup belirsizse haftalık `0%` olmamış grupların) `0 < pct <= PULSE_THRESHOLD` (bitmek üzere) kotaları için tetikleniyor; pasif veya `0%` olmuş gruplar barı günlerce yanıp söndürmüyor.

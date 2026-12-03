@@ -31,7 +31,7 @@ make install   # then fully restart Antigravity Desktop once
 | **License**  | MIT                                                          |
 | **Stack**    | Python ≥ 3.10, pure standard library (zero dependencies)     |
 | **Platform** | Linux (Arch, Ubuntu, Wayland/X11) & Windows 11               |
-| **Status**   | 🧪 Active / Beta (v1.6.0 — Linux & Windows 11)               |
+| **Status**   | 🧪 Active / Beta (v1.6.1 — Linux & Windows 11)               |
 
 ---
 

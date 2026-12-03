@@ -161,11 +161,35 @@ TOOLS_SCHEMA: list[dict[str, Any]] = [
 ]
 
 
+def configure_utf8_stdio() -> None:
+    """
+    Forces UTF-8 on `sys.stdin`, `sys.stdout`, and `sys.stderr` when supported.
+    Prevents `UnicodeEncodeError` and invalid non-UTF-8 bytes (e.g. `cp1254` em-dash `\\x97`)
+    when spawned by GUI apps on Windows without `PYTHONIOENCODING=utf-8`.
+    """
+    for stream, err_mode in (
+        (sys.stdin, "replace"),
+        (sys.stdout, "strict"),
+        (sys.stderr, "replace"),
+    ):
+        reconfigure = getattr(stream, "reconfigure", None)
+        if callable(reconfigure):
+            try:
+                if stream is sys.stdout:
+                    reconfigure(encoding="utf-8", errors=err_mode, newline="\n")
+                else:
+                    reconfigure(encoding="utf-8", errors=err_mode)
+            except Exception:
+                pass
+
+
 def _write_jsonrpc(payload: dict[str, Any]) -> None:
     """
     Writes a single-line JSON-RPC message to `sys.stdout` and flushes immediately.
+    Uses `ensure_ascii=True` as defense-in-depth alongside UTF-8 stdio so non-UTF-8
+    Windows codepages can never fail or emit malformed bytes.
     """
-    line = json.dumps(payload, ensure_ascii=False)
+    line = json.dumps(payload, ensure_ascii=True)
     sys.stdout.write(line + "\n")
     sys.stdout.flush()
 
@@ -369,6 +393,7 @@ def run_stdio_server(lock: LeaderLock) -> None:
     Reads JSON-RPC 2.0 requests from standard input (`sys.stdin`) and sends
     responses. Exits cleanly when the client closes (`EOF`).
     """
+    configure_utf8_stdio()
     log.info("MCP Stdio server started, waiting for client messages...")
 
     for raw_line in sys.stdin:

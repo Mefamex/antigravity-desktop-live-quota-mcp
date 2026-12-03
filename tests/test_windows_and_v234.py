@@ -1,7 +1,9 @@
 from __future__ import annotations
 
 import base64
+import io
 import json
+import os
 import shutil
 import subprocess
 import sys
@@ -524,10 +526,9 @@ class TestReviewHardening(unittest.TestCase):
             config, "FORCE_REFRESH_COOLDOWN_SEC", 5.0
         ):
             js_code = ui_payload.build_injection_js()
-        harness = r"""
+        harness = f"const JS_CODE = {json.dumps(js_code)};\n" + r"""
 const vm = require("node:vm");
 const assert = require("node:assert/strict");
-const JS_CODE = process.argv[1];
 let now = 1_000_000;
 class FakeDate extends Date { static now() { return now; } }
 const mk = (name, rect) => ({
@@ -581,7 +582,7 @@ const sandbox = {
 })().catch((e) => { console.error(e); process.exit(1); });
 """
         proc = subprocess.run(
-            ["node", "-e", harness, js_code], text=True, capture_output=True, timeout=15
+            ["node", "-"], input=harness, text=True, encoding="utf-8", capture_output=True, timeout=15
         )
         self.assertEqual(proc.returncode, 0, proc.stderr + proc.stdout)
 
@@ -704,10 +705,9 @@ class TestExhaustedQuotaUX(unittest.TestCase):
         ):
             js_code = ui_payload.build_injection_js()
 
-        harness = r"""
+        harness = f"const JS_CODE = {json.dumps(js_code)};\n" + r"""
 const vm = require("node:vm");
 const assert = require("node:assert/strict");
-const JS_CODE = process.argv[1];
 
 let now = Date.parse("2026-12-03T00:00:00Z");
 class FakeDate extends Date {
@@ -824,7 +824,7 @@ const flush = async () => { for (let i = 0; i < 6; i++) await new Promise(r => s
 })().catch((e) => { console.error(e); process.exit(1); });
 """
         proc = subprocess.run(
-            ["node", "-e", harness, js_code], text=True, capture_output=True, timeout=15
+            ["node", "-"], input=harness, text=True, encoding="utf-8", capture_output=True, timeout=15
         )
         self.assertEqual(proc.returncode, 0, proc.stderr + proc.stdout)
 
@@ -879,6 +879,64 @@ const flush = async () => { for (let i = 0; i < 6; i++) await new Promise(r => s
             a4 = qn.check_and_notify(make_report(10, 80), is_leader=True)
             self.assertEqual(len(a4), 1)
             self.assertIn("⚠️ Critical AI Quota Alert:", a4[0])
+
+
+class TestWindowsV161Regressions(unittest.TestCase):
+    """Regression tests for Issue #5 (Windows cp1254 MCP encoding & mandatory lock PID sidecar)."""
+
+    def test_mcp_write_jsonrpc_safe_on_cp1254_stream_and_reconfigures_utf8(self) -> None:
+        raw_buf = io.BytesIO()
+        cp1254_stream = io.TextIOWrapper(raw_buf, encoding="cp1254", errors="strict", newline="\r\n")
+        payload = {
+            "jsonrpc": "2.0",
+            "id": 1,
+            "result": {
+                "tools": mcp_stdio.TOOLS_SCHEMA,
+                "emoji": "⚡G 95% 🛑",
+            },
+        }
+        with patch.object(sys, "stdout", cp1254_stream):
+            mcp_stdio._write_jsonrpc(payload)
+            cp1254_stream.flush()
+        raw_bytes = raw_buf.getvalue()
+        # Must be pure ASCII / valid UTF-8 with no cp1254 0x97 byte for em-dash
+        self.assertNotIn(b"\x97", raw_bytes)
+        decoded = json.loads(raw_bytes.decode("utf-8"))
+        self.assertEqual(decoded["result"]["emoji"], "⚡G 95% 🛑")
+        self.assertTrue(any("—" in t["description"] for t in decoded["result"]["tools"]))
+
+        # Verify configure_utf8_stdio() reconfigures TextIOWrapper streams to UTF-8
+        in_stream = io.TextIOWrapper(io.BytesIO(), encoding="cp1254")
+        out_stream = io.TextIOWrapper(io.BytesIO(), encoding="cp1254")
+        err_stream = io.TextIOWrapper(io.BytesIO(), encoding="cp1254")
+        with patch.object(sys, "stdin", in_stream), patch.object(sys, "stdout", out_stream), patch.object(
+            sys, "stderr", err_stream
+        ):
+            mcp_stdio.configure_utf8_stdio()
+        self.assertEqual(in_stream.encoding.lower(), "utf-8")
+        self.assertEqual(out_stream.encoding.lower(), "utf-8")
+        self.assertEqual(err_stream.encoding.lower(), "utf-8")
+
+    def test_lock_read_holder_pid_falls_back_to_pid_sidecar_when_lock_file_is_mandatory_locked(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            lock_path = Path(tmp) / "test.lock"
+            leader = lock.LeaderLock(lock_path=lock_path)
+            self.assertTrue(leader.try_acquire())
+            try:
+                self.assertTrue(leader.pid_path.exists())
+                standby = lock.LeaderLock(lock_path=lock_path)
+                orig_read_text = Path.read_text
+
+                def _fail_on_lock_file(p: Path, *args: object, **kwargs: object) -> str:
+                    if p == lock_path:
+                        raise PermissionError(13, "WinError 33 mandatory byte-range lock")
+                    return orig_read_text(p, *args, **kwargs)  # type: ignore[arg-type]
+
+                with patch.object(Path, "read_text", autospec=True, side_effect=_fail_on_lock_file):
+                    self.assertEqual(standby.read_holder_pid(), os.getpid())
+            finally:
+                leader.release()
+                self.assertFalse(leader.pid_path.exists())
 
 
 if __name__ == "__main__":

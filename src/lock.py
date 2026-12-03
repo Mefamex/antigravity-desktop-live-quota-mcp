@@ -52,6 +52,7 @@ class LeaderLock:
 
     def __init__(self, lock_path: Path = config.LOCK_FILE_PATH) -> None:
         self.lock_path: Path = lock_path
+        self.pid_path: Path = Path(f"{lock_path}.pid")
         self._fp: IO[str] | None = None
         self._is_leader: bool = False
 
@@ -81,11 +82,18 @@ class LeaderLock:
             else:
                 raise OSError("No file locking backend available on this platform.")
 
-            # Lock acquired; write our PID into the lock file
+            # Lock acquired; write our PID into the lock file and an unlocked
+            # sidecar file so Windows standby processes can read it despite
+            # mandatory `msvcrt.locking` on byte 0 of `lock_path`.
+            pid_text = f"{os.getpid()}\n"
             self._fp.seek(0)
             self._fp.truncate()
-            self._fp.write(f"{os.getpid()}\n")
+            self._fp.write(pid_text)
             self._fp.flush()
+            try:
+                self.pid_path.write_text(pid_text, encoding="utf-8")
+            except OSError:
+                pass
 
             self._is_leader = True
             log.info(f"UI leadership lock acquired ({self.lock_path})")
@@ -128,14 +136,17 @@ class LeaderLock:
 
     def read_holder_pid(self) -> int | None:
         """Reads the PID of the live leader process currently holding the lock."""
-        try:
-            if self.lock_path.exists():
-                content = self.lock_path.read_text(encoding="utf-8").strip()
-                if content.isdigit():
-                    pid = int(content)
-                    return pid if self._is_pid_alive(pid) else None
-        except OSError:
-            pass
+        if self._is_leader:
+            return os.getpid()
+        for candidate in (self.lock_path, self.pid_path):
+            try:
+                if candidate.exists():
+                    content = candidate.read_text(encoding="utf-8").strip()
+                    if content.isdigit():
+                        pid = int(content)
+                        return pid if self._is_pid_alive(pid) else None
+            except OSError:
+                continue
         return None
 
     def release(self) -> None:
@@ -148,6 +159,10 @@ class LeaderLock:
                     elif msvcrt is not None:
                         self._fp.seek(0)
                         msvcrt.locking(self._fp.fileno(), msvcrt.LK_UNLCK, 1)
+                    try:
+                        self.pid_path.unlink(missing_ok=True)
+                    except OSError:
+                        pass
                     log.info("UI leadership lock released.")
             except OSError:
                 pass

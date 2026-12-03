@@ -28,7 +28,7 @@ from typing import Any
 from src.discovery import diagnose_cdp_status, discover_cdp_page_targets, discover_language_servers
 from src.lock import LeaderLock
 from src.logger import get_logger
-from src.mcp_stdio import run_stdio_server
+from src.mcp_stdio import configure_utf8_stdio, run_stdio_server
 from src.notifier import is_notification_backend_available, send_desktop_notification
 from src.quota_client import fetch_live_quota
 from src.scratch_cleaner import clean_scratch_cache
@@ -112,6 +112,7 @@ def _run_cli_disable_cdp_windows() -> int:
 
 
 def main() -> int:
+    configure_utf8_stdio()
     parser = argparse.ArgumentParser(
         description="Antigravity Desktop Live Quota Indicator and MCP Server"
     )

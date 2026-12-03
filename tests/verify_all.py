@@ -70,6 +70,7 @@ def _run_ui_payload_js_checks(js_payload: str) -> None:
         [node_bin, "--check"],
         input=js_payload,
         text=True,
+        encoding="utf-8",
         capture_output=True,
         timeout=10,
     )
@@ -317,8 +318,10 @@ main().catch((err) => {{
 }});
 """
     run_proc = subprocess.run(
-        [node_bin, "-e", harness],
+        [node_bin, "-"],
+        input=harness,
         text=True,
+        encoding="utf-8",
         capture_output=True,
         timeout=10,
     )
@@ -327,6 +330,14 @@ main().catch((err) => {{
 
 
 def main() -> int:
+    for stream in (sys.stdout, sys.stderr):
+        reconfigure = getattr(stream, "reconfigure", None)
+        if callable(reconfigure):
+            try:
+                reconfigure(encoding="utf-8", errors="replace")
+            except Exception:
+                pass
+
     parser = argparse.ArgumentParser(description="Antigravity Quota MCP Verification Tests")
     parser.add_argument(
         "--strict-cdp",
@@ -353,6 +364,7 @@ def main() -> int:
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
             text=True,
+            encoding="utf-8",
             env=env,
         )
 
@@ -369,8 +381,16 @@ def main() -> int:
         print(f"[PASS] Process 1 (PID: {proc1.pid}) initialize handshake: {elapsed_ms:.1f} ms")
         assert init_resp["result"]["serverInfo"]["name"] == "antigravity-desktop-live-quota-mcp"
 
-        # Wait 150ms for watcher thread to acquire the lock
-        time.sleep(0.15)
+        # Wait up to 2s for Process 1 watcher thread to acquire the leadership lock
+        req_id = 10
+        status1: dict[str, Any] = {}
+        deadline = time.monotonic() + 2.0
+        while time.monotonic() < deadline:
+            req_id += 1
+            status1 = call_tool(proc1, req_id, "get_instance_status")
+            if status1.get("role") == "LEADER":
+                break
+            time.sleep(0.05)
 
         print("\n" + "=" * 68)
         print("2. MULTI-INSTANCE (2 CONCURRENT MCP PROCESSES) COLLISION PREVENTION TEST")
@@ -382,10 +402,11 @@ def main() -> int:
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
             text=True,
+            encoding="utf-8",
             env=env,
         )
         send_rpc(proc2, {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {}})
-        time.sleep(0.15)
+        time.sleep(0.2)
 
         status1 = call_tool(proc1, 2, "get_instance_status")
         status2 = call_tool(proc2, 2, "get_instance_status")
@@ -417,18 +438,25 @@ def main() -> int:
         proc1.wait(timeout=3)
         print(f"• Process 1 (PID: {proc1.pid}) terminated. Waiting for Process 2 to take over leadership...")
 
-        time.sleep(1.2)
-        status2_after = call_tool(proc2, 4, "get_instance_status")
+        status2_after: dict[str, Any] = {}
+        failover_deadline = time.monotonic() + 3.0
+        failover_req_id = 40
+        while time.monotonic() < failover_deadline:
+            failover_req_id += 1
+            status2_after = call_tool(proc2, failover_req_id, "get_instance_status")
+            if status2_after.get("role") == "LEADER":
+                break
+            time.sleep(0.15)
         print(f"• Process 2 New Status: PID={status2_after['pid']}, Role={status2_after['role']}, LeaderPID={status2_after['leader_pid']}")
         assert status2_after["role"] == "LEADER", "Process 2 should automatically become LEADER when Process 1 exits!"
-        assert status2_after.get("server_version") == "1.6.0", f"Expected version 1.6.0, got: {status2_after.get('server_version')}"
+        assert status2_after.get("server_version") == "1.6.1", f"Expected version 1.6.1, got: {status2_after.get('server_version')}"
         cdp_status = status2_after.get("cdp_status", {})
         for req_key in ("cdp_available", "reason", "fix_hint", "antigravity_running", "has_remote_debugging_flag"):
             assert req_key in cdp_status, f"Missing '{req_key}' field in cdp_status!"
         if cdp_status.get("cdp_available"):
             assert cdp_status.get("antigravity_running") is True, "antigravity_running must be True when CDP is available!"
         print(f"• CDP Diagnostics: available={cdp_status['cdp_available']}, running={cdp_status['antigravity_running']}, reason={cdp_status['reason']}")
-        print("[PASS] Automatic Failover, version (1.6.0), and cdp_status fields verified!")
+        print("[PASS] Automatic Failover, version (1.6.1), and cdp_status fields verified!")
 
         print("\n" + "=" * 68)
         print("5. LIVE WINDOW BADGE INJECTION (CDP) & PAYLOAD TEST")
