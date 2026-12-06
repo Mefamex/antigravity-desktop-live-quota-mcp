@@ -353,6 +353,7 @@ def main() -> int:
     env = os.environ.copy()
     env["PYTHONDONTWRITEBYTECODE"] = "1"
     env["AGY_WATCHER_CHECK_SEC"] = "1"
+    env["AGY_UPDATE_CHECK"] = "0"  # keep the suite offline and deterministic
     test_runtime_dir = tempfile.mkdtemp(prefix="agy_quota_test_")
     env["XDG_RUNTIME_DIR"] = test_runtime_dir
 

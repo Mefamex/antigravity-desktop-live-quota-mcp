@@ -28,6 +28,7 @@ from src.lock import LeaderLock
 from src.logger import get_logger
 from src.quota_client import fetch_live_quota
 from src.scratch_cleaner import clean_scratch_cache
+from src.update_check import get_update_state, update_notice_text
 from src.ui_watcher import inject_into_all_windows
 
 log = get_logger("mcp")
@@ -241,7 +242,9 @@ def _handle_tool_call(
 
     if name == "reinject_badge":
         force = _get_bool_arg(arguments, "force", True)
-        result = inject_into_all_windows(force=force)
+        result = inject_into_all_windows(
+            force=force, update_notice=update_notice_text(get_update_state())
+        )
         return (not result.get("ok", False), result)
 
     if name == "get_instance_status":
@@ -256,7 +259,11 @@ def _handle_tool_call(
             "ui_injection_enabled": config.UI_Injection_Enabled,
             "desktop_notifications_enabled": config.ENABLE_DESKTOP_NOTIFICATIONS,
             "cdp_status": diagnose_cdp_status(),
+            "update_check_enabled": config.UPDATE_CHECK_ENABLED,
         }
+        update_state = get_update_state()
+        status["latest_version"] = update_state["latest_version"]
+        status["update_available"] = update_state["update_available"]
         return (False, status)
 
     if name == "clean_scratch_cache":

@@ -24,14 +24,16 @@ from src.logger import get_logger
 from src.notifier import QuotaNotifier
 from src.quota_client import fetch_live_quota
 from src.ui_payload import build_check_badge_js, build_injection_js
+from src.update_check import check_for_update, maybe_notify_update, update_notice_text
 
 log = get_logger("watcher")
 
 
-def inject_into_all_windows(force: bool = False) -> dict[str, Any]:
+def inject_into_all_windows(force: bool = False, update_notice: str = "") -> dict[str, Any]:
     """
     Scans all open Antigravity Desktop windows and injects the badge.
     When `force=False`, only injects into windows where the badge is missing.
+    `update_notice` is published to each window for the badge tooltip.
     """
     pages = discover_cdp_page_targets()
     if not pages:
@@ -45,7 +47,7 @@ def inject_into_all_windows(force: bool = False) -> dict[str, Any]:
             "diagnostics": diag,
         }
 
-    check_js = build_check_badge_js()
+    check_js = build_check_badge_js(update_notice)
     inject_js = build_injection_js()
 
     injected = 0
@@ -65,6 +67,8 @@ def inject_into_all_windows(force: bool = False) -> dict[str, Any]:
                     already_active += 1
                     continue
 
+            if force:
+                cdp_evaluate(ws_url, check_js)  # publish the update notice before rendering
             res = cdp_evaluate(ws_url, inject_js)
             val = res.get("result", {}).get("result", {}).get("value")
             if val == "OK":
@@ -118,9 +122,16 @@ class UIWatcherThread(threading.Thread):
                     log.info("This process has become active as the Leader.")
                     self._was_leader = True
                 cdp_active = False
+                update_notice = ""
+                try:
+                    update_state = check_for_update()
+                    maybe_notify_update(update_state)
+                    update_notice = update_notice_text(update_state)
+                except Exception as exc:
+                    log.debug(f"Update check error: {exc}")
                 if config.UI_Injection_Enabled:
                     try:
-                        res = inject_into_all_windows(force=False)
+                        res = inject_into_all_windows(force=False, update_notice=update_notice)
                         cdp_active = bool(res.get("ok"))
                         if cdp_active:
                             self._cdp_warning_logged = False

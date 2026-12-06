@@ -22,12 +22,17 @@ import json
 import config
 
 
-def build_check_badge_js() -> str:
-    """Returns the JS expression checking whether the badge is active in the DOM."""
+def build_check_badge_js(update_notice: str = "") -> str:
+    """
+    Returns the JS expression checking whether the badge is active in the DOM.
+    It also publishes the current update notice (`""` when none) to
+    `window.__AGY_UPDATE_NOTICE__`, which the badge tooltip reads on each render.
+    """
     badge_id = json.dumps(config.BADGE_ELEMENT_ID)
     return (
+        f"(window.__AGY_UPDATE_NOTICE__ = {json.dumps(update_notice)}, "
         f"Boolean(document.getElementById({badge_id}) && "
-        f"window.__AGY_QUOTA_STATE__ && window.__AGY_QUOTA_STATE__.active)"
+        f"window.__AGY_QUOTA_STATE__ && window.__AGY_QUOTA_STATE__.active))"
     )
 
 
@@ -694,6 +699,9 @@ def build_injection_js() -> str:
         badge.innerHTML = segments.length > 0
             ? segments.join('<span style="color:#6b7280; margin:0 1px;">|</span>')
             : "<span>⚡ Quota: No Data</span>";
+        if (window.__AGY_UPDATE_NOTICE__) {{
+            tooltipLines.push(`\\n${{window.__AGY_UPDATE_NOTICE__}}`);
+        }}
         badge.title = tooltipLines.join("\\n");
         return true;
     }}
