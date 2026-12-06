@@ -9,7 +9,7 @@ This file provides instructions and conventions for AI coding and setup agents w
 - **Hard Constraints:**
   - **Zero external dependencies:** `pyproject.toml` has `dependencies = []`. Do not add third-party `pip` or `npm` packages.
   - **English core:** Keep all source code, docstrings, comments, logs, UI badge text, CLI output, and tests in English (`NOTES.md`, `TODO.md`, `TODO.DONE.md`, and `README.tr.md` are Turkish).
-  - **Local-only:** Never transmit quota data, tokens, or telemetry off-machine.
+  - **Local-only:** Never transmit quota data, tokens, or telemetry off-machine. The only allowed outbound request is the anonymous daily GitHub release check in `src/update_check.py` (opt-out: `AGY_UPDATE_CHECK=false`).
   - **No destructive defaults:** Never run `sudo`, destructive `rm`, or unapproved `git push`.
 
 ## 2. Reporting Issues & Improvements (Agent Task)
@@ -42,6 +42,8 @@ If you are an AI agent **installing, configuring, testing, or using** this proje
 | `src/quota_client.py` | Local `language_server` discovery & ConnectRPC quota fetcher |
 | `src/cdp_client.py` | Pure-Python RFC-6455 WebSocket / CDP client |
 | `src/ui_payload.py` | Title-bar live quota badge JS/CSS generator |
+| `src/update_check.py` | Daily anonymous GitHub release check, notify-once state cache |
+| `src/self_update.py` | Guarded `git pull --ff-only` behind the `update_server` MCP tool |
 | `src/notifier.py` | Cross-platform desktop alerts (Linux `notify-send`, Windows PowerShell Toast) |
 | `src/windows_setup.py` | Windows 11 MCP registration & CDP shortcut helper |
 | `install.sh` | Linux one-command installer, CDP opt-in/opt-out (`--with-cdp`, `--no-cdp`, `--disable-cdp`) |

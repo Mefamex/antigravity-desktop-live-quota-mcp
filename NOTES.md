@@ -47,6 +47,13 @@
 
 ---
 
+### v1.7.0 Güncelleme Bildirimi ve Ajan ile Güncelleme Kararları
+1. **Tek dış istek (`src/update_check.py`):** "Yerel kalma" kuralına tek istisna; lider süreç günde en fazla bir kez GitHub "latest release" adresine anonim GET atar (kota verisi, token veya kimlik yok). Sonuç çalışma dizinindeki JSON durum dosyasında tutulur; aynı sürüm için tek bildirim gider, başarısız kontrol bilinen sürümü silmez. `AGY_UPDATE_CHECK=false` ile kapanır.
+2. **Ajan ile güncelleme (`src/self_update.py`, `update_server`):** Arkadaşlar elle `git pull` yapmıyor ama ajanlarına yaptırıyor; bu yüzden talimat döndüren bir araç yerine güncellemeyi kendisi yapan araç seçildi. Sadece `git pull --ff-only origin main`; git deposu değilse, dal `main` değilse veya izlenen dosyada yerel değişiklik varsa hiçbir şeye dokunmadan reddeder. Çalışan süreç eski kodla devam ettiği için sonuç "Antigravity Desktop'ı yeniden başlatın" der; Windows başlangıç `.vbs` dosyası varsa yenilenir.
+3. **Görünürlük:** Masaüstü bildirimi (mevcut `AGY_ENABLE_NOTIFICATIONS` anahtarına uyar), rozet ipucunda tek satır (`window.__AGY_UPDATE_NOTICE__`, rozet yüzü değişmez) ve `get_instance_status` alanları. Kullanıcıya gösterilen metin İngilizce ("update live-quota"); Türkçe istek araç açıklamasıyla eşleşir.
+
+---
+
 ## 2. Denenip Vazgeçilen Yollar (Discarded Approaches)
 
 1. **Statik CDP Portu Tanımlama:**

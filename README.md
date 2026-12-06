@@ -32,7 +32,7 @@ make install   # then fully restart Antigravity Desktop once
 | **License**  | MIT                                                          |
 | **Stack**    | Python ≥ 3.10, pure standard library (zero dependencies)     |
 | **Platform** | Linux (Arch, Ubuntu, Wayland/X11) & Windows 11               |
-| **Status**   | 🧪 Active / Beta (v1.6.2 — Linux & Windows 11)               |
+| **Status**   | 🧪 Active / Beta (v1.7.0 — Linux & Windows 11)               |
 
 ---
 
@@ -130,6 +130,13 @@ python -B main.py --disable-cdp-windows
 ```
 To start it automatically in the background (runs `pythonw.exe -B main.py --watch-only`), run `scripts\install-windows-startup.cmd`.
 
+### Updating
+The server checks GitHub once a day for a new release. When one exists, you get a desktop notification and an extra line in the badge tooltip. To update, just ask your AI agent:
+
+> update live-quota
+
+The agent calls the `update_server` tool, which runs a safe `git pull --ff-only` (it refuses and changes nothing if the folder is not a git checkout, is not on `main`, or has local edits). Then restart Antigravity Desktop. Manual alternative: `git pull` in the repo folder, then restart Antigravity Desktop. Turn the check off with `AGY_UPDATE_CHECK=false`.
+
 ### 3. Manual setup (alternative)
 Add this entry to the `"mcpServers"` block in `~/.gemini/config/mcp_config.json`:
 
@@ -171,6 +178,7 @@ Any setting can be overridden with an environment variable, without touching the
 | `AGY_NOTIFY_THRESHOLD_PCT` | `15` | Critical quota notification threshold (`≤ 15%`) |
 | `AGY_NOTIFY_COOLDOWN_MIN` | `30` | Cooldown between repeated alerts for the same quota pool (min) |
 | `AGY_ENABLE_RESET_NOTIFY` | `true` | Sends a notification when a quota refills to `90%+` |
+| `AGY_UPDATE_CHECK` | `true` | Checks GitHub once a day for a new release (anonymous request, no data sent) |
 
 ---
 
@@ -199,14 +207,15 @@ AI agents in Antigravity (or any MCP stdio client) can call these tools:
 | :--- | :--- | :--- |
 | `get_quota_status` | `include_raw: bool`<br>`force_refresh: bool` | Returns Gemini and Claude/GPT quota percentages (plus Argon when reported separately), time until reset, and optionally the raw language_server output. |
 | `reinject_badge` | `force: bool` | Rebuilds the badge in the Antigravity Desktop window and refreshes it with current data. |
-| `get_instance_status` | *(none)* | Reports the process PID, its `LEADER` / `STANDBY` role and the active lock file path. |
+| `get_instance_status` | *(none)* | Reports the process PID, its `LEADER` / `STANDBY` role, the active lock file path and whether an update is available. |
 | `clean_scratch_cache` | `dry_run: bool`<br>`older_than_hours: float` | Safely removes temporary scratch files under Antigravity's brain directory. |
+| `update_server` | `check_only: bool` | Updates the install to the latest release with a guarded `git pull --ff-only` (or only reports versions). |
 
 ---
 
 ## 8. Security & Privacy
 
-- **No external network traffic:** neither the server nor the injected script sends data to any external server or analytics service.
+- **No data leaves your machine:** neither the server nor the injected script sends quota data, tokens or analytics anywhere. The only outbound request is a once-a-day anonymous check of the public GitHub "latest release" endpoint (`AGY_UPDATE_CHECK=false` disables it).
 - **Localhost only:** all communication stays on `127.0.0.1` sockets and the local `language_server` process.
 - **The local CDP trade-off (`--remote-debugging-port=0`):** showing the live badge inside the Antigravity title bar requires launching Antigravity with `--remote-debugging-port=0` on `127.0.0.1` (without `--remote-allow-origins`, so it is inaccessible from the network or web pages). Other local processes running under the same OS user could attach via CDP (`Runtime.evaluate`), though on a personal dev machine a malicious local process running as your user already has broad local access without needing Antigravity — making this trade-off generally acceptable for the live badge. `make install` displays this notice and prompts `[Y/n]` (default `Y`) before configuring any CDP launcher override, while non-interactive runs skip CDP unless `--with-cdp` is passed. Skipping CDP (`./install.sh --no-cdp`) or running `make disable-cdp` automatically sets `AGY_UI_INJECTION_ENABLED=false` in `mcp_config.json` so MCP quota tools and background desktop notifications continue working independently (`make enable-cdp` re-enables it). Set `AGY_ENABLE_NOTIFICATIONS=false` as well to stop the background watcher completely. See [`SECURITY.md`](./SECURITY.md) for details.
 - **Clean stdout:** nothing is logged to `stdout`, so the JSON-RPC 2.0 stream stays intact; all logs go to `sys.stderr`.

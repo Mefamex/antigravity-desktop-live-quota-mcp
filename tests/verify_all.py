@@ -452,14 +452,14 @@ def main() -> int:
             time.sleep(0.2)
         print(f"• Process 2 New Status: PID={status2_after['pid']}, Role={status2_after['role']}, LeaderPID={status2_after['leader_pid']}")
         assert status2_after["role"] == "LEADER", "Process 2 should automatically become LEADER when Process 1 exits!"
-        assert status2_after.get("server_version") == "1.6.2", f"Expected version 1.6.2, got: {status2_after.get('server_version')}"
+        assert status2_after.get("server_version") == "1.7.0", f"Expected version 1.7.0, got: {status2_after.get('server_version')}"
         cdp_status = status2_after.get("cdp_status", {})
         for req_key in ("cdp_available", "reason", "fix_hint", "antigravity_running", "has_remote_debugging_flag"):
             assert req_key in cdp_status, f"Missing '{req_key}' field in cdp_status!"
         if cdp_status.get("cdp_available"):
             assert cdp_status.get("antigravity_running") is True, "antigravity_running must be True when CDP is available!"
         print(f"• CDP Diagnostics: available={cdp_status['cdp_available']}, running={cdp_status['antigravity_running']}, reason={cdp_status['reason']}")
-        print("[PASS] Automatic Failover, version (1.6.2), and cdp_status fields verified!")
+        print("[PASS] Automatic Failover, version (1.7.0), and cdp_status fields verified!")
 
         print("\n" + "=" * 68)
         print("5. LIVE WINDOW BADGE INJECTION (CDP) & PAYLOAD TEST")
@@ -510,6 +510,7 @@ def main() -> int:
         assert "get_quota_status" in tool_names
         assert "reinject_badge" in tool_names
         assert "get_instance_status" in tool_names
+        assert "update_server" in tool_names
 
         clean_res = call_tool(proc2, 7, "clean_scratch_cache", {"dry_run": True})
         print(f"• Scratch Cleanup (Dry-Run): ok={clean_res.get('ok')}, cleanable={clean_res.get('deleted_files_count')}, size={clean_res.get('freed_human')}")
