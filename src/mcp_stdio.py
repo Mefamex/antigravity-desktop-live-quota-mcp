@@ -169,7 +169,9 @@ TOOLS_SCHEMA: list[dict[str, Any]] = [
             "language (e.g. \"update live-quota\", \"live-quota güncelle\"). "
             "Safety: refuses without changing anything when the install is not a git checkout, is not on 'main', "
             "or has local edits in tracked files. Set check_only=true to only report installed and latest versions. "
-            "After a successful update, tell the user to restart Antigravity Desktop to load the new version."
+            "After a successful update, tell the user to restart Antigravity Desktop to load the new version. "
+            "Only call when the user explicitly asks for an update; never on your own initiative, even if "
+            "get_instance_status reports update_available (mention it to the user instead)."
         ),
         "annotations": {
             "readOnlyHint": False,

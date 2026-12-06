@@ -28,6 +28,10 @@ log = get_logger("update")
 _VERSION_RE = re.compile(r"^v?(\d+)\.(\d+)\.(\d+)$")
 UPDATE_PHRASE = "update live-quota"
 
+# In-process copy of the last state this process wrote. Used together with the file
+# so throttling and notify-once still hold when the state file cannot be written.
+_MEM_STATE: dict[str, Any] = {}
+
 
 def parse_version(text: str) -> tuple[int, int, int] | None:
     """Parses `1.7.0` / `v1.7.0`; anything else (including pre-release suffixes) -> None."""
@@ -46,12 +50,23 @@ def is_newer(latest: str, current: str) -> bool:
 def _read_raw_state() -> dict[str, Any]:
     try:
         data = json.loads(config.UPDATE_STATE_PATH.read_text(encoding="utf-8"))
-        return data if isinstance(data, dict) else {}
+        data = data if isinstance(data, dict) else {}
     except (OSError, ValueError):
-        return {}
+        data = {}
+    if not _MEM_STATE:
+        return data
+    merged = {**data, **_MEM_STATE}
+    file_ts, mem_ts = data.get("last_check_ts"), _MEM_STATE.get("last_check_ts")
+    if isinstance(file_ts, (int, float)) and isinstance(mem_ts, (int, float)) and file_ts > mem_ts:
+        merged["last_check_ts"] = file_ts
+        if "latest_version" in data:
+            merged["latest_version"] = data["latest_version"]
+    return merged
 
 
 def _write_raw_state(data: dict[str, Any]) -> None:
+    _MEM_STATE.clear()
+    _MEM_STATE.update(data)
     path = config.UPDATE_STATE_PATH
     tmp = path.with_name(path.name + f".{os.getpid()}.tmp")
     try:

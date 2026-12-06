@@ -45,6 +45,7 @@ class _StateDirMixin:
         ]
         for p in self._patches:
             p.start()
+        getattr(update_check, "_MEM_STATE", {}).clear()
 
     def tearDown(self) -> None:
         for p in self._patches:
@@ -118,6 +119,18 @@ class TestUpdateCheck(_StateDirMixin, unittest.TestCase):
                 patch("urllib.request.urlopen", return_value=_fake_response(payload)):
             state = update_check.check_for_update(now=5.0)
         self.assertTrue(state["update_available"])
+
+    def test_unwritable_state_throttles_and_notifies_once_in_memory(self) -> None:
+        payload = json.dumps({"tag_name": "v9.0.0"}).encode()
+        with patch("os.replace", side_effect=OSError("locked")), \
+                patch("urllib.request.urlopen", return_value=_fake_response(payload)) as op, \
+                patch.object(update_check, "send_desktop_notification", return_value=True) as send:
+            s1 = update_check.check_for_update(now=100.0)
+            update_check.maybe_notify_update(s1)
+            s2 = update_check.check_for_update(now=120.0)
+            update_check.maybe_notify_update(s2)
+        self.assertEqual(op.call_count, 1)
+        self.assertEqual(send.call_count, 1)
 
     def test_disabled_makes_no_request(self) -> None:
         with patch.object(config, "UPDATE_CHECK_ENABLED", False), \
@@ -311,23 +324,42 @@ class TestSelfUpdate(_StateDirMixin, unittest.TestCase):
         self.assertEqual(result["new_version"], "1.1.0")
         self.assertEqual(_git(self.clone, "rev-parse", "HEAD"), head_before)
 
-    def test_refresh_windows_startup_launcher(self) -> None:
+    def test_refresh_windows_startup_launcher_runs_updated_installer(self) -> None:
         appdata = Path(self._tmp.name) / "AppData"
         startup = appdata / "Microsoft" / "Windows" / "Start Menu" / "Programs" / "Startup"
         startup.mkdir(parents=True)
-        vbs = startup / "antigravity-live-quota-mcp.vbs"
-        vbs.write_text('WshShell.Run "pythonw.exe -B ""C:\\old\\main.py""", 0, False', encoding="utf-8")
-        with patch.object(self_update.sys, "platform", "win32"), patch.dict(os.environ, {"APPDATA": str(appdata)}):
+        (startup / "antigravity-live-quota-mcp.vbs").write_text("old", encoding="utf-8")
+        (self.clone / "scripts").mkdir()
+        (self.clone / "scripts" / "install-windows-startup.cmd").write_text("@echo off", encoding="utf-8")
+        ok = MagicMock(returncode=0, stdout="", stderr="")
+        with patch.object(self_update.sys, "platform", "win32"), \
+                patch.dict(os.environ, {"APPDATA": str(appdata)}), \
+                patch.object(self_update.subprocess, "run", return_value=ok) as run:
             self.assertTrue(self_update._refresh_windows_startup_launcher(self.clone))
-        text = vbs.read_text(encoding="utf-8")
-        self.assertIn("--watch-only", text)
-        self.assertIn(str(self.clone / "main.py"), text)
-        with patch.object(self_update.sys, "platform", "linux"):
+        args, kwargs = run.call_args
+        self.assertEqual(args[0], ["cmd", "/c", str(self.clone / "scripts" / "install-windows-startup.cmd")])
+        self.assertIs(kwargs.get("stdin"), subprocess.DEVNULL)
+        with patch.object(self_update.sys, "platform", "linux"), \
+                patch.object(self_update.subprocess, "run") as run2:
             self.assertFalse(self_update._refresh_windows_startup_launcher(self.clone))
+        run2.assert_not_called()
+
+    def test_git_never_reads_mcp_stdin_or_prompts(self) -> None:
+        ok = MagicMock(returncode=0, stdout="main\n", stderr="")
+        with patch.object(self_update.subprocess, "run", return_value=ok) as run, \
+                patch.dict(os.environ, {}, clear=False):
+            os.environ.pop("GIT_SSH_COMMAND", None)
+            self_update._git(self.clone, "rev-parse", "--abbrev-ref", "HEAD")
+        kwargs = run.call_args.kwargs
+        self.assertIs(kwargs.get("stdin"), subprocess.DEVNULL)
+        self.assertEqual(kwargs["env"]["GIT_TERMINAL_PROMPT"], "0")
+        self.assertIn("BatchMode=yes", kwargs["env"]["GIT_SSH_COMMAND"])
+        self.assertEqual(kwargs["env"]["GCM_INTERACTIVE"], "never")
 
     def test_mcp_update_server_schema_and_dispatch(self) -> None:
         tool = next(t for t in mcp_stdio.TOOLS_SCHEMA if t["name"] == "update_server")
         self.assertIn("live-quota güncelle", tool["description"])
+        self.assertIn("Only call when the user explicitly asks", tool["description"])
         self.assertEqual(tool["inputSchema"]["properties"]["check_only"]["default"], False)
         self.assertFalse(tool["annotations"]["readOnlyHint"])
         with patch.object(mcp_stdio, "run_self_update",
