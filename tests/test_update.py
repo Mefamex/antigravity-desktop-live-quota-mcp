@@ -3,6 +3,8 @@ from __future__ import annotations
 import io
 import json
 import os
+import shutil
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -17,7 +19,7 @@ if str(ROOT) not in sys.path:
 os.environ.setdefault("AGY_UPDATE_CHECK", "0")  # never hit the network from tests
 
 import config
-from src import mcp_stdio, ui_payload, ui_watcher, update_check
+from src import mcp_stdio, self_update, ui_payload, ui_watcher, update_check
 
 NOTIFY_COPY = 'Live Quota v9.0.0 is available. Ask your AI agent: "update live-quota".'
 
@@ -213,6 +215,128 @@ class TestUpdateSurfacing(_StateDirMixin, unittest.TestCase):
         self.assertEqual(status["latest_version"], "9.0.0")
         self.assertTrue(status["update_available"])
         self.assertTrue(status["update_check_enabled"])
+
+
+def _git(cwd: Path, *args: str) -> str:
+    env = dict(os.environ, GIT_AUTHOR_NAME="t", GIT_AUTHOR_EMAIL="t@example.invalid",
+               GIT_COMMITTER_NAME="t", GIT_COMMITTER_EMAIL="t@example.invalid")
+    return subprocess.run(["git", *args], cwd=cwd, env=env, check=True,
+                          capture_output=True, text=True).stdout.strip()
+
+
+def _write_version(repo: Path, version: str) -> None:
+    (repo / "config.py").write_text(f'SERVER_VERSION: str = "{version}"\n', encoding="utf-8")
+
+
+@unittest.skipIf(shutil.which("git") is None, "git not installed")
+class TestSelfUpdate(_StateDirMixin, unittest.TestCase):
+    def setUp(self) -> None:
+        super().setUp()
+        base = Path(self._tmp.name)
+        self.origin = base / "origin.git"
+        seed = base / "seed"
+        self.clone = base / "clone"
+        _git(base, "init", "-q", "--bare", "-b", "main", str(self.origin))
+        seed.mkdir()
+        _git(seed, "init", "-q", "-b", "main")
+        _write_version(seed, "1.0.0")
+        _git(seed, "add", "config.py")
+        _git(seed, "commit", "-q", "-m", "v1.0.0")
+        _git(seed, "remote", "add", "origin", str(self.origin))
+        _git(seed, "push", "-q", "origin", "main")
+        _git(base, "clone", "-q", str(self.origin), str(self.clone))
+        self.seed = seed
+
+    def _publish(self, version: str) -> None:
+        _write_version(self.seed, version)
+        _git(self.seed, "commit", "-q", "-am", f"v{version}")
+        _git(self.seed, "push", "-q", "origin", "main")
+
+    def test_refuses_without_git_dir(self) -> None:
+        plain = Path(self._tmp.name) / "zip-download"
+        plain.mkdir()
+        _write_version(plain, "1.0.0")
+        result = self_update.run_self_update(repo_dir=plain)
+        self.assertEqual(result["status"], "refused")
+        self.assertFalse(result["ok"])
+        self.assertIn("git", result["message"].lower())
+
+    def test_refuses_with_tracked_local_changes(self) -> None:
+        self._publish("1.1.0")
+        _write_version(self.clone, "1.0.0-local")
+        result = self_update.run_self_update(repo_dir=self.clone)
+        self.assertEqual(result["status"], "refused")
+        self.assertIn("config.py", result["message"])
+        self.assertIn("1.0.0-local", (self.clone / "config.py").read_text(encoding="utf-8"))
+
+    def test_refuses_on_non_main_branch(self) -> None:
+        _git(self.clone, "checkout", "-q", "-b", "feature")
+        result = self_update.run_self_update(repo_dir=self.clone)
+        self.assertEqual(result["status"], "refused")
+        self.assertIn("main", result["message"])
+
+    def test_fast_forward_update_reports_versions(self) -> None:
+        self._publish("1.1.0")
+        result = self_update.run_self_update(repo_dir=self.clone)
+        self.assertTrue(result["ok"], result)
+        self.assertEqual(result["status"], "updated")
+        self.assertEqual(result["old_version"], "1.0.0")
+        self.assertEqual(result["new_version"], "1.1.0")
+        self.assertIn("v1.1.0", result["commits"])
+        self.assertIn("restart Antigravity Desktop", result["message"])
+
+    def test_up_to_date(self) -> None:
+        result = self_update.run_self_update(repo_dir=self.clone)
+        self.assertTrue(result["ok"])
+        self.assertEqual(result["status"], "up_to_date")
+
+    def test_diverged_history_returns_error(self) -> None:
+        self._publish("1.1.0")
+        (self.clone / "local.txt").write_text("x", encoding="utf-8")
+        _git(self.clone, "add", "local.txt")
+        _git(self.clone, "commit", "-q", "-m", "local work")
+        head_before = _git(self.clone, "rev-parse", "HEAD")
+        result = self_update.run_self_update(repo_dir=self.clone)
+        self.assertFalse(result["ok"])
+        self.assertEqual(result["status"], "error")
+        self.assertEqual(_git(self.clone, "rev-parse", "HEAD"), head_before)
+
+    def test_check_only_changes_nothing(self) -> None:
+        self._publish("1.1.0")
+        head_before = _git(self.clone, "rev-parse", "HEAD")
+        with patch.object(self_update, "check_for_update",
+                          return_value={"latest_version": "1.1.0", "update_available": True, "last_check_ts": 1.0}):
+            result = self_update.run_self_update(repo_dir=self.clone, check_only=True)
+        self.assertEqual(result["status"], "check_only")
+        self.assertEqual(result["new_version"], "1.1.0")
+        self.assertEqual(_git(self.clone, "rev-parse", "HEAD"), head_before)
+
+    def test_refresh_windows_startup_launcher(self) -> None:
+        appdata = Path(self._tmp.name) / "AppData"
+        startup = appdata / "Microsoft" / "Windows" / "Start Menu" / "Programs" / "Startup"
+        startup.mkdir(parents=True)
+        vbs = startup / "antigravity-live-quota-mcp.vbs"
+        vbs.write_text('WshShell.Run "pythonw.exe -B ""C:\\old\\main.py""", 0, False', encoding="utf-8")
+        with patch.object(self_update.sys, "platform", "win32"), patch.dict(os.environ, {"APPDATA": str(appdata)}):
+            self.assertTrue(self_update._refresh_windows_startup_launcher(self.clone))
+        text = vbs.read_text(encoding="utf-8")
+        self.assertIn("--watch-only", text)
+        self.assertIn(str(self.clone / "main.py"), text)
+        with patch.object(self_update.sys, "platform", "linux"):
+            self.assertFalse(self_update._refresh_windows_startup_launcher(self.clone))
+
+    def test_mcp_update_server_schema_and_dispatch(self) -> None:
+        tool = next(t for t in mcp_stdio.TOOLS_SCHEMA if t["name"] == "update_server")
+        self.assertIn("live-quota güncelle", tool["description"])
+        self.assertEqual(tool["inputSchema"]["properties"]["check_only"]["default"], False)
+        self.assertFalse(tool["annotations"]["readOnlyHint"])
+        with patch.object(mcp_stdio, "run_self_update",
+                          return_value={"ok": True, "status": "up_to_date", "message": "m"}) as run:
+            is_error, result = mcp_stdio._handle_tool_call("update_server", {"check_only": True}, MagicMock())
+        run.assert_called_once_with(check_only=True)
+        self.assertFalse(is_error)
+        with self.assertRaises(mcp_stdio.ToolInputError):
+            mcp_stdio._handle_tool_call("update_server", {"check_only": "yes"}, MagicMock())
 
 
 if __name__ == "__main__":
