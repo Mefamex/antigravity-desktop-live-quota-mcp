@@ -37,7 +37,7 @@ If you are an AI agent **installing, configuring, testing, or using** this proje
 | Path | Role |
 | :--- | :--- |
 | `main.py` | Entrypoint: MCP stdio loop, leader/standby lock, background threads, CLI flags |
-| `config.py` | 3-layer config (`ENV > config.py > defaults`) and `APP_VERSION` |
+| `config.py` | 3-layer config (`ENV > config.py > defaults`) and `SERVER_VERSION` |
 | `src/mcp_stdio.py` | Zero-dependency JSON-RPC 2.0 / MCP stdio protocol server |
 | `src/quota_client.py` | Local `language_server` discovery & ConnectRPC quota fetcher |
 | `src/cdp_client.py` | Pure-Python RFC-6455 WebSocket / CDP client |
@@ -64,5 +64,5 @@ python3 -B tests/verify_all.py --strict-cdp
 ## 4. Development Rules for Contributors & Agents
 
 - Run `make verify` (or the equivalent `unittest` + `verify_all.py` on Windows) and confirm exit code `0` before declaring any code change complete.
-- Keep `APP_VERSION` synced across `config.py`, `pyproject.toml`, `.codex-plugin/plugin.json`, `SECURITY.md`, `README.md`, `README.tr.md`, and `tests/verify_all.py` when bumping versions.
+- Keep `SERVER_VERSION` synced across `config.py`, `pyproject.toml`, `.codex-plugin/plugin.json`, `SECURITY.md`, `README.md`, `README.tr.md`, and `tests/verify_all.py` when bumping versions.
 - Check `NOTES.md` for architectural constraints and rejected approaches before proposing structural changes.

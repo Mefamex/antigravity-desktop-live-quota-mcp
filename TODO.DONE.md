@@ -4,6 +4,18 @@
 
 ---
 
+### [2026-12-06 08:30] - 37. v1.6.2 Denetim Düzeltmeleri ve M8ven Rozeti
+- **Windows sessiz başlangıç (`main.py`, `src/mcp_stdio.py`, `scripts/install-windows-startup.cmd`):** `--watch-only` modu eklendi; `pythonw.exe` ile `sys.stdin is None` olduğunda MCP döngüsü çökmeden çıkıyor ve başlangıç betiği bu modu kullanıyor.
+- **Log keşfi (`src/discovery.py`):** `_extract_from_logs()` artık en eski değil en yeni oturumun token ve portunu seçiyor.
+- **Windows performansı (`src/discovery.py`):** `diagnose_cdp_status()` süreç bilgisini PowerShell ile 3 yerine 1 kez sorguluyor.
+- **Windows kod sayfası (`src/discovery.py`, `src/windows_setup.py`, `scripts/*-cdp.ps1`):** PowerShell çıktısı UTF-8'e zorlandı; Türkçe karakterli yollar artık kaybolmuyor.
+- **Güvenlik (`src/cdp_client.py`, `src/discovery.py`):** CDP WebSocket ve `AGY_BROWSER_WS_URL` için loopback dışı host reddediliyor.
+- **Temizlik (`src/scratch_cleaner.py`, `Makefile`, `AGENTS.md`):** Silme sayaçları ve klasör listesi düzeltildi, kullanılmayan importlar kaldırıldı, `delCache` `.lock.pid` dosyasını da siliyor, `AGENTS.md` sabit adı `SERVER_VERSION` olarak düzeltildi.
+- **README:** İki README'ye M8ven Trust Index rozeti eklendi; `README.tr.md`'ye İngilizce README'deki rozet satırı eklendi.
+- **Doğrulama:** `make verify` (42/42 birim testi + 8/8 entegrasyon aşaması) -> `ALL_OK` (`v1.6.2`).
+
+---
+
 ### [2026-12-03 23:02] — 36. AGENTS.md & Windows v1.6.1 Düzeltmeleri (Issue #5)
 - **Ajan Kılavuzu (`AGENTS.md`):** Yapay zekâ ajanları için proje kuralları ve kurulum/kullanım sırasında karşılaşılan hata veya geliştirme önerileri için GitHub Issue bildirim rehberi İngilizce olarak eklendi (`README.md` ve `README.tr.md` belge haritasına işlendi).
 - **Windows MCP Stdio UTF-8 / `cp1254` Çökme Düzeltmesi (`src/mcp_stdio.py`, `main.py`):** `configure_utf8_stdio()` ile `stdin`/`stdout`/`stderr` UTF-8'e zorlandı (`stdout` `newline="\n"`) ve `_write_jsonrpc` içinde `ensure_ascii=True` ile ikinci savunma katmanı eklendi; `TOOLS_SCHEMA` içindeki em-dash (`—`) ve emojilerin Windows yerel kod sayfalarında (`cp1254`) geçersiz bayt (`\x97`) veya `UnicodeEncodeError` üretmesi engellendi.

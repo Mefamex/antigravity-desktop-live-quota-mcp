@@ -13,8 +13,6 @@ Red Lines & Safety Constraints:
 
 from __future__ import annotations
 
-import os
-import shutil
 import time
 from pathlib import Path
 from typing import Any
@@ -80,28 +78,29 @@ def clean_scratch_cache(
                 continue
 
             # Safely scan only the contents of the scratch folder
-            dir_has_files = False
+            dir_matched_files = False
             for item in scratch_dir.rglob("*"):
                 if item.is_file():
-                    dir_has_files = True
                     try:
                         stat = item.stat()
                         # Age check
                         if older_than_hours > 0 and stat.st_mtime > cutoff_time:
                             continue
 
-                        total_bytes += stat.st_size
-                        total_files += 1
-
                         if not dry_run:
                             try:
                                 item.unlink(missing_ok=True)
                             except OSError as err:
                                 log.warning(f"Failed to delete file: {item} ({err})")
+                                continue
+
+                        dir_matched_files = True
+                        total_bytes += stat.st_size
+                        total_files += 1
                     except OSError:
                         continue
 
-            if dir_has_files:
+            if dir_matched_files:
                 cleaned_scratch_dirs.append(str(scratch_dir))
                 if not dry_run:
                     # Remove empty subdirectories

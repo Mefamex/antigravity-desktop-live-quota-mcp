@@ -24,6 +24,7 @@ import config
 _WS_GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
 _MAX_WS_PAYLOAD_BYTES = 16 * 1024 * 1024  # 16 MiB safety cap per frame/message
 _MAX_HTTP_HEADER_BYTES = 64 * 1024        # 64 KiB safety cap for HTTP 101 response
+_LOOPBACK_HOSTS = frozenset({"127.0.0.1", "localhost", "::1"})
 
 
 def _compute_ws_accept(ws_key: str) -> str:
@@ -140,7 +141,9 @@ def cdp_evaluate(
     returns the result, and cleanly closes the socket.
     """
     parsed = urlparse(ws_url)
-    host = parsed.hostname or "127.0.0.1"
+    host = (parsed.hostname or "127.0.0.1").lower()
+    if host not in _LOOPBACK_HOSTS:
+        raise ValueError(f"Refusing non-loopback CDP WebSocket host: {host!r}")
     port = parsed.port or 80
     path = parsed.path or "/"
     if parsed.query:

@@ -34,7 +34,7 @@ def _run_windows_cdp_script(
                 stderr=subprocess.PIPE,
                 timeout=10.0,
                 creationflags=flags,
-            ).decode("utf-8", errors="ignore").strip()
+            ).decode("utf-8", errors="replace").strip()
             if out:
                 return json.loads(out)
             return {"ok": False, "error": f"Empty output from {script_name}"}

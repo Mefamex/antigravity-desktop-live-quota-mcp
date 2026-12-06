@@ -18,7 +18,20 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 import config
-from src import cdp_client, discovery, lock, mcp_stdio, models, notifier, quota_client, ui_payload, ui_watcher, windows_setup
+import main as app_main
+from src import (
+    cdp_client,
+    discovery,
+    lock,
+    mcp_stdio,
+    models,
+    notifier,
+    quota_client,
+    scratch_cleaner,
+    ui_payload,
+    ui_watcher,
+    windows_setup,
+)
 
 
 class TestWindowsConfig(unittest.TestCase):
@@ -937,6 +950,153 @@ class TestWindowsV161Regressions(unittest.TestCase):
             finally:
                 leader.release()
                 self.assertFalse(leader.pid_path.exists())
+
+
+class TestAuditFindingsFixes(unittest.TestCase):
+    """Regression tests for the 8 audit findings (watch-only/stdin None, logs, CDP, PS UTF-8, loopback, scratch)."""
+
+    def test_run_stdio_server_handles_stdin_none_cleanly_and_watch_only_mode(self) -> None:
+        # 1. sys.stdin is None (pythonw.exe without a pipe) must return cleanly without TypeError
+        fake_lock = MagicMock(spec=lock.LeaderLock)
+        with patch.object(sys, "stdin", None):
+            mcp_stdio.run_stdio_server(fake_lock)
+
+        # 2. main.py --watch-only starts watcher, skips run_stdio_server, and exits cleanly when watcher finishes
+        class _InstantWatcher:
+            def __init__(self, lock: object) -> None:
+                self.started = False
+                self.stopped = False
+
+            def start(self) -> None:
+                self.started = True
+
+            def is_alive(self) -> bool:
+                return False
+
+            def stop(self) -> None:
+                self.stopped = True
+
+        created: list[_InstantWatcher] = []
+
+        def _make_watcher(lock: object) -> _InstantWatcher:
+            w = _InstantWatcher(lock)
+            created.append(w)
+            return w
+
+        with patch.object(sys, "argv", ["main.py", "--watch-only"]), patch.object(
+            app_main, "UIWatcherThread", side_effect=_make_watcher
+        ), patch.object(app_main, "run_stdio_server") as mock_stdio, patch.object(
+            app_main.signal, "signal"
+        ):
+            rc = app_main.main()
+        self.assertEqual(rc, 0)
+        mock_stdio.assert_not_called()
+        self.assertEqual(len(created), 1)
+        self.assertTrue(created[0].started)
+        self.assertTrue(created[0].stopped)
+
+        # 3. scripts/install-windows-startup.cmd launches main.py with --watch-only
+        cmd_script = (ROOT / "scripts" / "install-windows-startup.cmd").read_text(encoding="utf-8")
+        self.assertIn("--watch-only", cmd_script)
+
+    def test_extract_from_logs_prefers_newest_token_and_port(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            log_file = Path(tmp) / "main.log"
+            log_file.write_text(
+                "2026-12-01 started https://127.0.0.1:41001/#t=old-session-token\n"
+                "2026-12-06 restarted https://127.0.0.1:42002/#t=newest-session-token\n",
+                encoding="utf-8",
+            )
+            ports, token = discovery._extract_from_logs(Path(tmp))
+            self.assertEqual(token, "newest-session-token")
+            self.assertEqual(ports, [42002, 41001])
+
+    def test_diagnose_cdp_status_queries_desktop_process_info_only_once(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            missing_port = Path(tmp) / "DevToolsActivePort"
+            fake_proc = {
+                "running": False,
+                "pid": None,
+                "has_remote_debugging_flag": False,
+                "explicit_debug_port": None,
+            }
+            with patch.object(config, "DEVTOOLS_PORT_FILE", missing_port), patch.dict(
+                os.environ, {"AGY_BROWSER_WS_URL": "", "AGY_BROWSER_ACTIVE_PORT_FILE": ""}, clear=False
+            ), patch.object(
+                discovery, "get_antigravity_desktop_process_info", return_value=fake_proc
+            ) as mock_proc_info:
+                diag = discovery.diagnose_cdp_status()
+            self.assertEqual(mock_proc_info.call_count, 1)
+            self.assertEqual(diag["reason"], "antigravity_not_running")
+
+    def test_win32_powershell_forces_utf8_encoding(self) -> None:
+        turkish_payload = json.dumps(
+            {"ProcessId": 123, "CommandLine": r"C:\Users\Çağrı\Masaüstü\Antigravity.exe"},
+            ensure_ascii=False,
+        ).encode("utf-8")
+        with patch.object(discovery.subprocess, "check_output", return_value=turkish_payload) as mock_co:
+            rows = discovery._run_win32_powershell_json("Get-CimInstance Win32_Process | ConvertTo-Json")
+        self.assertEqual(len(rows), 1)
+        self.assertIn("Çağrı", rows[0]["CommandLine"])
+        self.assertIn("Masaüstü", rows[0]["CommandLine"])
+        ps_arg = mock_co.call_args.args[0][-1]
+        self.assertIn("[Console]::OutputEncoding = [System.Text.Encoding]::UTF8", ps_arg)
+
+        for script_name in ("enable-cdp.ps1", "disable-cdp.ps1"):
+            ps_text = (ROOT / "scripts" / script_name).read_text(encoding="utf-8")
+            self.assertIn("[Console]::OutputEncoding = [System.Text.Encoding]::UTF8", ps_text)
+
+    def test_cdp_and_ws_env_reject_non_loopback_hosts(self) -> None:
+        with self.assertRaises(ValueError):
+            cdp_client.cdp_evaluate("ws://192.168.1.50:9222/devtools/page/1", "1+1")
+
+        with tempfile.TemporaryDirectory() as tmp:
+            missing_port = Path(tmp) / "DevToolsActivePort"
+            fake_proc = {
+                "running": False,
+                "pid": None,
+                "has_remote_debugging_flag": False,
+                "explicit_debug_port": None,
+            }
+            with patch.object(config, "DEVTOOLS_PORT_FILE", missing_port), patch.object(
+                discovery, "get_antigravity_desktop_process_info", return_value=fake_proc
+            ):
+                with patch.dict(
+                    os.environ,
+                    {"AGY_BROWSER_ACTIVE_PORT_FILE": "", "AGY_BROWSER_WS_URL": "ws://evil.example:9222/devtools/page/1"},
+                ):
+                    self.assertEqual(discovery.discover_cdp_page_targets(), [])
+                with patch.dict(
+                    os.environ,
+                    {"AGY_BROWSER_ACTIVE_PORT_FILE": "", "AGY_BROWSER_WS_URL": "ws://127.0.0.1:9222/devtools/page/1"},
+                ), patch.object(discovery, "_fetch_cdp_targets_on_port", return_value=[]):
+                    targets = discovery.discover_cdp_page_targets()
+                    self.assertEqual(len(targets), 1)
+                    self.assertEqual(targets[0]["webSocketDebuggerUrl"], "ws://127.0.0.1:9222/devtools/page/1")
+
+    def test_scratch_cleaner_age_filter_and_failed_unlink_accounting(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            brain = Path(tmp)
+            scratch = brain / "session-1" / "scratch"
+            scratch.mkdir(parents=True)
+            fresh_file = scratch / "fresh.tmp"
+            fresh_file.write_bytes(b"12345")
+
+            # Fresh file excluded by older_than_hours=24 -> cleaned_scratch_dirs must be empty
+            res_fresh = scratch_cleaner.clean_scratch_cache(brain_dir=brain, older_than_hours=24.0, dry_run=True)
+            self.assertTrue(res_fresh["ok"])
+            self.assertEqual(res_fresh["deleted_files_count"], 0)
+            self.assertEqual(res_fresh["freed_bytes"], 0)
+            self.assertEqual(res_fresh["cleaned_dirs"], [])
+
+            # If unlink raises OSError, failed file must not be counted as deleted/freed
+            with patch.object(Path, "unlink", side_effect=PermissionError("locked")):
+                res_fail = scratch_cleaner.clean_scratch_cache(brain_dir=brain, older_than_hours=0.0, dry_run=False)
+            self.assertTrue(res_fail["ok"])
+            self.assertEqual(res_fail["deleted_files_count"], 0)
+            self.assertEqual(res_fail["freed_bytes"], 0)
+            self.assertEqual(res_fail["cleaned_dirs"], [])
+            self.assertTrue(fresh_file.exists())
 
 
 if __name__ == "__main__":

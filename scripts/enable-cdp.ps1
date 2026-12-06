@@ -2,6 +2,8 @@
 # so Chrome DevTools Protocol (CDP) is enabled for Live Quota Bar injection.
 
 $ErrorActionPreference = "Stop"
+[Console]::OutputEncoding = [System.Text.Encoding]::UTF8
+$OutputEncoding = [System.Text.Encoding]::UTF8
 
 $wsh = New-Object -ComObject WScript.Shell
 $searchDirs = @(

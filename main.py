@@ -23,6 +23,7 @@ sys.dont_write_bytecode = True
 import argparse
 import json
 import signal
+import threading
 from typing import Any
 
 from src.discovery import diagnose_cdp_status, discover_cdp_page_targets, discover_language_servers
@@ -157,6 +158,11 @@ def main() -> int:
         default=0.0,
         help="Only clean scratch files older than this many hours (default: 0 = all).",
     )
+    parser.add_argument(
+        "--watch-only",
+        action="store_true",
+        help="Run only the background UI/notification watcher without MCP stdio (for headless startup launchers).",
+    )
     args = parser.parse_args()
 
     if args.status:
@@ -180,19 +186,28 @@ def main() -> int:
     # Default: MCP Stdio Server + Background UI Watcher with Leader Election
     leader_lock = LeaderLock()
     watcher = UIWatcherThread(lock=leader_lock)
+    stop_event = threading.Event()
 
     def _graceful_shutdown(signum: int, _frame: Any) -> None:
         log.info(f"Signal received ({signum}), shutting down cleanly...")
+        stop_event.set()
         watcher.stop()
-        sys.exit(0)
+        if not args.watch_only:
+            sys.exit(0)
 
     signal.signal(signal.SIGINT, _graceful_shutdown)
     signal.signal(signal.SIGTERM, _graceful_shutdown)
 
     watcher.start()
     try:
-        run_stdio_server(lock=leader_lock)
+        if args.watch_only:
+            log.info("Running in --watch-only mode (no MCP stdio loop).")
+            while not stop_event.is_set() and watcher.is_alive():
+                stop_event.wait(timeout=1.0)
+        else:
+            run_stdio_server(lock=leader_lock)
     finally:
+        stop_event.set()
         watcher.stop()
 
     return 0

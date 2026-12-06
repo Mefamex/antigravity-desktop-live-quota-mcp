@@ -109,5 +109,5 @@ delCache: ## Remove build and bytecode caches (__pycache__)
 	@find . -type d -name "__pycache__" -exec rm -rf {} + 2>/dev/null || true
 	@find . -name "*.pyc" -delete 2>/dev/null || true
 	@find . -name "*.pyo" -delete 2>/dev/null || true
-	@rm -f /tmp/antigravity-desktop-live-quota*.lock 2>/dev/null || true
+	@rm -f /tmp/antigravity-desktop-live-quota*.lock /tmp/antigravity-desktop-live-quota*.lock.pid 2>/dev/null || true
 	@echo "[INFO] Cache artifacts cleaned."

@@ -7,6 +7,7 @@
 [![Python](https://img.shields.io/badge/Python-%E2%89%A53.10-blue.svg)](https://www.python.org/)
 [![Dependencies](https://img.shields.io/badge/dependencies-0-brightgreen.svg)](./pyproject.toml)
 [![Platform](https://img.shields.io/badge/platform-Linux%20%7C%20Windows%2011-lightgrey.svg)](#4-tech-stack--prerequisites)
+[![M8ven Score](https://m8ven.ai/badge/mcp/mefamex-antigravity-desktop-live-quota-mcp-x4iar3?v=a81c4f72c2b6e121537554a860f6ce40)](https://m8ven.ai/mcp/mefamex-antigravity-desktop-live-quota-mcp-x4iar3?s=readme)
 
 **See your AI model quotas at a glance — right in the Antigravity title bar.**
 
@@ -31,7 +32,7 @@ make install   # then fully restart Antigravity Desktop once
 | **License**  | MIT                                                          |
 | **Stack**    | Python ≥ 3.10, pure standard library (zero dependencies)     |
 | **Platform** | Linux (Arch, Ubuntu, Wayland/X11) & Windows 11               |
-| **Status**   | 🧪 Active / Beta (v1.6.1 — Linux & Windows 11)               |
+| **Status**   | 🧪 Active / Beta (v1.6.2 — Linux & Windows 11)               |
 
 ---
 
@@ -127,7 +128,7 @@ python -B main.py --inject
 # To undo the shortcut CDP flag later while keeping MCP tools:
 python -B main.py --disable-cdp-windows
 ```
-To start it automatically in the background, run `scripts\install-windows-startup.cmd`.
+To start it automatically in the background (runs `pythonw.exe -B main.py --watch-only`), run `scripts\install-windows-startup.cmd`.
 
 ### 3. Manual setup (alternative)
 Add this entry to the `"mcpServers"` block in `~/.gemini/config/mcp_config.json`:

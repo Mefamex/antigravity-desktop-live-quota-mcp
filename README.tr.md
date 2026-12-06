@@ -2,6 +2,13 @@
 
 [English](./README.md) · **Türkçe**
 
+[![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](./LICENSE)
+[![Release](https://img.shields.io/github/v/release/Mefamex/antigravity-desktop-live-quota-mcp)](https://github.com/Mefamex/antigravity-desktop-live-quota-mcp/releases)
+[![Python](https://img.shields.io/badge/Python-%E2%89%A53.10-blue.svg)](https://www.python.org/)
+[![Dependencies](https://img.shields.io/badge/dependencies-0-brightgreen.svg)](./pyproject.toml)
+[![Platform](https://img.shields.io/badge/platform-Linux%20%7C%20Windows%2011-lightgrey.svg)](#4-teknoloji-yığını-ve-gereksinimler-tech-stack--prerequisites)
+[![M8ven Score](https://m8ven.ai/badge/mcp/mefamex-antigravity-desktop-live-quota-mcp-x4iar3?v=a81c4f72c2b6e121537554a860f6ce40)](https://m8ven.ai/mcp/mefamex-antigravity-desktop-live-quota-mcp-x4iar3?s=readme)
+
 |              |                                                               |
 | ------------ | ------------------------------------------------------------- |
 | **Author**   | [Mefamex (Mehmet Akif Akkoç)](https://github.com/Mefamex)      |
@@ -11,7 +18,7 @@
 | **Updated**  | 2026-12-03                                                    |
 | **Stack**    | Python ≥ 3.10 (Sıfır Harici Bağımlılık / Pure Python Stdlib)  |
 | **Platform** | Linux (Arch, Ubuntu, Wayland/X11) & Windows 11                |
-| **Status**   | 🧪 Aktif / Beta (v1.6.1 — Linux & Windows 11)                 |
+| **Status**   | 🧪 Aktif / Beta (v1.6.2 — Linux & Windows 11)                 |
 
 Google Antigravity Desktop (2.0) uygulamasında menüler altında gizli kalan canlı yapay zekâ model kotalarını, sıfırlanma geri sayımlarını ve aktif seçili modeli doğrudan pencerenin üst başlık çubuğuna (`[data-testid="title-menu-bar"]`) enjekte eden, sıfır bağımlılıklı hafif bir Model Context Protocol (MCP) sunucusudur. Harici bir sistem servisi veya paket yöneticisi yükü getirmeden yapay zekâ ajanlarına anlık kota telemetrisi sağlar.
 
@@ -113,7 +120,7 @@ python -B main.py --inject
 # İsterseniz sonradan kısayollardan CDP bayrağını kaldırmak için:
 python -B main.py --disable-cdp-windows
 ```
-İsteğe bağlı arka plan otomatik başlatma için `scripts\install-windows-startup.cmd` çalıştırılabilir.
+İsteğe bağlı arka plan otomatik başlatma için `scripts\install-windows-startup.cmd` çalıştırılabilir (`pythonw.exe -B main.py --watch-only` ile arka planda çalışır).
 
 ### 3. Manuel Kurulum Alternatifi
 Dilerseniz `~/.gemini/config/mcp_config.json` dosyası içerisindeki `"mcpServers"` bloğuna doğrudan şu girdiyi ekleyebilirsiniz:

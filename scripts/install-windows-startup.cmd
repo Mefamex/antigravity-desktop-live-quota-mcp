@@ -9,7 +9,7 @@ if not exist "%STARTUP_DIR%" mkdir "%STARTUP_DIR%"
 
 > "%VBS_PATH%" (
     echo Set WshShell = CreateObject("WScript.Shell"^)
-    echo WshShell.Run "pythonw.exe -B ""%REPO_DIR%\main.py""", 0, False
+    echo WshShell.Run "pythonw.exe -B ""%REPO_DIR%\main.py"" --watch-only", 0, False
 )
 
 echo [SUCCESS] Created silent startup launcher: "%VBS_PATH%"

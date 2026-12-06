@@ -394,6 +394,12 @@ def run_stdio_server(lock: LeaderLock) -> None:
     responses. Exits cleanly when the client closes (`EOF`).
     """
     configure_utf8_stdio()
+    if sys.stdin is None:
+        log.warning(
+            "MCP Stdio server cannot read from sys.stdin (None, e.g. pythonw.exe without a pipe; "
+            "use --watch-only for headless background mode). Exiting cleanly."
+        )
+        return
     log.info("MCP Stdio server started, waiting for client messages...")
 
     for raw_line in sys.stdin:

@@ -35,15 +35,20 @@ def _win32_creation_flags() -> int:
 
 
 def _run_win32_powershell_json(ps_script: str, timeout: float = 4.0) -> list[dict[str, Any]]:
-    """Executes a PowerShell command returning JSON objects and normalizes to a list."""
+    """Executes a PowerShell command returning UTF-8 JSON objects and normalizes to a list."""
+    utf8_prefix = (
+        "[Console]::OutputEncoding = [System.Text.Encoding]::UTF8; "
+        "$OutputEncoding = [System.Text.Encoding]::UTF8; "
+    )
+    full_script = utf8_prefix + ps_script
     for shell in ("powershell", "pwsh"):
         try:
             out = subprocess.check_output(
-                [shell, "-NoProfile", "-NonInteractive", "-Command", ps_script],
+                [shell, "-NoProfile", "-NonInteractive", "-Command", full_script],
                 stderr=subprocess.DEVNULL,
                 timeout=timeout,
                 creationflags=_win32_creation_flags(),
-            ).decode("utf-8", errors="ignore").strip()
+            ).decode("utf-8", errors="replace").strip()
             if not out:
                 return []
             parsed = json.loads(out)
@@ -165,7 +170,8 @@ def _extract_from_logs(logs_dir: Path | None = None) -> tuple[list[int], str]:
             text = log_file.read_text(encoding="utf-8", errors="ignore")[-32768:]
         except OSError:
             continue
-        for m in re.finditer(r"https?://127\.0\.0\.1:(\d+)/?(?:#t=([A-Za-z0-9\-_.~]+))?", text):
+        matches = list(re.finditer(r"https?://127\.0\.0\.1:(\d+)/?(?:#t=([A-Za-z0-9\-_.~]+))?", text))
+        for m in reversed(matches):
             port = int(m.group(1))
             if port not in ports:
                 ports.append(port)
@@ -380,7 +386,9 @@ def get_antigravity_desktop_process_info() -> dict[str, Any]:
     }
 
 
-def _resolve_cdp_port_and_file() -> tuple[int | None, Path, bool]:
+def _resolve_cdp_port_and_file(
+    proc_info: dict[str, Any] | None = None,
+) -> tuple[int | None, Path, bool]:
     """
     Resolves the active CDP port, the port file used, and whether the file exists.
     Falls back to the explicit `--remote-debugging-port=N` flag if `DevToolsActivePort`
@@ -411,8 +419,8 @@ def _resolve_cdp_port_and_file() -> tuple[int | None, Path, bool]:
         except OSError:
             continue
 
-    proc_info = get_antigravity_desktop_process_info()
-    explicit_port = proc_info.get("explicit_debug_port")
+    resolved_proc_info = proc_info if proc_info is not None else get_antigravity_desktop_process_info()
+    explicit_port = resolved_proc_info.get("explicit_debug_port")
     if isinstance(explicit_port, int) and explicit_port > 0:
         return (explicit_port, first_existing or config.DEVTOOLS_PORT_FILE, any_exists)
 
@@ -445,12 +453,17 @@ def _fetch_cdp_targets_on_port(cdp_port: int) -> list[dict[str, Any]]:
     return valid_pages
 
 
-def discover_cdp_page_targets() -> list[dict[str, Any]]:
+_LOOPBACK_HOSTS = frozenset({"127.0.0.1", "localhost", "::1"})
+
+
+def discover_cdp_page_targets(
+    proc_info: dict[str, Any] | None = None,
+) -> list[dict[str, Any]]:
     """
     Reads the CDP port from `DevToolsActivePort` (or process flag / `AGY_BROWSER_WS_URL`
     env var) and returns open main page (`type == "page"`) targets for Antigravity Desktop.
     """
-    cdp_port, _port_file, _exists = _resolve_cdp_port_and_file()
+    cdp_port, _port_file, _exists = _resolve_cdp_port_and_file(proc_info=proc_info)
     if cdp_port is not None:
         pages = _fetch_cdp_targets_on_port(cdp_port)
         if pages:
@@ -459,6 +472,10 @@ def discover_cdp_page_targets() -> list[dict[str, Any]]:
     ws_env = os.environ.get("AGY_BROWSER_WS_URL", "").strip()
     if ws_env.startswith("ws://"):
         parsed = urlparse(ws_env)
+        host = (parsed.hostname or "").lower()
+        if host not in _LOOPBACK_HOSTS:
+            log.warning(f"Ignoring non-loopback AGY_BROWSER_WS_URL host: {host!r}")
+            return []
         if parsed.port:
             pages = _fetch_cdp_targets_on_port(parsed.port)
             if pages:
@@ -481,8 +498,8 @@ def diagnose_cdp_status() -> dict[str, Any]:
     reason + fix hint for any potential connection errors.
     """
     proc_info = get_antigravity_desktop_process_info()
-    cdp_port, port_file, port_file_exists = _resolve_cdp_port_and_file()
-    pages = discover_cdp_page_targets()
+    cdp_port, port_file, port_file_exists = _resolve_cdp_port_and_file(proc_info=proc_info)
+    pages = discover_cdp_page_targets(proc_info=proc_info)
 
     if pages:
         reason = "ok"
