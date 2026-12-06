@@ -122,6 +122,7 @@ class UIWatcherThread(threading.Thread):
                     log.info("This process has become active as the Leader.")
                     self._was_leader = True
                 cdp_active = False
+                cdp_reason = ""
                 update_notice = ""
                 try:
                     update_state = check_for_update()
@@ -133,10 +134,11 @@ class UIWatcherThread(threading.Thread):
                     try:
                         res = inject_into_all_windows(force=False, update_notice=update_notice)
                         cdp_active = bool(res.get("ok"))
+                        cdp_reason = str(res.get("diagnostics", {}).get("reason") or "")
                         if cdp_active:
                             self._cdp_warning_logged = False
                         elif (
-                            res.get("diagnostics", {}).get("reason") == "cdp_disabled_in_antigravity_2_33"
+                            cdp_reason == "cdp_disabled_in_antigravity_2_33"
                             and not self._cdp_warning_logged
                         ):
                             log.warning(res["message"])
@@ -157,9 +159,18 @@ class UIWatcherThread(threading.Thread):
                                 self._notifier.check_and_notify(live_quota, is_leader=True)
                         except Exception as exc:
                             log.debug(f"Notification check error: {exc}")
+
+                wait_sec = float(config.WATCHER_CHECK_INTERVAL_SEC)
+                if (
+                    config.UI_Injection_Enabled
+                    and not cdp_active
+                    and cdp_reason != "cdp_disabled_in_antigravity_2_33"
+                ):
+                    wait_sec = min(wait_sec, 2.0)
             else:
                 if self._was_leader:
                     log.info("UI Leadership moved to another process; switching to standby mode.")
                     self._was_leader = False
+                wait_sec = float(config.WATCHER_CHECK_INTERVAL_SEC)
 
-            self._stop_event.wait(timeout=float(config.WATCHER_CHECK_INTERVAL_SEC))
+            self._stop_event.wait(timeout=wait_sec)

@@ -165,7 +165,7 @@ Any setting can be overridden with an environment variable, without touching the
 | Variable | Default | Description |
 | :--- | :--- | :--- |
 | `AGY_BROWSER_FETCH_MS` | `60000` | How often the in-page JS loop polls the local quota (ms) |
-| `AGY_WATCHER_CHECK_SEC` | `20` | How often the leader checks that the window and badge exist (s) |
+| `AGY_WATCHER_CHECK_SEC` | `5` | How often the leader checks that the window and badge exist (s) |
 | `AGY_WATCHER_NOTIFY_SEC` | `120` | How often the leader checks quotas for desktop notifications (s) |
 | `AGY_FORCE_REFRESH_COOLDOWN_SEC` | `5` | Minimum cooldown between forced cloud refreshes on click or `force_refresh=true` (s) |
 | `AGY_UI_INJECTION_ENABLED` | `true` | Enables automatic CDP title-bar badge injection (`false` disables UI injection only; background desktop notifications remain independently controlled by `AGY_ENABLE_NOTIFICATIONS`) |

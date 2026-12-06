@@ -208,6 +208,41 @@ class TestUpdateSurfacing(_StateDirMixin, unittest.TestCase):
         notify.assert_not_called()
         inject.assert_not_called()
 
+    def _capture_wait_timeout(self, inject_result: dict) -> float:
+        fake_lock = MagicMock()
+        fake_lock.try_acquire.return_value = True
+        watcher = ui_watcher.UIWatcherThread(lock=fake_lock)
+        waits: list[float] = []
+
+        def stop_on_wait(timeout: float = 0.0) -> bool:
+            waits.append(timeout)
+            watcher._stop_event.set()
+            return True
+
+        state = {"latest_version": None, "update_available": False, "last_check_ts": 1.0}
+        with patch.object(config, "UI_Injection_Enabled", True), \
+                patch.object(config, "ENABLE_DESKTOP_NOTIFICATIONS", False), \
+                patch.object(config, "WATCHER_CHECK_INTERVAL_SEC", 5), \
+                patch.object(ui_watcher, "inject_into_all_windows", return_value=inject_result), \
+                patch.object(ui_watcher, "check_for_update", return_value=state), \
+                patch.object(ui_watcher, "maybe_notify_update", return_value=False), \
+                patch.object(watcher._stop_event, "wait", side_effect=stop_on_wait):
+            watcher.run()
+        return waits[0]
+
+    def test_watcher_fast_retries_when_cdp_not_ready_yet(self) -> None:
+        timeout = self._capture_wait_timeout({"ok": False, "diagnostics": {"reason": "no_targets"}})
+        self.assertEqual(timeout, 2.0)
+
+    def test_watcher_uses_normal_interval_when_cdp_active_or_disabled(self) -> None:
+        self.assertEqual(self._capture_wait_timeout({"ok": True}), 5.0)
+        self.assertEqual(
+            self._capture_wait_timeout(
+                {"ok": False, "diagnostics": {"reason": "cdp_disabled_in_antigravity_2_33"}}
+            ),
+            5.0,
+        )
+
     def test_reinject_badge_keeps_update_notice(self) -> None:
         self.state_path.write_text(json.dumps({"latest_version": "9.0.0", "last_check_ts": 5.0}), encoding="utf-8")
         with patch.object(mcp_stdio, "inject_into_all_windows", return_value={"ok": True}) as inject:

@@ -157,7 +157,7 @@ Hassas veriler veya geçici ayarlar kod değiştirilmeden ortam değişkenleri �
 | Değişken | Varsayılan | Açıklama |
 | :--- | :--- | :--- |
 | `AGY_BROWSER_FETCH_MS` | `60000` | Tarayıcı JS döngüsünün yerel kota sorgulama periyodu (milisaniye) |
-| `AGY_WATCHER_CHECK_SEC` | `20` | Lider sürecin pencere varlığını ve rozet durumunu denetleme sıklığı (saniye) |
+| `AGY_WATCHER_CHECK_SEC` | `5` | Lider sürecin pencere varlığını ve rozet durumunu denetleme sıklığı (saniye) |
 | `AGY_WATCHER_NOTIFY_SEC` | `120` | Lider sürecin masaüstü bildirimleri için kota kontrol sıklığı (saniye) |
 | `AGY_FORCE_REFRESH_COOLDOWN_SEC` | `5` | Tıklama veya `force_refresh=true` ile zorlamalı bulut yenilemeleri arasındaki en kısa bekleme süresi (saniye) |
 | `AGY_UI_INJECTION_ENABLED` | `true` | Otomatik CDP üst bar rozeti enjeksiyonunu açar/kapatır (`false` yalnızca UI enjeksiyonunu kapatır; arka plan masaüstü bildirimleri `AGY_ENABLE_NOTIFICATIONS` ile bağımsız kontrol edilir) |

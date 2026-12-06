@@ -76,7 +76,7 @@ LOCK_FILE_PATH: Path = Path(_runtime_dir) / "antigravity-desktop-live-quota.lock
 BROWSER_FETCH_INTERVAL_MS: int = _env_int("AGY_BROWSER_FETCH_MS", 60_000)
 
 # Interval (sec) for the leader MCP process to check windows (handles Ctrl+R or new windows)
-WATCHER_CHECK_INTERVAL_SEC: int = _env_int("AGY_WATCHER_CHECK_SEC", 20)
+WATCHER_CHECK_INTERVAL_SEC: int = _env_int("AGY_WATCHER_CHECK_SEC", 5)
 
 # Interval (sec) for the leader process to query cloud quota for desktop notifications
 WATCHER_NOTIFY_INTERVAL_SEC: int = _env_int("AGY_WATCHER_NOTIFY_SEC", 120)
