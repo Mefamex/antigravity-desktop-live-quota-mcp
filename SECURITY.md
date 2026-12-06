@@ -4,8 +4,8 @@
 
 | Version | Supported          |
 | ------- | ------------------ |
-| 1.6.x   | :white_check_mark: |
-| < 1.6   | :x:                |
+| 1.7.x   | :white_check_mark: |
+| < 1.7   | :x:                |
 
 ## Local CDP Security Trade-off
 
@@ -25,6 +25,12 @@ python -B main.py --disable-cdp-windows   # Windows
 During interactive installation (`make install` / `./install.sh`), the installer displays this notice and prompts `[Y/n]` (default `Y` on Enter) before installing any CDP launcher override; non-interactive shells skip CDP overrides unless `--with-cdp` is explicitly passed.
 
 With `AGY_UI_INJECTION_ENABLED=false`, CDP UI badge injection is disabled while background desktop notifications (`AGY_ENABLE_NOTIFICATIONS=true`) continue working independently via the local `language_server`. To stop the background watcher thread (`UIWatcherThread`) entirely so that only on-demand MCP stdio tools (`get_quota_status`, `get_instance_status`, etc.) remain active, set **both** `AGY_UI_INJECTION_ENABLED=false` and `AGY_ENABLE_NOTIFICATIONS=false`.
+
+## Outbound Network Requests
+
+The server sends no quota data, tokens or telemetry anywhere. Its only outbound request is an anonymous `GET https://api.github.com/repos/Mefamex/antigravity-desktop-live-quota-mcp/releases/latest`, at most once a day, from the leader process, with a generic `User-Agent` (`antigravity-desktop-live-quota-mcp/<version>`). Set `AGY_UPDATE_CHECK=false` to disable it.
+
+The `update_server` MCP tool runs `git pull --ff-only origin main` only when an agent calls it on the user's request. It refuses, changing nothing, when the install is not a git checkout, is not on `main`, or has local edits in tracked files.
 
 ## Reporting a Vulnerability
 

@@ -15,10 +15,10 @@
 | **Website**  | [https://www.mefamex.com](https://www.mefamex.com)            |
 | **License**  | MIT                                                           |
 | **Created**  | 2026-11-07                                                    |
-| **Updated**  | 2026-12-03                                                    |
+| **Updated**  | 2026-12-06                                                    |
 | **Stack**    | Python ≥ 3.10 (Sıfır Harici Bağımlılık / Pure Python Stdlib)  |
 | **Platform** | Linux (Arch, Ubuntu, Wayland/X11) & Windows 11                |
-| **Status**   | 🧪 Aktif / Beta (v1.6.2 — Linux & Windows 11)                 |
+| **Status**   | 🧪 Aktif / Beta (v1.7.0 — Linux & Windows 11)                 |
 
 Google Antigravity Desktop (2.0) uygulamasında menüler altında gizli kalan canlı yapay zekâ model kotalarını, sıfırlanma geri sayımlarını ve aktif seçili modeli doğrudan pencerenin üst başlık çubuğuna (`[data-testid="title-menu-bar"]`) enjekte eden, sıfır bağımlılıklı hafif bir Model Context Protocol (MCP) sunucusudur. Harici bir sistem servisi veya paket yöneticisi yükü getirmeden yapay zekâ ajanlarına anlık kota telemetrisi sağlar.
 
@@ -122,6 +122,13 @@ python -B main.py --disable-cdp-windows
 ```
 İsteğe bağlı arka plan otomatik başlatma için `scripts\install-windows-startup.cmd` çalıştırılabilir (`pythonw.exe -B main.py --watch-only` ile arka planda çalışır).
 
+### Güncelleme
+Sunucu günde bir kez GitHub'da yeni sürüm olup olmadığına bakar. Yeni sürüm varsa masaüstü bildirimi gelir ve rozetin ipucuna bir satır eklenir. Güncellemek için yapay zekâ ajanınıza yazmanız yeterli:
+
+> live-quota güncelle
+
+Ajan `update_server` aracını çağırır; araç güvenli bir `git pull --ff-only` yapar (klasör bir git deposu değilse, `main` dalında değilse veya yerel değişiklik varsa hiçbir şeye dokunmadan reddeder). Ardından Antigravity Desktop'ı yeniden başlatın. Elle güncellemek için depo klasöründe `git pull` yapıp Antigravity Desktop'ı yeniden başlatabilirsiniz. Kontrolü kapatmak için `AGY_UPDATE_CHECK=false` ayarlayın.
+
 ### 3. Manuel Kurulum Alternatifi
 Dilerseniz `~/.gemini/config/mcp_config.json` dosyası içerisindeki `"mcpServers"` bloğuna doğrudan şu girdiyi ekleyebilirsiniz:
 
@@ -163,6 +170,7 @@ Hassas veriler veya geçici ayarlar kod değiştirilmeden ortam değişkenleri �
 | `AGY_NOTIFY_THRESHOLD_PCT` | `15` | Kritik kota masaüstü bildirimi eşik yüzdesi (`≤ %15`) |
 | `AGY_NOTIFY_COOLDOWN_MIN` | `30` | Aynı kota havuzu için ardışık uyarılar arası bekleme süresi (dakika) |
 | `AGY_ENABLE_RESET_NOTIFY` | `true` | Kota sıfırlanıp `%90+` seviyesine döndüğünde yenilenme bildirimi gönderir |
+| `AGY_UPDATE_CHECK` | `true` | Günde bir kez GitHub'da yeni sürüm kontrolü yapar (anonim istek, veri gönderilmez) |
 
 ---
 
@@ -210,14 +218,15 @@ Antigravity içindeki yapay zekâ ajanları (veya herhangi bir MCP stdio istemci
 | :--- | :--- | :--- |
 | `get_quota_status` | `include_raw: bool`<br>`force_refresh: bool` | Gemini ve Claude/GPT kota yüzdelerini (ayrı raporlandığında Argon dahil), kalan sıfırlanma sürelerini ve ham language_server çıktısını döndürür. |
 | `reinject_badge` | `force: bool` | Antigravity Desktop penceresindeki rozeti yeniden oluşturur ve tıklandığı andaki verilerle tazeler. |
-| `get_instance_status` | *(yok)* | Sürecin PID numarasını, `LEADER` / `STANDBY` rolünü ve aktif kilit dosya yolunu bildirir. |
+| `get_instance_status` | *(yok)* | Sürecin PID numarasını, `LEADER` / `STANDBY` rolünü, aktif kilit dosya yolunu ve güncelleme olup olmadığını bildirir. |
 | `clean_scratch_cache` | `dry_run: bool`<br>`older_than_hours: float` | Antigravity brain altındaki geçici oturum scratch dosyalarını güvenle temizler. |
+| `update_server` | `check_only: bool` | Kurulumu güvenli bir `git pull --ff-only` ile son sürüme günceller (veya sadece sürümleri bildirir). |
 
 ---
 
 ## 8. Güvenlik, Gizlilik ve Kırmızı Çizgiler (Safety & Privacy)
 
-- **Sıfır Dış Ağ Trafiği:** Bu sunucu ve enjekte edilen tarayıcı scripti, hiçbir harici sunucuya veya üçüncü taraf analitik servisine veri göndermez.
+- **Veri Makineden Çıkmaz:** Bu sunucu ve enjekte edilen tarayıcı scripti kota verisini, token'ları veya analitik veriyi hiçbir yere göndermez. Tek dış istek, GitHub'ın herkese açık "son sürüm" adresine günde bir kez yapılan anonim kontroldür (`AGY_UPDATE_CHECK=false` ile kapatılır).
 - **Sadece Yerel İletişim (Localhost-Only):** Tüm iletişim yerel makinedeki `127.0.0.1` soketleri ve `language_server` süreciyle sınırlıdır.
 - **Yerel CDP Güvenlik Dengesi (`--remote-debugging-port=0`):** Başlık çubuğunda canlı kota rozeti göstermek için Antigravity'nin `127.0.0.1` loopback arayüzünde `--remote-debugging-port=0` ile başlatılması gerekir (`--remote-allow-origins` eklenmez, dış ağa ve web sayfalarına kapalıdır). Aynı işletim sistemi kullanıcısı altında çalışan diğer yerel süreçler CDP (`Runtime.evaluate`) üzerinden bağlanabilir; ancak kişisel geliştirici makinelerinde bu kullanıcıyla çalışan kötü amaçlı bir yerel süreç Antigravity'ye veya CDP'ye ihtiyaç duymadan zaten yerel dosyalara ve erişimlere sahip olduğundan bu risk canlı kota barı için genel olarak kabul edilebilir düzeydedir. `make install` bu bilgilendirmeyi gösterip CDP başlatıcısını kurmadan önce `[Y/n]` (varsayılan `Y`) sorar; etkileşimsiz ortamlarda `--with-cdp` verilmedikçe CDP açılmaz. `./install.sh --no-cdp` veya `make disable-cdp` (Windows'ta `python -B main.py --disable-cdp-windows`) kullanıldığında `mcp_config.json` içine `AGY_UI_INJECTION_ENABLED=false` otomatik işlenir; böylece MCP kota araçları ve masaüstü bildirimleri bağımsız olarak çalışmaya devam eder (`make enable-cdp` tekrar açar). Arka plan izleyicisini tamamen durdurmak için `AGY_ENABLE_NOTIFICATIONS=false` da ayarlayabilirsiniz. Ayrıntılar için [`SECURITY.md`](./SECURITY.md) dosyasına bakın.
 - **Stdout Akış İzolasyonu:** JSON-RPC 2.0 protokol bütünlüğünü bozmamak için `stdout` akışına kesinlikle log basılmaz; tüm operasyonel loglar `sys.stderr` üzerinden yürütülür.
