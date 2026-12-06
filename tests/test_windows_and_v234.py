@@ -17,6 +17,8 @@ ROOT = Path(__file__).resolve().parent.parent
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
+os.environ.setdefault("AGY_UPDATE_CHECK", "0")  # never hit the network from tests
+
 import config
 import main as app_main
 from src import (
