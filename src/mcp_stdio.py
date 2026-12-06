@@ -28,6 +28,7 @@ from src.lock import LeaderLock
 from src.logger import get_logger
 from src.quota_client import fetch_live_quota
 from src.scratch_cleaner import clean_scratch_cache
+from src.self_update import run_self_update
 from src.update_check import get_update_state, update_notice_text
 from src.ui_watcher import inject_into_all_windows
 
@@ -159,6 +160,35 @@ TOOLS_SCHEMA: list[dict[str, Any]] = [
             "additionalProperties": False,
         },
     },
+    {
+        "name": "update_server",
+        "description": (
+            "Updates this Live Quota MCP server (antigravity-desktop-live-quota-mcp) to the latest release "
+            "with a safe fast-forward git pull of 'main'. "
+            "When to use: the user asks to update live-quota, the live quota badge, or this MCP server, in any "
+            "language (e.g. \"update live-quota\", \"live-quota güncelle\"). "
+            "Safety: refuses without changing anything when the install is not a git checkout, is not on 'main', "
+            "or has local edits in tracked files. Set check_only=true to only report installed and latest versions. "
+            "After a successful update, tell the user to restart Antigravity Desktop to load the new version."
+        ),
+        "annotations": {
+            "readOnlyHint": False,
+            "destructiveHint": False,
+            "idempotentHint": True,
+            "openWorldHint": True,
+        },
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "check_only": {
+                    "type": "boolean",
+                    "description": "If true, only reports the installed and latest released versions without changing files.",
+                    "default": False,
+                },
+            },
+            "additionalProperties": False,
+        },
+    },
 ]
 
 
@@ -275,6 +305,11 @@ def _handle_tool_call(
         if not math.isfinite(older_than_hours) or older_than_hours < 0:
             raise ToolInputError("'older_than_hours' must be a finite number >= 0.")
         result = clean_scratch_cache(older_than_hours=older_than_hours, dry_run=dry_run)
+        return (not result.get("ok", False), result)
+
+    if name == "update_server":
+        check_only = _get_bool_arg(arguments, "check_only", False)
+        result = run_self_update(check_only=check_only)
         return (not result.get("ok", False), result)
 
     raise ToolInputError(f"Unknown tool: {name}")
