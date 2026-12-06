@@ -39,16 +39,21 @@ def _git(repo_dir: Path, *args: str) -> str:
     kwargs: dict[str, Any] = {}
     if sys.platform == "win32":
         kwargs["creationflags"] = int(getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000))
+    # Never let git (or ssh / credential helpers it spawns) read the MCP JSON-RPC
+    # stdin pipe or wait for an interactive prompt.
+    env = dict(os.environ, GIT_TERMINAL_PROMPT="0", GCM_INTERACTIVE="never")
+    env.setdefault("GIT_SSH_COMMAND", "ssh -o BatchMode=yes")
     try:
         proc = subprocess.run(
             ["git", *args],
             cwd=str(repo_dir),
+            stdin=subprocess.DEVNULL,
             capture_output=True,
             text=True,
             encoding="utf-8",
             errors="replace",
             timeout=_GIT_TIMEOUT_SEC,
-            env=dict(os.environ, GIT_TERMINAL_PROMPT="0"),
+            env=env,
             **kwargs,
         )
     except FileNotFoundError as exc:
@@ -84,26 +89,37 @@ def _result(ok: bool, status: str, message: str, old: str | None, new: str | Non
 
 
 def _refresh_windows_startup_launcher(repo_dir: Path) -> bool:
-    """Rewrites the silent startup `.vbs` (if installed) so it uses the current flags."""
+    """
+    If the silent startup `.vbs` is installed, re-runs the freshly pulled
+    `scripts/install-windows-startup.cmd` so the launcher matches the new code
+    (same codepage and line endings as a manual install).
+    """
     if sys.platform != "win32":
         return False
     appdata = os.environ.get("APPDATA")
     if not appdata:
         return False
     vbs = Path(appdata) / "Microsoft" / "Windows" / "Start Menu" / "Programs" / "Startup" / _STARTUP_VBS_NAME
-    if not vbs.exists():
+    installer = repo_dir / "scripts" / "install-windows-startup.cmd"
+    if not vbs.exists() or not installer.exists():
         return False
-    main_py = repo_dir / "main.py"
-    content = (
-        'Set WshShell = CreateObject("WScript.Shell")\r\n'
-        f'WshShell.Run "pythonw.exe -B ""{main_py}"" --watch-only", 0, False\r\n'
-    )
     try:
-        vbs.write_text(content, encoding="utf-8")
-        return True
-    except OSError as exc:
-        log.warning(f"Could not refresh startup launcher {vbs}: {exc}")
+        proc = subprocess.run(
+            ["cmd", "/c", str(installer)],
+            stdin=subprocess.DEVNULL,
+            capture_output=True,
+            text=True,
+            errors="replace",
+            timeout=30.0,
+            creationflags=int(getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000)),
+        )
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        log.warning(f"Could not refresh startup launcher: {exc}")
         return False
+    if proc.returncode != 0:
+        log.warning(f"Startup launcher refresh failed: {(proc.stderr or proc.stdout).strip()}")
+        return False
+    return True
 
 
 def run_self_update(repo_dir: Path = config.REPO_ROOT, check_only: bool = False) -> dict[str, Any]:
