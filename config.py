@@ -126,3 +126,17 @@ NOTIFICATION_COOLDOWN_MINUTES: int = _env_int("AGY_NOTIFY_COOLDOWN_MIN", 30)
 ENABLE_RESET_NOTIFICATION: bool = _env_bool("AGY_ENABLE_RESET_NOTIFY", True)
 NOTIFICATION_APP_NAME: str = "Antigravity Quota"
 
+# ============================================================================
+# 7. UPDATE CHECK SETTINGS
+# ============================================================================
+# The only outbound request of this server: an anonymous GitHub "latest release"
+# lookup (no quota data, tokens or identifiers). Disable with AGY_UPDATE_CHECK=0.
+UPDATE_CHECK_ENABLED: bool = _env_bool("AGY_UPDATE_CHECK", True)
+UPDATE_CHECK_INTERVAL_SEC: int = _env_int("AGY_UPDATE_CHECK_SEC", 86_400)
+UPDATE_CHECK_TIMEOUT_SEC: float = 5.0
+RELEASES_API_URL: str = (
+    "https://api.github.com/repos/Mefamex/antigravity-desktop-live-quota-mcp/releases/latest"
+)
+UPDATE_STATE_PATH: Path = Path(_runtime_dir) / "antigravity-desktop-live-quota.update.json"
+REPO_ROOT: Path = Path(__file__).resolve().parent
+
