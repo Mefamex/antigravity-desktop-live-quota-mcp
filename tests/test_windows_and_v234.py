@@ -11,6 +11,7 @@ import tempfile
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
+from typing import Any
 from unittest.mock import MagicMock, patch
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -407,10 +408,13 @@ class TestDecoupledWatcherAndGuards(unittest.TestCase):
         self.assertFalse(is_err)
         clean_mock.assert_called_once_with(older_than_hours=24.0, dry_run=True)
 
-        with patch.object(mcp_stdio, "diagnose_cdp_status", return_value={"cdp_available": False}):
+        with patch.object(mcp_stdio, "diagnose_cdp_status", return_value={"cdp_available": False}), patch.object(
+            mcp_stdio, "probe_badge_status", return_value=[{"badge_mounted": False, "bar_missing": True}]
+        ), patch.object(config, "UI_Injection_Enabled", True):
             is_err, status = mcp_stdio._handle_tool_call("get_instance_status", {}, fake_lock)
         self.assertFalse(is_err)
         self.assertIn("desktop_notifications_enabled", status)
+        self.assertEqual(status["ui_badge_status"], [{"badge_mounted": False, "bar_missing": True}])
 
 
 class TestProtocolHardening(unittest.TestCase):
@@ -1099,6 +1103,210 @@ class TestAuditFindingsFixes(unittest.TestCase):
             self.assertEqual(res_fail["freed_bytes"], 0)
             self.assertEqual(res_fail["cleaned_dirs"], [])
             self.assertTrue(fresh_file.exists())
+
+
+def _run_node(harness: str) -> subprocess.CompletedProcess:
+    return subprocess.run(
+        ["node", "-"], input=harness, text=True, encoding="utf-8", capture_output=True, timeout=15
+    )
+
+
+class TestMissingTitleBar(unittest.TestCase):
+    """Issue #7: no false-positive "OK", no forced-fetch loop, DOM diagnostics. Issue #6: model label."""
+
+    @unittest.skipUnless(shutil.which("node"), "node is required for the headless DOM test")
+    def test_missing_bar_reports_no_target_bar_and_skips_fetch_until_bar_mounts(self) -> None:
+        js_code = ui_payload.build_injection_js()
+        check_js = ui_payload.build_check_badge_js()
+        harness = f"const JS_CODE = {json.dumps(js_code)};\nconst CHECK_JS = {json.dumps(check_js)};\n" + r"""
+const vm = require("node:vm");
+const assert = require("node:assert/strict");
+
+let barMounted = false;
+let badge = null;
+let fetchCount = 0;
+let observerCb = null;
+const intervals = [];
+const rafs = [];
+
+const barEl = { appendChild(c) { badge = c; }, getBoundingClientRect() { return { top: 0, height: 30 }; } };
+const document = {
+  head: { appendChild() {} },
+  body: {},
+  getElementById(id) { return id === "agy-live-quota-pill" ? badge : null; },
+  createElement(tag) { return { tagName: tag, style: {}, innerHTML: "", title: "" }; },
+  querySelector(sel) {
+    if (barMounted && sel === '[data-testid="title-menu-bar"]') return barEl;
+    return null;
+  },
+  querySelectorAll() { return []; },
+};
+const sandbox = {
+  window: { __APP_CONFIG__: { csrfToken: "t" } }, document, Date, console,
+  MutationObserver: class { constructor(cb) { observerCb = cb; } observe() {} disconnect() {} },
+  requestAnimationFrame(fn) { rafs.push(fn); return rafs.length; }, cancelAnimationFrame() {},
+  setInterval(fn, ms) { intervals.push({ fn, ms }); return intervals.length; },
+  clearInterval() {}, setTimeout() { return 1; },
+  fetch: async () => { fetchCount++; return { ok: true, json: async () => ({ response: { groups: [] } }) }; },
+  Array, String, Math, Boolean, JSON, Promise, Number, Object, Error,
+};
+const ctx = vm.createContext(sandbox);
+const flush = async () => { for (let i = 0; i < 6; i++) await new Promise(r => setImmediate(r)); };
+
+(async () => {
+  assert.equal(vm.runInContext(CHECK_JS, ctx), "MISSING", "fresh window has no payload");
+
+  assert.equal(vm.runInContext(JS_CODE, ctx), "NO_TARGET_BAR");
+  await flush();
+  assert.equal(fetchCount, 0, "no forced fetch while the title bar is missing");
+  assert.equal(sandbox.window.__AGY_QUOTA_STATE__.barMissing, true);
+  assert.equal(vm.runInContext(CHECK_JS, ctx), "WAITING_BAR", "watcher must not re-inject");
+
+  // The periodic fetch tick also stays idle while there is no bar
+  await intervals[0].fn(); await flush();
+  assert.equal(fetchCount, 0, "fetch interval must not hit the endpoint without a bar");
+
+  // Bar mounts later: the observer attaches the badge and fetches immediately
+  barMounted = true;
+  observerCb();
+  rafs.shift()();
+  await flush();
+  assert.equal(fetchCount, 1, "late-mounted bar triggers one fetch");
+  assert.ok(badge, "badge attached after bar mounts");
+  assert.equal(sandbox.window.__AGY_QUOTA_STATE__.barMissing, false);
+  assert.equal(vm.runInContext(CHECK_JS, ctx), "ACTIVE");
+})().catch((e) => { console.error(e); process.exit(1); });
+"""
+        proc = _run_node(harness)
+        self.assertEqual(proc.returncode, 0, proc.stderr + proc.stdout)
+
+    @unittest.skipUnless(shutil.which("node"), "node is required for the headless DOM test")
+    def test_model_label_with_trailing_sentence_resolves_active_group(self) -> None:
+        js_code = ui_payload.build_injection_js()
+        harness = f"const JS_CODE = {json.dumps(js_code)};\n" + r"""
+const vm = require("node:vm");
+const assert = require("node:assert/strict");
+
+let badge = null;
+let modelAria = "";
+const barEl = { appendChild(c) { badge = c; }, getBoundingClientRect() { return { top: 0, height: 30 }; } };
+const document = {
+  head: { appendChild() {} },
+  body: {},
+  getElementById(id) { return id === "agy-live-quota-pill" ? badge : null; },
+  createElement(tag) { return { tagName: tag, style: {}, innerHTML: "", title: "" }; },
+  querySelector(sel) {
+    if (sel === '[data-testid="title-menu-bar"]') return barEl;
+    if (sel.includes("model-selector-trigger")) {
+      return { getAttribute(n) { return n === "aria-label" ? modelAria : null; }, innerText: "" };
+    }
+    return null;
+  },
+  querySelectorAll() { return []; },
+};
+const quota = {
+  groups: [
+    { displayName: "Gemini Models", description: "Gemini 4 Neon",
+      buckets: [{ window: "weekly", remainingFraction: 0.8, resetTime: "2026-12-12T00:00:00Z" }] },
+    { displayName: "Claude and GPT models", description: "Claude Opus 5.5",
+      buckets: [{ window: "weekly", remainingFraction: 0.5, resetTime: "2026-12-12T00:00:00Z" }] },
+  ],
+};
+const intervals = [];
+const sandbox = {
+  window: { __APP_CONFIG__: { csrfToken: "t" } }, document, Date, console,
+  MutationObserver: class { observe() {} disconnect() {} },
+  requestAnimationFrame() { return 1; }, cancelAnimationFrame() {},
+  setInterval(fn, ms) { intervals.push({ fn, ms }); return intervals.length; },
+  clearInterval() {}, setTimeout() { return 1; },
+  fetch: async () => ({ ok: true, json: async () => ({ response: quota }) }),
+  Array, String, Math, Boolean, JSON, Promise, Number, Object, Error,
+};
+const flush = async () => { for (let i = 0; i < 6; i++) await new Promise(r => setImmediate(r)); };
+
+(async () => {
+  modelAria = "Select model, current: Gemini 4 Neon Medium. Applies to /btw and messages sent after this turn";
+  assert.equal(vm.runInNewContext(JS_CODE, sandbox), "OK");
+  await flush();
+  assert.ok(badge.title.includes("Active Model Group: gemini"), badge.title);
+
+  // Version dots (no whitespace after the dot) must survive normalization
+  modelAria = "Select model, current: Claude Opus 5.5 (High). Applies to messages sent after this turn";
+  await intervals[0].fn(); await flush();
+  assert.ok(badge.title.includes("Active Model Group: claude"), badge.title);
+})().catch((e) => { console.error(e); process.exit(1); });
+"""
+        proc = _run_node(harness)
+        self.assertEqual(proc.returncode, 0, proc.stderr + proc.stdout)
+
+    def _fake_cdp(self, check_value: Any, inject_value: str = "OK") -> MagicMock:
+        check_js = ui_payload.build_check_badge_js()
+
+        def fake_eval(_ws: str, expr: str) -> dict:
+            val = check_value if expr == check_js else inject_value
+            return {"result": {"result": {"value": val}}}
+
+        return MagicMock(side_effect=fake_eval)
+
+    def test_inject_reports_no_target_bar_as_not_ok(self) -> None:
+        fake = self._fake_cdp("MISSING", "NO_TARGET_BAR")
+        with patch.object(ui_watcher, "discover_cdp_page_targets", return_value=[{"webSocketDebuggerUrl": "ws://x", "title": "W"}]), \
+                patch.object(ui_watcher, "cdp_evaluate", fake):
+            res = ui_watcher.inject_into_all_windows(force=False)
+        self.assertFalse(res["ok"])
+        self.assertEqual(res["injected_count"], 0)
+        self.assertEqual(res["waiting_for_bar_count"], 1)
+        self.assertEqual(res["errors"], [])
+        self.assertIn("title bar not found", res["message"])
+
+    def test_inject_skips_window_already_waiting_for_bar(self) -> None:
+        fake = self._fake_cdp("WAITING_BAR")
+        with patch.object(ui_watcher, "discover_cdp_page_targets", return_value=[{"webSocketDebuggerUrl": "ws://x", "title": "W"}]), \
+                patch.object(ui_watcher, "cdp_evaluate", fake):
+            res = ui_watcher.inject_into_all_windows(force=False)
+        self.assertEqual(fake.call_count, 1, "only the check expression may run, no re-injection")
+        self.assertFalse(res["ok"])
+        self.assertEqual(res["waiting_for_bar_count"], 1)
+
+    def test_inject_counts_active_badge(self) -> None:
+        fake = self._fake_cdp("ACTIVE")
+        with patch.object(ui_watcher, "discover_cdp_page_targets", return_value=[{"webSocketDebuggerUrl": "ws://x", "title": "W"}]), \
+                patch.object(ui_watcher, "cdp_evaluate", fake):
+            res = ui_watcher.inject_into_all_windows(force=False)
+        self.assertTrue(res["ok"])
+        self.assertEqual(res["already_active_count"], 1)
+
+    def test_watcher_logs_missing_bar_once_and_skips_fast_retry(self) -> None:
+        fake_lock = MagicMock()
+        fake_lock.try_acquire.return_value = True
+        watcher = ui_watcher.UIWatcherThread(lock=fake_lock)
+        waits: list[float] = []
+
+        def record_wait(timeout: float = 0.0) -> bool:
+            waits.append(timeout)
+            if len(waits) >= 2:
+                watcher._stop_event.set()
+            return True
+
+        res = {"ok": False, "waiting_for_bar_count": 1, "errors": [], "message": ui_watcher.NO_TARGET_BAR_HINT}
+        with patch.object(config, "UI_Injection_Enabled", True), patch.object(
+            config, "ENABLE_DESKTOP_NOTIFICATIONS", False
+        ), patch.object(config, "WATCHER_CHECK_INTERVAL_SEC", 5), patch.object(
+            ui_watcher, "inject_into_all_windows", return_value=res
+        ), patch.object(ui_watcher.log, "warning") as warn_mock, patch.object(
+            watcher._stop_event, "wait", side_effect=record_wait
+        ):
+            watcher.run()
+
+        self.assertEqual(warn_mock.call_count, 1, "missing-bar warning must be logged once")
+        self.assertEqual(waits, [5.0, 5.0], "no 2s fast retry while waiting for a title bar")
+
+    def test_probe_badge_status_collects_per_window_state(self) -> None:
+        probe = {"badge_mounted": False, "injected": True, "bar_missing": True, "app_version": "2.39.0"}
+        with patch.object(ui_watcher, "discover_cdp_page_targets", return_value=[{"webSocketDebuggerUrl": "ws://x", "title": "W"}]), \
+                patch.object(ui_watcher, "cdp_evaluate", return_value={"result": {"result": {"value": probe}}}):
+            out = ui_watcher.probe_badge_status()
+        self.assertEqual(out, [{"title": "W", **probe}])
 
 
 if __name__ == "__main__":

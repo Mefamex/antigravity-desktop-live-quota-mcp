@@ -21,6 +21,15 @@ import json
 
 import config
 
+# Results of `build_injection_js()`.
+INJECT_OK = "OK"
+INJECT_NO_TARGET_BAR = "NO_TARGET_BAR"
+
+# Results of `build_check_badge_js()`.
+BADGE_CHECK_ACTIVE = "ACTIVE"            # badge mounted and payload running
+BADGE_CHECK_WAITING_BAR = "WAITING_BAR"  # payload running, waiting for a title bar to mount
+BADGE_CHECK_MISSING = "MISSING"          # payload absent (fresh window or page reload)
+
 
 def build_check_badge_js(update_notice: str = "") -> str:
     """
@@ -31,8 +40,26 @@ def build_check_badge_js(update_notice: str = "") -> str:
     badge_id = json.dumps(config.BADGE_ELEMENT_ID)
     return (
         f"(window.__AGY_UPDATE_NOTICE__ = {json.dumps(update_notice)}, "
-        f"Boolean(document.getElementById({badge_id}) && "
-        f"window.__AGY_QUOTA_STATE__ && window.__AGY_QUOTA_STATE__.active))"
+        f"(() => {{ const s = window.__AGY_QUOTA_STATE__; "
+        f"if (!s || !s.active) return {json.dumps(BADGE_CHECK_MISSING)}; "
+        f"if (document.getElementById({badge_id})) return {json.dumps(BADGE_CHECK_ACTIVE)}; "
+        f"return s.barMissing ? {json.dumps(BADGE_CHECK_WAITING_BAR)} : {json.dumps(BADGE_CHECK_MISSING)}; }})())"
+    )
+
+
+def build_dom_probe_js() -> str:
+    """
+    Returns a read-only JS expression describing the badge mount state of a window,
+    used by status diagnostics to surface Antigravity UI changes.
+    """
+    badge_id = json.dumps(config.BADGE_ELEMENT_ID)
+    return (
+        "(() => { const s = window.__AGY_QUOTA_STATE__; return {"
+        f"badge_mounted: Boolean(document.getElementById({badge_id})), "
+        "injected: Boolean(s && s.active), "
+        "bar_missing: Boolean(s && s.barMissing), "
+        "app_version: (window.__APP_CONFIG__ && window.__APP_CONFIG__.appVersion) || null"
+        "}; })()"
     )
 
 
@@ -217,6 +244,9 @@ def build_injection_js() -> str:
             .replace(/\\s+/g, ' ')
             .trim()
             .replace(/^select model,\\s*current:\\s*/i, '')
+            // Antigravity 2.39+ appends sentences such as ". Applies to /btw and ...";
+            // requiring whitespace after the dot keeps version dots like "2.5" intact.
+            .replace(/\\.\\s+.*$/, '')
             .trim();
         const effortRe = /(?:\\s*\\((?:low|medium|high|minimal)\\)|\\s+(?:low|medium|high|minimal))\\s*$/i;
         while (effortRe.test(normalized)) {{
@@ -708,6 +738,9 @@ def build_injection_js() -> str:
 
     async function updateCycle() {{
         if (state.isRefreshing) return;
+        // No title bar to render into: skip the (forced) quota fetch entirely.
+        // The MutationObserver below resumes the cycle once a bar mounts.
+        if (!findTargetBar()) return;
         const seq = ++state.fetchSeq;
         const q = await fetchQuotaFromLocalServer(true);
         if (q) {{
@@ -722,7 +755,13 @@ def build_injection_js() -> str:
         state.reattachFrameId = requestAnimationFrame(() => {{
             state.reattachFrameId = null;
             if (!document.getElementById(BADGE_ID) && findTargetBar()) {{
-                renderBadge(state.lastQuota);
+                if (state.lastQuota) {{
+                    renderBadge(state.lastQuota);
+                }} else {{
+                    // Bar mounted after a NO_TARGET_BAR start: fetch now instead of
+                    // showing "Loading..." until the next POLL_MS tick.
+                    updateCycle();
+                }}
             }}
         }});
     }});
@@ -740,6 +779,8 @@ def build_injection_js() -> str:
         }}
     }}, 5000);
 
-    return "OK";
+    // Report a missing title bar instead of a false-positive "OK"; timers and the
+    // observer stay installed so a late-mounting bar still gets the badge.
+    return state.barMissing ? {json.dumps(INJECT_NO_TARGET_BAR)} : {json.dumps(INJECT_OK)};
 }})()
 """

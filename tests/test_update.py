@@ -257,7 +257,8 @@ class TestUpdateSurfacing(_StateDirMixin, unittest.TestCase):
         fake_lock = MagicMock()
         fake_lock.is_leader = True
         fake_lock.read_holder_pid.return_value = 1
-        with patch.object(mcp_stdio, "diagnose_cdp_status", return_value={}):
+        with patch.object(mcp_stdio, "diagnose_cdp_status", return_value={}), \
+                patch.object(mcp_stdio, "probe_badge_status", return_value=[]):
             is_error, status = mcp_stdio._handle_tool_call("get_instance_status", {}, fake_lock)
         self.assertFalse(is_error)
         self.assertEqual(status["latest_version"], "9.0.0")

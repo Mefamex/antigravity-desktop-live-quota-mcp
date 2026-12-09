@@ -23,10 +23,24 @@ from src.lock import LeaderLock
 from src.logger import get_logger
 from src.notifier import QuotaNotifier
 from src.quota_client import fetch_live_quota
-from src.ui_payload import build_check_badge_js, build_injection_js
+from src.ui_payload import (
+    BADGE_CHECK_ACTIVE,
+    BADGE_CHECK_WAITING_BAR,
+    INJECT_NO_TARGET_BAR,
+    INJECT_OK,
+    build_check_badge_js,
+    build_dom_probe_js,
+    build_injection_js,
+)
 from src.update_check import check_for_update, maybe_notify_update, update_notice_text
 
 log = get_logger("watcher")
+
+NO_TARGET_BAR_HINT = (
+    "Antigravity title bar not found in the DOM; the badge is waiting for it to mount. "
+    "The Antigravity UI may have changed: set AGY_TARGET_BAR_SELECTOR or report it at "
+    "https://github.com/Mefamex/antigravity-desktop-live-quota-mcp/issues"
+)
 
 
 def inject_into_all_windows(force: bool = False, update_notice: str = "") -> dict[str, Any]:
@@ -43,6 +57,7 @@ def inject_into_all_windows(force: bool = False, update_notice: str = "") -> dic
             "ok": False,
             "injected_count": 0,
             "already_active_count": 0,
+            "waiting_for_bar_count": 0,
             "message": msg,
             "diagnostics": diag,
         }
@@ -52,6 +67,7 @@ def inject_into_all_windows(force: bool = False, update_notice: str = "") -> dic
 
     injected = 0
     already_active = 0
+    waiting_for_bar = 0
     errors: list[str] = []
 
     for page in pages:
@@ -60,32 +76,64 @@ def inject_into_all_windows(force: bool = False, update_notice: str = "") -> dic
         try:
             if not force:
                 chk = cdp_evaluate(ws_url, check_js)
-                is_present = (
-                    chk.get("result", {}).get("result", {}).get("value") is True
-                )
-                if is_present:
+                chk_val = chk.get("result", {}).get("result", {}).get("value")
+                if chk_val == BADGE_CHECK_ACTIVE:
                     already_active += 1
+                    continue
+                if chk_val == BADGE_CHECK_WAITING_BAR:
+                    # Payload is running and its MutationObserver will attach the badge
+                    # once a title bar mounts; re-injecting would only restart its timers.
+                    waiting_for_bar += 1
                     continue
 
             if force:
                 cdp_evaluate(ws_url, check_js)  # publish the update notice before rendering
             res = cdp_evaluate(ws_url, inject_js)
             val = res.get("result", {}).get("result", {}).get("value")
-            if val == "OK":
+            if val == INJECT_OK:
                 injected += 1
                 log.info(f"Live quota badge injected -> '{title}'")
+            elif val == INJECT_NO_TARGET_BAR:
+                waiting_for_bar += 1
             else:
                 errors.append(f"{title}: {val}")
         except Exception as exc:
             errors.append(f"{title}: {exc}")
 
-    return {
+    result: dict[str, Any] = {
         "ok": (injected > 0 or already_active > 0),
         "injected_count": injected,
         "already_active_count": already_active,
+        "waiting_for_bar_count": waiting_for_bar,
         "total_pages": len(pages),
         "errors": errors,
     }
+    if waiting_for_bar and not result["ok"]:
+        result["message"] = NO_TARGET_BAR_HINT
+    return result
+
+
+def probe_badge_status() -> list[dict[str, Any]]:
+    """
+    Read-only per-window probe of the badge mount state (`badge_mounted`,
+    `injected`, `bar_missing`, `app_version`) so status output surfaces
+    Antigravity UI changes that break the title bar lookup.
+    """
+    probe_js = build_dom_probe_js()
+    windows: list[dict[str, Any]] = []
+    for page in discover_cdp_page_targets():
+        entry: dict[str, Any] = {"title": str(page.get("title", "Antigravity"))}
+        try:
+            res = cdp_evaluate(str(page.get("webSocketDebuggerUrl", "")), probe_js)
+            val = res.get("result", {}).get("result", {}).get("value")
+            if isinstance(val, dict):
+                entry.update(val)
+            else:
+                entry["error"] = "unexpected probe result"
+        except Exception as exc:
+            entry["error"] = str(exc)
+        windows.append(entry)
+    return windows
 
 
 class UIWatcherThread(threading.Thread):
@@ -100,6 +148,7 @@ class UIWatcherThread(threading.Thread):
         self._stop_event = threading.Event()
         self._was_leader = False
         self._cdp_warning_logged = False
+        self._bar_warning_logged = False
         self._last_notify_check_ts = 0.0
         self._notifier = QuotaNotifier()
 
@@ -123,6 +172,7 @@ class UIWatcherThread(threading.Thread):
                     self._was_leader = True
                 cdp_active = False
                 cdp_reason = ""
+                waiting_for_bar = False
                 update_notice = ""
                 try:
                     update_state = check_for_update()
@@ -135,8 +185,14 @@ class UIWatcherThread(threading.Thread):
                         res = inject_into_all_windows(force=False, update_notice=update_notice)
                         cdp_active = bool(res.get("ok"))
                         cdp_reason = str(res.get("diagnostics", {}).get("reason") or "")
+                        waiting_for_bar = int(res.get("waiting_for_bar_count") or 0) > 0
                         if cdp_active:
                             self._cdp_warning_logged = False
+                            self._bar_warning_logged = False
+                        elif waiting_for_bar:
+                            if not self._bar_warning_logged:
+                                log.warning(NO_TARGET_BAR_HINT)
+                                self._bar_warning_logged = True
                         elif (
                             cdp_reason == "cdp_disabled_in_antigravity_2_33"
                             and not self._cdp_warning_logged
@@ -165,6 +221,7 @@ class UIWatcherThread(threading.Thread):
                     config.UI_Injection_Enabled
                     and not cdp_active
                     and cdp_reason != "cdp_disabled_in_antigravity_2_33"
+                    and not waiting_for_bar
                 ):
                     wait_sec = min(wait_sec, 2.0)
             else:

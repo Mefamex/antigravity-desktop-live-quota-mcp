@@ -30,7 +30,7 @@ from src.quota_client import fetch_live_quota
 from src.scratch_cleaner import clean_scratch_cache
 from src.self_update import run_self_update
 from src.update_check import get_update_state, update_notice_text
-from src.ui_watcher import inject_into_all_windows
+from src.ui_watcher import inject_into_all_windows, probe_badge_status
 
 log = get_logger("mcp")
 
@@ -291,6 +291,7 @@ def _handle_tool_call(
             "ui_injection_enabled": config.UI_Injection_Enabled,
             "desktop_notifications_enabled": config.ENABLE_DESKTOP_NOTIFICATIONS,
             "cdp_status": diagnose_cdp_status(),
+            "ui_badge_status": probe_badge_status() if config.UI_Injection_Enabled else [],
             "update_check_enabled": config.UPDATE_CHECK_ENABLED,
         }
         update_state = get_update_state()

@@ -33,7 +33,7 @@ from src.mcp_stdio import configure_utf8_stdio, run_stdio_server
 from src.notifier import is_notification_backend_available, send_desktop_notification
 from src.quota_client import fetch_live_quota
 from src.scratch_cleaner import clean_scratch_cache
-from src.ui_watcher import UIWatcherThread, inject_into_all_windows
+from src.ui_watcher import UIWatcherThread, inject_into_all_windows, probe_badge_status
 from src.windows_setup import disable_cdp_windows, enable_cdp_windows
 
 log = get_logger("main")
@@ -56,6 +56,7 @@ def _run_cli_status() -> int:
             {"id": p.get("id"), "title": p.get("title")} for p in pages
         ],
         "cdp_diagnostics": diagnose_cdp_status(),
+        "ui_badge_status": probe_badge_status(),
         "active_ui_leader_pid": holder,
         "quota_details": report.to_dict() if report.ok else {"error": report.error},
     }
