@@ -12,6 +12,7 @@ How It Works:
 
 from __future__ import annotations
 
+import sys
 import threading
 import time
 from typing import Any
@@ -30,6 +31,7 @@ from src.ui_payload import (
     INJECT_OK,
     build_check_badge_js,
     build_dom_probe_js,
+    build_dom_report_js,
     build_injection_js,
 )
 from src.update_check import check_for_update, maybe_notify_update, update_notice_text
@@ -134,6 +136,38 @@ def probe_badge_status() -> list[dict[str, Any]]:
             entry["error"] = str(exc)
         windows.append(entry)
     return windows
+
+
+def collect_dom_report() -> dict[str, Any]:
+    """
+    Read-only title bar structure report for every Antigravity window, shared by
+    users when a UI update breaks the badge placement. Window titles are omitted
+    because they contain conversation names.
+    """
+    pages = discover_cdp_page_targets()
+    if not pages:
+        diag = diagnose_cdp_status()
+        return {"ok": False, "windows": [], "message": diag.get("fix_hint") or "No CDP target found."}
+    report_js = build_dom_report_js()
+    windows: list[dict[str, Any]] = []
+    for index, page in enumerate(pages):
+        entry: dict[str, Any] = {"window_index": index}
+        try:
+            res = cdp_evaluate(str(page.get("webSocketDebuggerUrl", "")), report_js)
+            val = res.get("result", {}).get("result", {}).get("value")
+            if isinstance(val, dict):
+                entry.update(val)
+            else:
+                entry["error"] = str(res.get("result", {}).get("exceptionDetails") or "unexpected report result")
+        except Exception as exc:
+            entry["error"] = str(exc)
+        windows.append(entry)
+    return {
+        "ok": any("error" not in w for w in windows),
+        "server_version": config.SERVER_VERSION,
+        "os": sys.platform,
+        "windows": windows,
+    }
 
 
 class UIWatcherThread(threading.Thread):

@@ -161,7 +161,7 @@ Hassas veriler veya geçici ayarlar kod değiştirilmeden ortam değişkenleri �
 | `AGY_WATCHER_NOTIFY_SEC` | `120` | Lider sürecin masaüstü bildirimleri için kota kontrol sıklığı (saniye) |
 | `AGY_FORCE_REFRESH_COOLDOWN_SEC` | `5` | Tıklama veya `force_refresh=true` ile zorlamalı bulut yenilemeleri arasındaki en kısa bekleme süresi (saniye) |
 | `AGY_UI_INJECTION_ENABLED` | `true` | Otomatik CDP üst bar rozeti enjeksiyonunu açar/kapatır (`false` yalnızca UI enjeksiyonunu kapatır; arka plan masaüstü bildirimleri `AGY_ENABLE_NOTIFICATIONS` ile bağımsız kontrol edilir) |
-| `AGY_TARGET_BAR_SELECTOR` | `[data-testid="title-menu-bar"]` | Hedef üst başlık çubuğu için özel CSS seçici (yerleşik yedek seçicilerle birlikte) |
+| `AGY_TARGET_BAR_SELECTOR` | `[data-testid="title-menu-bar"]` | Hedef üst başlık çubuğu için özel CSS seçici (yerleşik yedek seçicilerle birlikte). Bir Antigravity güncellemesi başlık çubuğunu taşırsa rozet bir kez uyarı yazar ve `--status` çıktısında `bar_missing: true` görünür; issue açarken `python -B main.py --dom-report` çıktısını ekleyin (yalnızca başlık çubuğu yapısı, konuşma metni yok). |
 | `AGY_THRESHOLD_HIGH` | `50` | Yeşil gösterge eşik yüzdesi (`> %50`) |
 | `AGY_THRESHOLD_LOW` | `20` | Sarı gösterge eşik yüzdesi (`> %20`, altı kırmızı) |
 | `AGY_PULSE_ALERT_THRESHOLD_PCT` | `15` | Kritik kota kırmızı nabız animasyonu eşiği (`≤ %15`) |

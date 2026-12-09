@@ -1308,6 +1308,18 @@ const flush = async () => { for (let i = 0; i < 6; i++) await new Promise(r => s
             out = ui_watcher.probe_badge_status()
         self.assertEqual(out, [{"title": "W", **probe}])
 
+    def test_dom_report_is_read_only_text_free_and_omits_window_titles(self) -> None:
+        js = ui_payload.build_dom_report_js()
+        for forbidden in ("innerText", "textContent", "innerHTML", "document.title"):
+            self.assertNotIn(forbidden, js)
+        report = {"app_version": "2.39.0", "pane_titlebar_toolbar_count": 1}
+        with patch.object(ui_watcher, "discover_cdp_page_targets", return_value=[{"webSocketDebuggerUrl": "ws://x", "title": "Secret chat"}]), \
+                patch.object(ui_watcher, "cdp_evaluate", return_value={"result": {"result": {"value": report}}}):
+            out = ui_watcher.collect_dom_report()
+        self.assertTrue(out["ok"])
+        self.assertEqual(out["windows"], [{"window_index": 0, **report}])
+        self.assertNotIn("Secret chat", json.dumps(out))
+
 
 if __name__ == "__main__":
     unittest.main()

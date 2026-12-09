@@ -169,7 +169,7 @@ Any setting can be overridden with an environment variable, without touching the
 | `AGY_WATCHER_NOTIFY_SEC` | `120` | How often the leader checks quotas for desktop notifications (s) |
 | `AGY_FORCE_REFRESH_COOLDOWN_SEC` | `5` | Minimum cooldown between forced cloud refreshes on click or `force_refresh=true` (s) |
 | `AGY_UI_INJECTION_ENABLED` | `true` | Enables automatic CDP title-bar badge injection (`false` disables UI injection only; background desktop notifications remain independently controlled by `AGY_ENABLE_NOTIFICATIONS`) |
-| `AGY_TARGET_BAR_SELECTOR` | `[data-testid="title-menu-bar"]` | Custom CSS selector for the target title bar (with built-in fallback selectors) |
+| `AGY_TARGET_BAR_SELECTOR` | `[data-testid="title-menu-bar"]` | Custom CSS selector for the target title bar (with built-in fallback selectors). If an Antigravity update moves the title bar, the badge logs a one-time warning and `--status` shows `bar_missing: true`; attach the output of `python -B main.py --dom-report` (title bar structure only, no conversation text) to an issue. |
 | `AGY_THRESHOLD_HIGH` | `50` | Green indicator threshold (`> 50%`) |
 | `AGY_THRESHOLD_LOW` | `20` | Yellow indicator threshold (`> 20%`, red below) |
 | `AGY_PULSE_ALERT_THRESHOLD_PCT` | `15` | Critical quota red pulse animation threshold (`≤ 15%`) |

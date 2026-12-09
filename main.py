@@ -33,7 +33,7 @@ from src.mcp_stdio import configure_utf8_stdio, run_stdio_server
 from src.notifier import is_notification_backend_available, send_desktop_notification
 from src.quota_client import fetch_live_quota
 from src.scratch_cleaner import clean_scratch_cache
-from src.ui_watcher import UIWatcherThread, inject_into_all_windows, probe_badge_status
+from src.ui_watcher import UIWatcherThread, collect_dom_report, inject_into_all_windows, probe_badge_status
 from src.windows_setup import disable_cdp_windows, enable_cdp_windows
 
 log = get_logger("main")
@@ -68,6 +68,13 @@ def _run_cli_status() -> int:
 def _run_cli_inject() -> int:
     """Injects the badge into open windows when invoked from the terminal with `--inject`."""
     res = inject_into_all_windows(force=True)
+    sys.stdout.write(json.dumps(res, ensure_ascii=False, indent=2) + "\n")
+    return 0 if res.get("ok") else 1
+
+
+def _run_cli_dom_report() -> int:
+    """Prints the title bar DOM structure report (`--dom-report`) for bug reports."""
+    res = collect_dom_report()
     sys.stdout.write(json.dumps(res, ensure_ascii=False, indent=2) + "\n")
     return 0 if res.get("ok") else 1
 
@@ -129,6 +136,11 @@ def main() -> int:
         help="Perform a one-shot badge injection into open Antigravity Desktop windows.",
     )
     parser.add_argument(
+        "--dom-report",
+        action="store_true",
+        help="Print the title bar DOM structure as JSON (no conversation text) for UI-change bug reports.",
+    )
+    parser.add_argument(
         "--clean-scratch",
         action="store_true",
         help="Clean Antigravity brain scratch/ temporary files.",
@@ -171,6 +183,9 @@ def main() -> int:
 
     if args.inject:
         return _run_cli_inject()
+
+    if args.dom_report:
+        return _run_cli_dom_report()
 
     if args.clean_scratch:
         return _run_cli_clean_scratch(dry_run=args.dry_run, hours=args.older_than_hours)
