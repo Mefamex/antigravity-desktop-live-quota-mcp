@@ -149,6 +149,8 @@ def build_injection_js() -> str:
     const STYLE_ID = "agy-quota-pulse-style";
     const BAR_SELECTOR = {json.dumps(config.TARGET_BAR_SELECTOR)};
     const FALLBACK_BAR_SELECTORS = [
+        '[class*="@container/titlebar"]',
+        '[class*="titlebar"]',
         '[data-testid*="title-menu"]',
         '[data-testid*="title-bar"]',
         '[role="banner"]',
@@ -592,7 +594,14 @@ def build_injection_js() -> str:
                     state.isRefreshing = false;
                 }}
             }};
-            bar.appendChild(badge);
+            const rightToolbar = typeof bar.querySelector === "function"
+                ? bar.querySelector(':scope > [data-testid="pane-titlebar-toolbar"]')
+                : null;
+            if (rightToolbar && typeof bar.insertBefore === "function") {{
+                bar.insertBefore(badge, rightToolbar);
+            }} else {{
+                bar.appendChild(badge);
+            }}
         }}
 
         if (!quota) {{

@@ -388,6 +388,9 @@ class TestDecoupledWatcherAndGuards(unittest.TestCase):
         with patch.object(config, "TARGET_BAR_SELECTOR", "[data-testid='custom-title-bar']"):
             js = ui_payload.build_injection_js()
         self.assertIn("FALLBACK_BAR_SELECTORS", js)
+        self.assertIn('[class*="@container/titlebar"]', js)
+        self.assertIn(':scope > [data-testid="pane-titlebar-toolbar"]', js)
+        self.assertIn("insertBefore", js)
         self.assertIn("function findTargetBar()", js)
         self.assertIn("barMissing", js)
         self.assertIn('"[data-testid=\'custom-title-bar\']"', js)
