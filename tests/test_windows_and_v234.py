@@ -1431,7 +1431,7 @@ vm.runInNewContext({json.dumps(js_code)}, ctx);
     }}
 }})().catch(err => {{ console.error(err); process.exit(1); }});
 """
-        proc = subprocess.run([node, "-e", harness], capture_output=True, text=True, check=False)
+        proc = _run_node(harness)
         self.assertEqual(proc.returncode, 0, proc.stderr + proc.stdout)
 
 
