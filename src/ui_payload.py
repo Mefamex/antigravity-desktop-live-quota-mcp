@@ -201,8 +201,14 @@ def build_injection_js() -> str:
         if (window.__AGY_QUOTA_STATE__.reattachFrameId !== null && window.__AGY_QUOTA_STATE__.reattachFrameId !== undefined) {{
             cancelAnimationFrame(window.__AGY_QUOTA_STATE__.reattachFrameId);
         }}
+        if (window.__AGY_QUOTA_STATE__.resizeFrameId !== null && window.__AGY_QUOTA_STATE__.resizeFrameId !== undefined) {{
+            cancelAnimationFrame(window.__AGY_QUOTA_STATE__.resizeFrameId);
+        }}
         if (window.__AGY_QUOTA_STATE__.observer) {{
             window.__AGY_QUOTA_STATE__.observer.disconnect();
+        }}
+        if (window.__AGY_QUOTA_STATE__.resizeObserver) {{
+            window.__AGY_QUOTA_STATE__.resizeObserver.disconnect();
         }}
     }}
 
@@ -214,7 +220,11 @@ def build_injection_js() -> str:
         fetchTimerId: null,
         renderTimerId: null,
         reattachFrameId: null,
+        resizeFrameId: null,
         observer: null,
+        resizeObserver: null,
+        observedBar: null,
+        layoutTier: "full",
         lastQuota: null,
         lastArgonGroup: null,
         lastArgonAt: 0,
@@ -568,9 +578,64 @@ def build_injection_js() -> str:
         }}
     }}
 
+    function getAvailableBarWidth(bar) {{
+        if (!bar || typeof bar.getBoundingClientRect !== "function") return 0;
+        const barRect = bar.getBoundingClientRect();
+        if (!barRect || typeof barRect.width !== "number" || barRect.width <= 0) return 0;
+        let toolbarWidth = 0;
+        if (typeof bar.querySelector === "function") {{
+            const toolbar = bar.querySelector(':scope > [data-testid="pane-titlebar-toolbar"]');
+            if (toolbar && typeof toolbar.getBoundingClientRect === "function") {{
+                const tbRect = toolbar.getBoundingClientRect();
+                if (tbRect && typeof tbRect.width === "number" && tbRect.width > 0) {{
+                    toolbarWidth = tbRect.width;
+                }}
+            }}
+        }}
+        return Math.max(0, barRect.width - toolbarWidth);
+    }}
+
+    function resolveLayoutTier(availWidth) {{
+        if (!availWidth || availWidth <= 0 || availWidth >= 820) return "full";
+        if (availWidth >= 480) return "active_only";
+        return "compact";
+    }}
+
+    function ensureResizeObserver(bar) {{
+        if (typeof ResizeObserver !== "function" || !bar) return;
+        if (state.observedBar === bar && state.resizeObserver) return;
+        if (state.resizeObserver) {{
+            state.resizeObserver.disconnect();
+        }}
+        state.observedBar = bar;
+        state.resizeObserver = new ResizeObserver(() => {{
+            if (state.resizeFrameId !== null) return;
+            let ran = false;
+            state.resizeFrameId = requestAnimationFrame(() => {{
+                ran = true;
+                state.resizeFrameId = null;
+                const currentBar = findTargetBar();
+                if (!currentBar) return;
+                const nextTier = resolveLayoutTier(getAvailableBarWidth(currentBar));
+                const existingBadge = document.getElementById(BADGE_ID);
+                const parentChanged = Boolean(existingBadge && existingBadge.parentElement !== currentBar);
+                if (nextTier !== state.layoutTier || parentChanged) {{
+                    renderBadge(state.lastQuota);
+                }}
+            }});
+            if (ran) {{
+                state.resizeFrameId = null;
+            }}
+        }});
+        state.resizeObserver.observe(bar);
+    }}
+
     function renderBadge(quota) {{
         const bar = findTargetBar();
         if (!bar) return false;
+        ensureResizeObserver(bar);
+        const layoutTier = resolveLayoutTier(getAvailableBarWidth(bar));
+        state.layoutTier = layoutTier;
 
         let badge = document.getElementById(BADGE_ID);
         if (badge && badge.parentElement !== bar) {{
@@ -811,11 +876,28 @@ def build_injection_js() -> str:
             return `<span style="color:${{pickColor(val)}}; font-weight:700; font-size:12px; letter-spacing:-0.2px;">${{val}}%</span>`;
         }}
 
+        const showAllGroups = layoutTier === "full";
+        const showTimeTags = layoutTier !== "compact";
+        badge.style.padding = showTimeTags ? "2.5px clamp(8px, 1vw, 12px)" : "2px 7px";
+        badge.style.gap = showTimeTags ? "clamp(6px, 0.8vw, 9px)" : "5px";
+
+        const availableGroups = [];
+        if (hasGemini) availableGroups.push({{ key: "gemini", minPct: Math.min(...(hasGeminiWeekly ? [geminiWeekly] : [100]), ...(hasGemini5h ? [gemini5h] : [100])) }});
+        if (hasArgon) availableGroups.push({{ key: "argon", minPct: argonWeekly }});
+        if (hasClaude) availableGroups.push({{ key: "claude", minPct: Math.min(...(hasClaudeWeekly ? [claudeWeekly] : [100]), ...(hasClaude5h ? [claude5h] : [100])) }});
+
+        let primaryGroup = activeGroup && availableGroups.some(g => g.key === activeGroup)
+            ? activeGroup
+            : null;
+        if (!primaryGroup && availableGroups.length > 0) {{
+            primaryGroup = availableGroups.slice().sort((a, b) => a.minPct - b.minPct)[0].key;
+        }}
+
         const segments = [];
-        if (hasGemini) {{
+        if (hasGemini && (showAllGroups || primaryGroup === "gemini")) {{
             const gParts = [];
-            if (hasGeminiWeekly) gParts.push(`${{renderPct(geminiWeekly)}}<span style="${{timeTagStyle}}">${{gWeeklyTime}}</span>`);
-            if (hasGemini5h && !geminiWeeklyExhausted) gParts.push(`${{renderPct(gemini5h)}}<span style="${{timeTagStyle}}">${{g5hTime}}</span>`);
+            if (hasGeminiWeekly) gParts.push(`${{renderPct(geminiWeekly)}}${{showTimeTags ? `<span style="${{timeTagStyle}}">${{gWeeklyTime}}</span>` : ""}}`);
+            if (hasGemini5h && !geminiWeeklyExhausted) gParts.push(`${{renderPct(gemini5h)}}${{showTimeTags ? `<span style="${{timeTagStyle}}">${{g5hTime}}</span>` : ""}}`);
             const gSegOpacity = geminiWeeklyExhausted ? "opacity:0.45;" : "";
             segments.push(`
                 <div style="display:flex; align-items:center; gap:3px; ${{gSegOpacity}}">
@@ -824,19 +906,19 @@ def build_injection_js() -> str:
                 </div>
             `);
         }}
-        if (hasArgon) {{
+        if (hasArgon && (showAllGroups || primaryGroup === "argon")) {{
             const arSegOpacity = argonWeeklyExhausted ? "opacity:0.45;" : "";
             segments.push(`
                 <div style="display:flex; align-items:center; gap:3px; ${{arSegOpacity}}">
                     <span style="${{arLabelStyle}}">Ar:</span>
-                    ${{renderPct(argonWeekly)}}<span style="${{timeTagStyle}}">${{arWeeklyTime}}</span>
+                    ${{renderPct(argonWeekly)}}${{showTimeTags ? `<span style="${{timeTagStyle}}">${{arWeeklyTime}}</span>` : ""}}
                 </div>
             `);
         }}
-        if (hasClaude) {{
+        if (hasClaude && (showAllGroups || primaryGroup === "claude")) {{
             const cParts = [];
-            if (hasClaudeWeekly) cParts.push(`${{renderPct(claudeWeekly)}}<span style="${{timeTagStyle}}">${{cWeeklyTime}}</span>`);
-            if (hasClaude5h && !claudeWeeklyExhausted) cParts.push(`${{renderPct(claude5h)}}<span style="${{timeTagStyle}}">${{c5hTime}}</span>`);
+            if (hasClaudeWeekly) cParts.push(`${{renderPct(claudeWeekly)}}${{showTimeTags ? `<span style="${{timeTagStyle}}">${{cWeeklyTime}}</span>` : ""}}`);
+            if (hasClaude5h && !claudeWeeklyExhausted) cParts.push(`${{renderPct(claude5h)}}${{showTimeTags ? `<span style="${{timeTagStyle}}">${{c5hTime}}</span>` : ""}}`);
             const cSegOpacity = claudeWeeklyExhausted ? "opacity:0.45;" : "";
             segments.push(`
                 <div style="display:flex; align-items:center; gap:3px; ${{cSegOpacity}}">

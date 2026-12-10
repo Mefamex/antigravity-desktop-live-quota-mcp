@@ -1325,6 +1325,115 @@ const flush = async () => { for (let i = 0; i < 6; i++) await new Promise(r => s
         self.assertEqual(out["windows"], [{"window_index": 0, **report}])
         self.assertNotIn("Secret chat", json.dumps(out))
 
+    def test_adaptive_layout_tiers_drop_unused_model_then_time_tags(self) -> None:
+        node = shutil.which("node")
+        if not node:
+            self.skipTest("node binary not installed")
+
+        js_code = ui_payload.build_injection_js()
+        harness = f"""
+const vm = require("vm");
+let barWidth = 1000;
+const toolbarWidth = 100;
+const badgeEl = {{
+    id: "agy-live-quota-pill",
+    style: {{}},
+    innerHTML: "",
+    title: "",
+    parentElement: null,
+}};
+const toolbarEl = {{ getBoundingClientRect: () => ({{ width: toolbarWidth, height: 28, top: 11 }}) }};
+const barEl = {{
+    children: [],
+    getBoundingClientRect: () => ({{ width: barWidth, height: 42, top: 4 }}),
+    querySelector: (sel) => (sel.includes("pane-titlebar-toolbar") ? toolbarEl : null),
+    insertBefore: (el) => {{ el.parentElement = barEl; }},
+    appendChild: (el) => {{ el.parentElement = barEl; }},
+}};
+const modelBtn = {{ getAttribute: () => "Select model, current: Gemini 4 Hydrogen Medium." }};
+let created = null;
+const ctx = {{
+    window: {{ innerWidth: 1920, __APP_CONFIG__: {{ csrfToken: "t" }} }},
+    document: {{
+        body: {{}},
+        head: {{ appendChild: () => {{}} }},
+        getElementById: (id) => (id === "agy-live-quota-pill" ? created : null),
+        createElement: () => {{ created = badgeEl; return badgeEl; }},
+        querySelector: (sel) => {{
+            if (sel === '[data-testid="title-menu-bar"]') return barEl;
+            if (sel.includes("Select model")) return modelBtn;
+            return null;
+        }},
+    }},
+    MutationObserver: class {{ observe() {{}} disconnect() {{}} }},
+    ResizeObserver: class {{ observe() {{ resizeCb = arguments[0]; }} disconnect() {{}} }},
+    requestAnimationFrame: (fn) => {{ fn(); return 1; }},
+    cancelAnimationFrame: () => {{}},
+    setInterval: () => 1,
+    clearInterval: () => {{}},
+    setTimeout: () => 1,
+    Date: Date,
+    Math: Math,
+    JSON: JSON,
+    fetch: async () => ({{
+        ok: true,
+        json: async () => ({{
+            response: {{
+                groups: [
+                    {{
+                        displayName: "Gemini Models",
+                        description: "Models within this group: Gemini 4 Hydrogen",
+                        buckets: [
+                            {{ window: "weekly", remainingFraction: 0.40, resetTime: "" }},
+                            {{ window: "5h", remainingFraction: 0.80, resetTime: "" }},
+                        ],
+                    }},
+                    {{
+                        displayName: "Claude and GPT models",
+                        description: "Models within this group: Claude Sonnet 5.5",
+                        buckets: [
+                            {{ window: "weekly", remainingFraction: 0.90, resetTime: "", description: "90% remaining" }},
+                            {{ window: "5h", remainingFraction: 1.0, resetTime: "" }},
+                        ],
+                    }},
+                ],
+            }},
+        }}),
+    }}),
+}};
+let resizeCb = null;
+ctx.ResizeObserver = class {{
+    constructor(cb) {{ resizeCb = cb; }}
+    observe() {{}}
+    disconnect() {{}}
+}};
+vm.runInNewContext({json.dumps(js_code)}, ctx);
+(async () => {{
+    await new Promise(r => setTimeout(r, 20));
+    const fullHtml = created.innerHTML;
+    if (!fullHtml.includes("⚡G:") || !fullHtml.includes("C:") || !fullHtml.includes(">w<")) {{
+        throw new Error("Expected full tier: " + fullHtml);
+    }}
+    barWidth = 700; // avail = 600 -> active_only
+    resizeCb();
+    const activeOnlyHtml = created.innerHTML;
+    if (!activeOnlyHtml.includes("⚡G:") || activeOnlyHtml.includes("C:") || !activeOnlyHtml.includes(">w<")) {{
+        throw new Error("Expected active_only tier: " + activeOnlyHtml);
+    }}
+    barWidth = 500; // avail = 400 -> compact
+    resizeCb();
+    const compactHtml = created.innerHTML;
+    if (!compactHtml.includes("⚡G:") || compactHtml.includes("C:") || compactHtml.includes(">w<")) {{
+        throw new Error("Expected compact tier: " + compactHtml);
+    }}
+    if (!created.title.includes("Claude and GPT models")) {{
+        throw new Error("Expected tooltip to keep all models: " + created.title);
+    }}
+}})().catch(err => {{ console.error(err); process.exit(1); }});
+"""
+        proc = subprocess.run([node, "-e", harness], capture_output=True, text=True, check=False)
+        self.assertEqual(proc.returncode, 0, proc.stderr + proc.stdout)
+
 
 if __name__ == "__main__":
     unittest.main()
