@@ -18,12 +18,6 @@
 ## 🚀 1. Aktif Sprint (Active Sprint)
 *Şu anda tüm çekirdek aktif sprint maddeleri tamamlanmış ve `TODO.DONE.md`'ye aktarılmıştır.*
 
-- [x] **Dinamik Kalan Süre Sayacı:** 5 saatlik kotalar için `0:50h` ve haftalık kotalar için `6.8d` / `7.0d` canlı formatı.
-- [x] **Aktif Model Vurgusu:** Açık sohbetteki modele göre ilgili etiketin (`⚡G:`) parlayıp öne çıkarılması.
-- [x] **Kritik Eşik Nabız Uyarısı:** Kota `%15`'in altına indiğinde devreye giren dikkat dağıtmayan CSS nabız efekti.
-- [x] **Anında Zorlamalı Bulut Yenilemesi:** Tıklamada `{ forceRefresh: true }` ile language_server önbellek baypası.
-- [x] **Adaptif & İri Yüzde Tasarımı:** `%91` gibi kota yüzdelerinin `12px bold` yapılması ve HiDPI adaptifliği.
-
 ---
 
 ## 📌 2. Yüksek Öncelik (High Priority)
@@ -41,12 +35,9 @@
 ---
 
 ## 🔮 4. Gelecek Yol Haritası (Future Roadmap)
-*İleride değerlendirilecek uzun vadeli fikir ve genişletmeler:*
+*İleride değerlendirilecek uzun vadeli fikir ve genişletmeler (tamamlananlar `TODO.DONE.md`'ye aktarıldı):*
 
-- [x] **Tüketim Hızı & Erime Tahmini (Burn-Rate Analytics):**
-  - Oturum bazlı dakika başına kota düşüş hızını hesaplayarak tahmini tükenme süresini rozet tooltip'inde canlı gösterme (tamamlandı).
-- [x] **Tek Tıkla Brain / Scratch Temizliği (`clean_scratch_cache`):**
-  - `~/.gemini/antigravity/brain/...` altındaki geçici scratch kalıntılarını temizleyen güvenli MCP aracı, CLI bayrağı (`--clean-scratch`) ve Makefile hedefi (`make clean-scratch`) (tamamlandı).
+*(Şu anda bekleyen yol haritası maddesi bulunmamaktadır.)*
 
 ---
 
