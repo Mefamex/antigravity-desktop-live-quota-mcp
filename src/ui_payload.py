@@ -494,6 +494,17 @@ def build_injection_js() -> str:
         }}
     }}
 
+    function isVisibleHeaderRect(rect) {{
+        if (!rect || rect.height <= 0 || rect.height > 72 || rect.top > 24 || rect.width <= 0) {{
+            return false;
+        }}
+        const vw = window.innerWidth || document.documentElement?.clientWidth || 0;
+        if (vw > 0 && (rect.left < 0 || rect.right > vw + 2)) {{
+            return false;
+        }}
+        return true;
+    }}
+
     function findTargetBar() {{
         try {{
             const primary = document.querySelector(BAR_SELECTOR);
@@ -503,6 +514,22 @@ def build_injection_js() -> str:
             }}
         }} catch (_err) {{
             // Ignore invalid custom CSS selector syntax and continue to fallbacks
+        }}
+        try {{
+            const spacer = document.querySelector('[data-testid="side-panel-drag-spacer"]');
+            if (spacer && spacer.parentElement && typeof spacer.getBoundingClientRect === "function") {{
+                const spRect = spacer.getBoundingClientRect();
+                if (isVisibleHeaderRect(spRect) && spRect.width >= 340) {{
+                    const tb = document.querySelector('[class*="@container/titlebar"]');
+                    const tbRect = tb && typeof tb.getBoundingClientRect === "function" ? tb.getBoundingClientRect() : null;
+                    if (!tbRect || spRect.width > tbRect.width) {{
+                        state.barMissing = false;
+                        return spacer.parentElement;
+                    }}
+                }}
+            }}
+        }} catch (_err) {{
+            // Ignore and continue to fallback selectors
         }}
         for (const sel of FALLBACK_BAR_SELECTORS) {{
             try {{
@@ -526,11 +553,29 @@ def build_injection_js() -> str:
         return null;
     }}
 
+    function attachBadgeToBar(badge, bar) {{
+        const rightToolbar = typeof bar.querySelector === "function"
+            ? bar.querySelector(':scope > [data-testid="pane-titlebar-toolbar"]')
+            : null;
+        const spacer = typeof bar.querySelector === "function"
+            ? bar.querySelector(':scope > [data-testid="side-panel-drag-spacer"]')
+            : null;
+        const anchor = rightToolbar || spacer;
+        if (anchor && typeof bar.insertBefore === "function") {{
+            bar.insertBefore(badge, anchor);
+        }} else {{
+            bar.appendChild(badge);
+        }}
+    }}
+
     function renderBadge(quota) {{
         const bar = findTargetBar();
         if (!bar) return false;
 
         let badge = document.getElementById(BADGE_ID);
+        if (badge && badge.parentElement !== bar) {{
+            attachBadgeToBar(badge, bar);
+        }}
         if (!badge) {{
             badge = document.createElement("div");
             badge.id = BADGE_ID;
@@ -594,14 +639,7 @@ def build_injection_js() -> str:
                     state.isRefreshing = false;
                 }}
             }};
-            const rightToolbar = typeof bar.querySelector === "function"
-                ? bar.querySelector(':scope > [data-testid="pane-titlebar-toolbar"]')
-                : null;
-            if (rightToolbar && typeof bar.insertBefore === "function") {{
-                bar.insertBefore(badge, rightToolbar);
-            }} else {{
-                bar.appendChild(badge);
-            }}
+            attachBadgeToBar(badge, bar);
         }}
 
         if (!quota) {{
