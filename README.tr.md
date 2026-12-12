@@ -18,7 +18,7 @@
 | **Updated**  | 2026-12-12                                                    |
 | **Stack**    | Python 3.10–3.15 (Sıfır Harici Bağımlılık / Pure Python Stdlib) |
 | **Platform** | Linux (Arch, Ubuntu, Wayland/X11) & Windows 11                |
-| **Status**   | 🧪 Aktif / Beta (v1.10.0 - Linux & Windows 11)                |
+| **Status**   | 🧪 Aktif / Beta (v1.10.1 - Linux & Windows 11)                |
 
 Google Antigravity Desktop (2.x) uygulamasında menüler altında gizli kalan canlı yapay zekâ model kotalarını, sıfırlanma geri sayımlarını ve aktif seçili modeli doğrudan pencerenin üst başlık çubuğuna (`@container/titlebar` / `[data-testid="title-menu-bar"]`) enjekte eden, sıfır bağımlılıklı hafif bir Model Context Protocol (MCP) sunucusudur. Harici bir sistem servisi veya paket yöneticisi yükü getirmeden yapay zekâ ajanlarına anlık kota telemetrisi sağlar.
 

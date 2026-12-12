@@ -29,7 +29,7 @@ from src.logger import get_logger
 from src.quota_client import fetch_live_quota
 from src.scratch_cleaner import clean_scratch_cache
 from src.self_update import get_update_operation_status, run_self_update
-from src.update_check import get_update_state, update_notice_text
+from src.update_check import get_disk_version, get_update_state, is_newer, update_notice_text
 from src.ui_watcher import inject_into_all_windows, probe_badge_status
 
 log = get_logger("mcp")
@@ -303,6 +303,9 @@ def _handle_tool_call(
             "update_check_enabled": config.UPDATE_CHECK_ENABLED,
         }
         update_state = get_update_state()
+        disk_ver = get_disk_version()
+        status["disk_version"] = disk_ver
+        status["restart_required"] = is_newer(disk_ver, config.SERVER_VERSION)
         status["latest_version"] = update_state["latest_version"]
         status["update_available"] = update_state["update_available"]
         return (False, status)

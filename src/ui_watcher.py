@@ -13,6 +13,8 @@ How It Works:
 from __future__ import annotations
 
 import json
+import os
+import subprocess
 import sys
 import threading
 import time
@@ -37,7 +39,7 @@ from src.ui_payload import (
     build_injection_js,
     build_poll_update_request_js,
 )
-from src.update_check import check_for_update, maybe_notify_update, update_notice_text
+from src.update_check import check_for_update, is_restart_required, maybe_notify_update, update_notice_text
 
 log = get_logger("watcher")
 
@@ -46,6 +48,46 @@ NO_TARGET_BAR_HINT = (
     "The Antigravity UI may have changed: set AGY_TARGET_BAR_SELECTOR or report it at "
     "https://github.com/Mefamex/antigravity-desktop-live-quota-mcp/issues"
 )
+
+
+def _run_fresh_inject_subprocess() -> dict[str, Any] | None:
+    """
+    Runs `main.py --inject` in a fresh Python subprocess so an already-running MCP/watcher
+    process whose on-disk code was updated never overwrites the UI with stale in-memory JS.
+    Returns the parsed JSON dict on success, or `None` to fall back to in-process injection.
+    """
+    if os.environ.get("AGY_FRESH_INJECT_SUBPROCESS") == "1":
+        return None
+    main_py = config.REPO_ROOT / "main.py"
+    if not main_py.is_file():
+        return None
+    kwargs: dict[str, Any] = {}
+    if sys.platform == "win32":
+        kwargs["creationflags"] = int(getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000))
+    env = dict(os.environ, AGY_FRESH_INJECT_SUBPROCESS="1")
+    try:
+        proc = subprocess.run(
+            [sys.executable, "-B", str(main_py), "--inject"],
+            cwd=str(config.REPO_ROOT),
+            stdin=subprocess.DEVNULL,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=15.0,
+            env=env,
+            **kwargs,
+        )
+        raw = (proc.stdout or "").strip()
+        if raw:
+            parsed = json.loads(raw)
+            if isinstance(parsed, dict):
+                parsed.setdefault("update_request_seqs", {})
+                parsed["delegated_to_disk_version"] = True
+                return parsed
+    except (OSError, subprocess.SubprocessError, ValueError) as exc:
+        log.warning(f"Fresh-subprocess UI inject fallback failed: {exc}")
+    return None
 
 
 def inject_into_all_windows(
@@ -60,6 +102,12 @@ def inject_into_all_windows(
     Publishes safe read-only update metadata and polls the parameterless
     user-initiated update request sequence counter.
     """
+    disk_newer = is_restart_required()
+    if force and disk_newer:
+        fresh = _run_fresh_inject_subprocess()
+        if fresh is not None:
+            return fresh
+
     pages = discover_cdp_page_targets()
     if not pages:
         diag = diagnose_cdp_status()
@@ -123,6 +171,14 @@ def inject_into_all_windows(
                     # once a title bar mounts; re-injecting would only restart its timers.
                     waiting_for_bar += 1
                     continue
+
+            if not force and disk_newer:
+                fresh = _run_fresh_inject_subprocess()
+                if fresh is not None:
+                    merged_seqs = dict(fresh.get("update_request_seqs") or {})
+                    merged_seqs.update(update_request_seqs)
+                    fresh["update_request_seqs"] = merged_seqs
+                    return fresh
 
             if force:
                 cdp_evaluate(ws_url, check_js)  # publish the update metadata before rendering

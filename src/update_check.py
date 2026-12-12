@@ -83,6 +83,23 @@ def _write_raw_state(data: dict[str, Any]) -> None:
             pass
 
 
+def get_disk_version() -> str:
+    """Reads `SERVER_VERSION` from on-disk `config.py`, falling back to `config.SERVER_VERSION`."""
+    try:
+        text = (config.REPO_ROOT / "config.py").read_text(encoding="utf-8")
+        m = _DISK_VERSION_RE.search(text)
+        if m and parse_version(m.group(1)):
+            return m.group(1)
+    except OSError:
+        pass
+    return config.SERVER_VERSION
+
+
+def is_restart_required() -> bool:
+    """True when the version on disk is strictly newer than the running in-memory `SERVER_VERSION`."""
+    return is_newer(get_disk_version(), config.SERVER_VERSION)
+
+
 def _effective_installed_version() -> str:
     """
     Returns the newer of in-memory `config.SERVER_VERSION` and on-disk `config.py`
@@ -90,14 +107,8 @@ def _effective_installed_version() -> str:
     after an on-demand update finishes.
     """
     current = config.SERVER_VERSION
-    try:
-        text = (config.REPO_ROOT / "config.py").read_text(encoding="utf-8")
-        m = _DISK_VERSION_RE.search(text)
-        if m and is_newer(m.group(1), current):
-            return m.group(1)
-    except OSError:
-        pass
-    return current
+    disk_ver = get_disk_version()
+    return disk_ver if is_newer(disk_ver, current) else current
 
 
 def _public_state(raw: dict[str, Any]) -> dict[str, Any]:
