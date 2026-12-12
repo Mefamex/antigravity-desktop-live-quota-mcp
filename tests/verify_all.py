@@ -212,6 +212,7 @@ async function main() {{
         Array, String, Math, Boolean, JSON, Promise, Number, Object, Error
     }};
 
+    const warnings = () => (mockWindow.__AGY_QUOTA_STATE__.cardHtml.match(/Runs out in/g) || []).length;
     const flush = async () => {{
         for (let i = 0; i < 6; i++) await new Promise(r => setImmediate(r));
     }};
@@ -229,7 +230,7 @@ async function main() {{
 
     await flush();
     assert.ok(badgeEl !== null, "Badge should be attached to the DOM");
-    assert.ok(badgeEl.title.includes("Active Model Group: gemini"), badgeEl.title);
+    assert.equal(mockWindow.__AGY_QUOTA_STATE__.activeGroup, "gemini");
 
     // 2. Dynamic model description and effort token stripping checks
     const fetchCycle = intervalCallbacks[0].fn;
@@ -237,20 +238,20 @@ async function main() {{
 
     modelBtnAria = "Select model, current: FutureModel Alpha (medium)";
     renderCycle();
-    assert.ok(badgeEl.title.includes("Active Model Group: claude"), badgeEl.title);
+    assert.equal(mockWindow.__AGY_QUOTA_STATE__.activeGroup, "claude");
 
     modelBtnAria = "Select model, current: Gemini 4 Argon (low)";
     renderCycle();
-    assert.ok(badgeEl.title.includes("Active Model Group: argon"), badgeEl.title);
+    assert.equal(mockWindow.__AGY_QUOTA_STATE__.activeGroup, "argon");
 
     modelBtnAria = "Select model, current: Gemini 3 Pro minimal";
     renderCycle();
-    assert.ok(badgeEl.title.includes("Active Model Group: gemini"), badgeEl.title);
+    assert.equal(mockWindow.__AGY_QUOTA_STATE__.activeGroup, "gemini");
 
     hasModelTriggerBtn = false;
     extraButtons = [{{ innerText: "FutureModel Alpha (high)" }}];
     renderCycle();
-    assert.ok(badgeEl.title.includes("Active Model Group: claude"), badgeEl.title);
+    assert.equal(mockWindow.__AGY_QUOTA_STATE__.activeGroup, "claude");
     hasModelTriggerBtn = true;
 
     // 3. Per-bucket burn rate reset test
@@ -259,36 +260,34 @@ async function main() {{
     assert.equal(mockWindow.__AGY_QUOTA_STATE__.history.g5h[0].pct, 50);
     assert.equal(mockWindow.__AGY_QUOTA_STATE__.history.c5h.length, 2);
 
-    fakeNow += 60000;
+    fakeNow += 360000;
     currentQuotaResp.groups[0].buckets[1].remainingFraction = 0.40;
     currentQuotaResp.groups[1].buckets[1].remainingFraction = 0.80;
     await fetchCycle();
     await flush();
-    assert.ok(badgeEl.title.includes("Gemini (5h) Burn Rate: 🔥"), badgeEl.title);
-    assert.ok(badgeEl.title.includes("Claude/GPT (5h) Burn Rate: 🔥"), badgeEl.title);
-    assert.ok(badgeEl.title.includes("%/hr (Est. depletion: ~"), badgeEl.title);
+    // Both 5h buckets would run out long before their reset
+    assert.equal(warnings(), 2, mockWindow.__AGY_QUOTA_STATE__.cardHtml);
     assert.ok(badgeEl.innerHTML.includes("40%"), badgeEl.innerHTML);
 
     // Gemini 5h resets (40 -> 100), Claude 5h continues burning (80 -> 75)
-    fakeNow += 60000;
+    fakeNow += 360000;
     currentQuotaResp.groups[0].buckets[1].remainingFraction = 1.0;
     currentQuotaResp.groups[1].buckets[1].remainingFraction = 0.75;
     await fetchCycle();
     await flush();
     assert.equal(mockWindow.__AGY_QUOTA_STATE__.history.g5h.length, 1);
     assert.equal(mockWindow.__AGY_QUOTA_STATE__.history.g5h[0].pct, 100);
-    assert.ok(!badgeEl.title.includes("Gemini (5h) Burn Rate:"), badgeEl.title);
+    assert.equal(warnings(), 1, mockWindow.__AGY_QUOTA_STATE__.cardHtml);
     assert.equal(mockWindow.__AGY_QUOTA_STATE__.history.c5h.length, 4);
-    assert.ok(badgeEl.title.includes("Claude/GPT (5h) Burn Rate: 🔥"), badgeEl.title);
 
     // Gemini 5h burns in new cycle (100 -> 95), Claude experiences small fluctuation (+3 <= +5) (75 -> 78)
-    fakeNow += 60000;
+    fakeNow += 360000;
     currentQuotaResp.groups[0].buckets[1].remainingFraction = 0.95;
     currentQuotaResp.groups[1].buckets[1].remainingFraction = 0.78;
     await fetchCycle();
     await flush();
     assert.equal(mockWindow.__AGY_QUOTA_STATE__.history.g5h.length, 2);
-    assert.ok(badgeEl.title.includes("Gemini (5h) Burn Rate: 🔥"), badgeEl.title);
+    assert.equal(warnings(), 2, mockWindow.__AGY_QUOTA_STATE__.cardHtml);
     assert.equal(mockWindow.__AGY_QUOTA_STATE__.history.c5h.length, 5);
 
     // 4. Debounced MutationObserver and cancelAnimationFrame on reinjection

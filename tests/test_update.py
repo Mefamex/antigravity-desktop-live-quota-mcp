@@ -172,7 +172,7 @@ class TestUpdateSurfacing(_StateDirMixin, unittest.TestCase):
     def test_injection_js_reads_update_notice(self) -> None:
         js = ui_payload.build_injection_js()
         self.assertIn("window.__AGY_UPDATE_NOTICE__", js)
-        self.assertIn("tooltipLines.push", js)
+        self.assertIn("escapeHtml(window.__AGY_UPDATE_NOTICE__)", js)
 
     def _run_one_loop(self, is_leader: bool) -> tuple[MagicMock, MagicMock, MagicMock]:
         fake_lock = MagicMock()

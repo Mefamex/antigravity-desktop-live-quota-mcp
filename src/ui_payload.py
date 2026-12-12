@@ -11,7 +11,9 @@ Features:
    highlights the corresponding group tag (`⚡G`, `Ar`, `C`) with a bright background and glow.
 3. Critical Threshold Pulse Alert: Activates a subtle red pulse animation around
    the badge when quota drops below the threshold (`config.PULSE_ALERT_THRESHOLD_PCT`).
-4. Double-Layer Collision Guard (Idempotency): Cleans up previous timers and
+4. Hover Card: A small aligned table (limit, percentage left, time to reset, clock
+   time) replaces the native tooltip, which cannot align columns.
+5. Double-Layer Collision Guard (Idempotency): Cleans up previous timers and
    observers to prevent duplicate loops or memory leaks.
 """
 
@@ -35,7 +37,7 @@ def build_check_badge_js(update_notice: str = "") -> str:
     """
     Returns the JS expression checking whether the badge is active in the DOM.
     It also publishes the current update notice (`""` when none) to
-    `window.__AGY_UPDATE_NOTICE__`, which the badge tooltip reads on each render.
+    `window.__AGY_UPDATE_NOTICE__`, which the hover card reads on each render.
     """
     badge_id = json.dumps(config.BADGE_ELEMENT_ID)
     return (
@@ -146,6 +148,7 @@ def build_injection_js() -> str:
     return f"""
 (() => {{
     const BADGE_ID = {json.dumps(config.BADGE_ELEMENT_ID)};
+    const CARD_ID = BADGE_ID + "-card";
     const STYLE_ID = "agy-quota-pulse-style";
     const BAR_SELECTOR = {json.dumps(config.TARGET_BAR_SELECTOR)};
     const FALLBACK_BAR_SELECTORS = [
@@ -161,6 +164,7 @@ def build_injection_js() -> str:
     const HIGH_PCT = {config.THRESHOLD_HIGH_PCT};
     const LOW_PCT = {config.THRESHOLD_LOW_PCT};
     const PULSE_THRESHOLD = {config.PULSE_ALERT_THRESHOLD_PCT};
+    const BURN_MIN_HISTORY_MIN = 5;
     const ENABLE_PULSE = {enable_pulse_js};
     const COLOR_HIGH = "{config.COLOR_HIGH}";
     const COLOR_MED = "{config.COLOR_MEDIUM}";
@@ -190,6 +194,7 @@ def build_injection_js() -> str:
                 .slice(-30);
         }}
     }}
+    const prevQuota = window.__AGY_QUOTA_STATE__?.lastQuota || null;
     const prevInstalledAt = window.__AGY_QUOTA_STATE__?.installedAt || Date.now();
     if (window.__AGY_QUOTA_STATE__) {{
         window.__AGY_QUOTA_STATE__.active = false;
@@ -214,6 +219,12 @@ def build_injection_js() -> str:
         if (window.__AGY_QUOTA_STATE__.resizeObserver) {{
             window.__AGY_QUOTA_STATE__.resizeObserver.disconnect();
         }}
+        // A leftover badge keeps event handlers bound to the previous state, and
+        // clicking it would start a second polling loop: rebuild it from scratch.
+        for (const id of [BADGE_ID, CARD_ID]) {{
+            const stale = document.getElementById(id);
+            if (stale && typeof stale.remove === "function") stale.remove();
+        }}
     }}
 
     const state = {{
@@ -231,7 +242,9 @@ def build_injection_js() -> str:
         resizeObserver: null,
         observedBar: null,
         layoutTier: "full",
-        lastQuota: null,
+        activeGroup: "",
+        cardHtml: "",
+        lastQuota: prevQuota,
         lastArgonGroup: null,
         lastArgonAt: 0,
         lastForceRefreshAt: 0,
@@ -266,37 +279,15 @@ def build_injection_js() -> str:
         return COLOR_LOW;
     }}
 
-    function calculateBurnRate(key, currentPct) {{
+    // Minutes until a bucket runs dry at the recent pace, or null when it is not
+    // draining, is already empty, or the history is too short to extrapolate from.
+    function estimateMinutesToEmpty(key, currentPct) {{
         const arr = state.history?.[key];
-        if (!arr || arr.length < 2) return null;
-        const oldest = arr[0];
-        const newest = arr[arr.length - 1];
-        const timeDiffMin = (newest.t - oldest.t) / 60000;
-        if (timeDiffMin < 0.3) return null;
-
-        const drop = oldest.pct - currentPct;
-        if (drop <= 0) {{
-            return {{ ratePerHour: 0, etaMinutes: null, text: "Stable (no depletion)" }};
-        }}
-
-        const ratePerHour = (drop / timeDiffMin) * 60;
-        const etaMinutes = ratePerHour > 0 ? Math.round((currentPct / ratePerHour) * 60) : null;
-        let etaText = "";
-        if (etaMinutes !== null) {{
-            if (etaMinutes >= 60) {{
-                const h = Math.floor(etaMinutes / 60);
-                const m = etaMinutes % 60;
-                etaText = `~${{h}}h ${{m}}m`;
-            }} else {{
-                etaText = `~${{etaMinutes}}m`;
-            }}
-        }}
-        const roundedRate = Math.round(ratePerHour * 10) / 10;
-        return {{
-            ratePerHour: roundedRate,
-            etaMinutes: etaMinutes,
-            text: `🔥 ~${{roundedRate}}%/hr (Est. depletion: ${{etaText}})`
-        }};
+        if (!arr || arr.length < 2 || currentPct <= 0) return null;
+        const elapsedMin = (arr[arr.length - 1].t - arr[0].t) / 60000;
+        const drop = arr[0].pct - currentPct;
+        if (elapsedMin < BURN_MIN_HISTORY_MIN || drop <= 0) return null;
+        return Math.round(currentPct / (drop / elapsedMin));
     }}
 
     function formatTimeRemaining(resetTimeStr, windowType) {{
@@ -313,7 +304,8 @@ def build_injection_js() -> str:
             const diffMin = Math.floor(diffMs / 60000);
             const diffHours = Math.floor(diffMin / 60);
 
-            if (windowType === "5h") {{
+            // Under a day, "3:39h" says more than "0.2d"
+            if (windowType === "5h" || diffHours < 24) {{
                 const remMin = diffMin % 60;
                 return `${{diffHours}}:${{remMin.toString().padStart(2, '0')}}h`;
             }} else {{
@@ -323,6 +315,130 @@ def build_injection_js() -> str:
         }} catch (_err) {{
             return windowType === "5h" ? "5h" : "w";
         }}
+    }}
+
+    function escapeHtml(text) {{
+        return String(text)
+            .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+    }}
+
+    function formatDuration(totalMin) {{
+        const min = Math.max(0, Math.floor(totalMin));
+        const d = Math.floor(min / 1440);
+        const h = Math.floor((min % 1440) / 60);
+        if (d > 0) return `${{d}}d ${{h}}h`;
+        if (h > 0) return `${{h}}h ${{min % 60}}m`;
+        return `${{min}}m`;
+    }}
+
+    function formatClock(resetMs) {{
+        const at = new Date(resetMs);
+        const hhmm = `${{String(at.getHours()).padStart(2, "0")}}:${{String(at.getMinutes()).padStart(2, "0")}}`;
+        if (resetMs - Date.now() < 86400000) return hhmm;
+        return `${{["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"][at.getDay()]}} ${{hhmm}}`;
+    }}
+
+    // Hover card: one block per model group (active group first), one aligned row per limit.
+    function buildCardHtml(quota, activeGroup) {{
+        const NAMES = {{ gemini: "Gemini", argon: "Gemini Argon", claude: "Claude / GPT" }};
+        const WINDOWS = {{ "5h": "5 hour", weekly: "Weekly" }};
+        const HISTORY_KEYS = {{ gemini: "g5h", claude: "c5h" }};
+        const MUTED = "color:#9ca3af;";
+        const CELL = "padding:3px 0 3px 18px; text-align:right; white-space:nowrap;";
+
+        const groups = (quota.groups || [])
+            .map(g => ({{ key: mapGroupDisplayName(g.displayName), name: g.displayName || "", buckets: g.buckets || [] }}))
+            .filter(g => g.buckets.length > 0);
+        groups.sort((a, b) => Number(b.key === activeGroup && activeGroup !== "") - Number(a.key === activeGroup && activeGroup !== ""));
+
+        const rows = groups.map((g, index) => {{
+            const buckets = g.buckets
+                .map(b => {{
+                    const resetMs = b.resetTime ? new Date(b.resetTime).getTime() : NaN;
+                    return {{
+                        window: String(b.window || ""),
+                        pct: Math.round((b.remainingFraction ?? 1) * 100),
+                        resetMs: Number.isFinite(resetMs) ? resetMs : null
+                    }};
+                }})
+                // Same order as the badge: weekly, then 5h
+                .sort((a, b) => Number(a.window === "5h") - Number(b.window === "5h"));
+            const weeklyEmpty = buckets.some(b => b.window === "weekly" && b.pct === 0);
+            const isActive = g.key !== "" && g.key === activeGroup;
+
+            const top = index > 0 ? "border-top:1px solid rgba(255,255,255,0.09); padding:9px 0 3px;" : "padding:0 0 3px;";
+            const chip = isActive
+                ? '<span style="margin-left:7px; padding:1px 6px; border-radius:9999px; font-size:10px; font-weight:600; color:#93c5fd; background:rgba(96,165,250,0.18);">active</span>'
+                : "";
+            let html = `<tr><td colspan="5" style="${{top}} font-weight:600; color:#f3f4f6;">${{escapeHtml(NAMES[g.key] || g.name)}}${{chip}}</td></tr>`;
+
+            buckets.forEach((b, i) => {{
+                // The 5-hour limit does not apply while the weekly one is used up
+                const idle = weeklyEmpty && b.window !== "weekly";
+                const last = i === buckets.length - 1 && index < groups.length - 1 ? "padding-bottom:9px;" : "";
+                const color = pickColor(b.pct);
+                const leftMin = b.resetMs === null ? null : (b.resetMs - Date.now()) / 60000;
+                html += `<tr style="${{idle ? "opacity:0.4;" : ""}}">`
+                    + `<td style="padding:3px 0; ${{MUTED}} white-space:nowrap; ${{last}}">${{escapeHtml(WINDOWS[b.window] || b.window)}}</td>`
+                    + `<td style="padding:3px 0 3px 18px; ${{last}}"><div style="width:72px; height:4px; border-radius:2px; background:rgba(255,255,255,0.12); overflow:hidden;"><div style="width:${{Math.max(0, Math.min(100, b.pct))}}%; height:100%; background:${{color}};"></div></div></td>`
+                    + `<td style="${{CELL}} padding-left:10px; font-weight:700; color:${{color}}; ${{last}}">${{b.pct}}%</td>`
+                    + `<td style="${{CELL}} color:#e5e7eb; ${{last}}">${{leftMin === null ? "-" : formatDuration(leftMin)}}</td>`
+                    + `<td style="${{CELL}} ${{MUTED}} ${{last}}">${{leftMin === null ? "-" : formatClock(b.resetMs)}}</td>`
+                    + `</tr>`;
+                // Pace warning only when the quota would run out before it resets
+                if (b.window === "5h" && !idle && HISTORY_KEYS[g.key]) {{
+                    const emptyMin = estimateMinutesToEmpty(HISTORY_KEYS[g.key], b.pct);
+                    if (emptyMin !== null && leftMin !== null && emptyMin < leftMin) {{
+                        html += `<tr><td colspan="5" style="padding:1px 0 4px; color:#fbbf24;">Runs out in ~${{formatDuration(emptyMin)}} at this pace</td></tr>`;
+                    }}
+                }}
+            }});
+            return html;
+        }}).join("");
+
+        const head = `<tr style="font-size:10px; color:#6b7280;"><td colspan="3"></td>`
+            + `<td style="${{CELL}} padding-top:0;">Resets in</td><td style="${{CELL}} padding-top:0;">At</td></tr>`;
+        const notice = window.__AGY_UPDATE_NOTICE__
+            ? `<div style="margin-top:8px; color:#93c5fd;">${{escapeHtml(window.__AGY_UPDATE_NOTICE__)}}</div>`
+            : "";
+        return `<table style="border-collapse:collapse; border-spacing:0; width:100%;">${{head}}${{rows}}</table>${{notice}}`
+            + `<div style="margin-top:8px; padding-top:7px; border-top:1px solid rgba(255,255,255,0.09); font-size:10px; color:#6b7280;">Click to refresh</div>`;
+    }}
+
+    function hideCard() {{
+        const card = document.getElementById(CARD_ID);
+        if (card && typeof card.remove === "function") card.remove();
+    }}
+
+    function showCard(badge) {{
+        if (!state.active || !state.cardHtml || !document.body) return;
+        let card = document.getElementById(CARD_ID);
+        if (!card) {{
+            card = document.createElement("div");
+            card.id = CARD_ID;
+            card.style.cssText = [
+                "position: fixed",
+                "z-index: 2147483647",
+                "pointer-events: none",
+                "box-sizing: border-box",
+                "width: max-content",
+                "max-width: calc(100vw - 16px)",
+                "padding: 11px 14px 9px",
+                "border-radius: 10px",
+                "background: #1f2023",
+                "border: 1px solid rgba(255, 255, 255, 0.14)",
+                "box-shadow: 0 8px 28px rgba(0, 0, 0, 0.45)",
+                "color: #d1d5db",
+                "font: 12px/1.35 ui-sans-serif, system-ui, -apple-system, sans-serif",
+                "font-variant-numeric: tabular-nums"
+            ].join(";");
+            document.body.appendChild(card);
+        }}
+        card.innerHTML = state.cardHtml;
+        const anchor = badge.getBoundingClientRect();
+        const maxLeft = window.innerWidth - card.offsetWidth - 8;
+        card.style.top = `${{Math.round(anchor.bottom + 6)}}px`;
+        card.style.left = `${{Math.round(Math.max(8, Math.min(anchor.left, maxLeft)))}}px`;
     }}
 
     function mapGroupDisplayName(displayName) {{
@@ -696,6 +812,7 @@ def build_injection_js() -> str:
             attachBadgeToBar(badge, bar);
         }}
         if (!badge) {{
+            hideCard();
             badge = document.createElement("div");
             badge.id = BADGE_ID;
             badge.style.cssText = [
@@ -723,9 +840,11 @@ def build_injection_js() -> str:
 
             badge.onmouseenter = () => {{
                 badge.style.background = "rgba(255, 255, 255, 0.13)";
+                showCard(badge);
             }};
             badge.onmouseleave = () => {{
                 badge.style.background = "rgba(255, 255, 255, 0.07)";
+                hideCard();
             }};
             badge.onclick = async () => {{
                 if (state.isRefreshing) return;
@@ -793,11 +912,8 @@ def build_injection_js() -> str:
         let hasClaudeWeekly = false;
         let hasClaude5h = false;
 
-        const tooltipLines = ["Live Quota Status (Click to refresh):"];
-
         for (const g of quota.groups || []) {{
-            const gName = g.displayName || "";
-            const gKey = mapGroupDisplayName(gName);
+            const gKey = mapGroupDisplayName(g.displayName);
             for (const b of g.buckets || []) {{
                 const pct = Math.round((b.remainingFraction ?? 1) * 100);
 
@@ -830,9 +946,6 @@ def build_injection_js() -> str:
                         hasClaude5h = true;
                     }}
                 }}
-                if (b.description) {{
-                    tooltipLines.push(`• ${{gName}} (${{b.window}}): ${{pct}}% — ${{b.description}}`);
-                }}
             }}
         }}
 
@@ -848,7 +961,7 @@ def build_injection_js() -> str:
 
         // Active model group detection and visual style differentiation
         const activeGroup = detectActiveModelGroup(quota);
-        tooltipLines.push(`\\nActive Model Group: ${{activeGroup || "Unknown"}}`);
+        state.activeGroup = activeGroup;
 
         const geminiWeeklyExhausted = hasGeminiWeekly && geminiWeekly === 0;
         const argonWeeklyExhausted = hasArgon && argonWeekly === 0;
@@ -906,15 +1019,6 @@ def build_injection_js() -> str:
         }} else {{
             badge.style.animation = "none";
             badge.style.borderColor = "rgba(255, 255, 255, 0.12)";
-        }}
-
-        const gBurn = hasGemini5h ? calculateBurnRate("g5h", gemini5h) : null;
-        const cBurn = hasClaude5h ? calculateBurnRate("c5h", claude5h) : null;
-        if (gBurn) {{
-            tooltipLines.push(`• Gemini (5h) Burn Rate: ${{gBurn.text}}`);
-        }}
-        if (cBurn) {{
-            tooltipLines.push(`• Claude/GPT (5h) Burn Rate: ${{cBurn.text}}`);
         }}
 
         const isGActive = activeGroup === 'gemini';
@@ -994,10 +1098,8 @@ def build_injection_js() -> str:
         badge.innerHTML = segments.length > 0
             ? segments.join('<span style="color:#6b7280; margin:0 1px;">|</span>')
             : "<span>⚡ Quota: No Data</span>";
-        if (window.__AGY_UPDATE_NOTICE__) {{
-            tooltipLines.push(`\\n${{window.__AGY_UPDATE_NOTICE__}}`);
-        }}
-        badge.title = tooltipLines.join("\\n");
+        state.cardHtml = buildCardHtml(quota, activeGroup);
+        if (document.getElementById(CARD_ID)) showCard(badge);
         return true;
     }}
 
@@ -1022,6 +1124,7 @@ def build_injection_js() -> str:
     // Reattach badge on the next animation frame if removed by React DOM mutations
     const observer = new MutationObserver(() => {{
         if (document.getElementById(BADGE_ID)) return;
+        hideCard();
         if (state.reattachFrameId !== null) return;
         state.reattachFrameId = requestAnimationFrame(() => {{
             state.reattachFrameId = null;
@@ -1041,7 +1144,8 @@ def build_injection_js() -> str:
     }}
     state.observer = observer;
 
-    // Initial load and periodic loops
+    // Initial load and periodic loops; show the previous quota while the first fetch runs
+    if (state.lastQuota) renderBadge(state.lastQuota);
     updateCycle();
     // 1. Network quota fetch loop (interval: POLL_MS)
     state.fetchTimerId = setInterval(updateCycle, POLL_MS);

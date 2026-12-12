@@ -1233,12 +1233,12 @@ const flush = async () => { for (let i = 0; i < 6; i++) await new Promise(r => s
   modelAria = "Select model, current: Gemini 4 Neon Medium. Applies to /btw and messages sent after this turn";
   assert.equal(vm.runInNewContext(JS_CODE, sandbox), "OK");
   await flush();
-  assert.ok(badge.title.includes("Active Model Group: gemini"), badge.title);
+  assert.equal(sandbox.window.__AGY_QUOTA_STATE__.activeGroup, "gemini");
 
   // Version dots (no whitespace after the dot) must survive normalization
   modelAria = "Select model, current: Claude Opus 5.5 (High). Applies to messages sent after this turn";
   await intervals[0].fn(); await flush();
-  assert.ok(badge.title.includes("Active Model Group: claude"), badge.title);
+  assert.equal(sandbox.window.__AGY_QUOTA_STATE__.activeGroup, "claude");
 })().catch((e) => { console.error(e); process.exit(1); });
 """
         proc = _run_node(harness)
@@ -1426,8 +1426,9 @@ vm.runInNewContext({json.dumps(js_code)}, ctx);
     if (!compactHtml.includes("⚡G:") || compactHtml.includes("C:") || compactHtml.includes(">w<")) {{
         throw new Error("Expected compact tier: " + compactHtml);
     }}
-    if (!created.title.includes("Claude and GPT models")) {{
-        throw new Error("Expected tooltip to keep all models: " + created.title);
+    const card = ctx.window.__AGY_QUOTA_STATE__.cardHtml;
+    if (!card.includes("Claude / GPT") || !card.includes("Gemini")) {{
+        throw new Error("Expected hover card to keep all models: " + card);
     }}
 }})().catch(err => {{ console.error(err); process.exit(1); }});
 """
@@ -1447,6 +1448,100 @@ vm.runInNewContext({json.dumps(js_code)}, ctx);
             self.assertIn("CommonStartMenu", ps_text)
             self.assertIn("StartMenu", ps_text)
             self.assertNotIn("Microsoft\\Windows\\Start Menu\\Programs", ps_text)
+
+    @unittest.skipUnless(shutil.which("node"), "node is required for the headless DOM test")
+    def test_hover_card_shows_aligned_limits_and_cleans_up(self) -> None:
+        js_code = ui_payload.build_injection_js()
+        harness = f"const JS_CODE = {json.dumps(js_code)};\n" + r"""
+const vm = require("node:vm");
+const assert = require("node:assert/strict");
+
+const byId = new Map();
+const PILL = "agy-live-quota-pill", CARD = PILL + "-card";
+const rect = { top: 4, bottom: 28, left: 900, right: 1200, height: 24, width: 300 };
+const append = (el) => { byId.set(el.id, el); };
+const makeEl = () => ({
+  id: "", style: {}, innerHTML: "", title: "", offsetWidth: 340,
+  getBoundingClientRect: () => rect,
+  remove() { if (byId.get(this.id) === this) byId.delete(this.id); },
+});
+const barEl = { appendChild: append, getBoundingClientRect: () => ({ top: 0, height: 30, width: 1200 }) };
+let observerCb = null;
+const document = {
+  head: { appendChild() {} }, body: { appendChild: append },
+  getElementById: (id) => byId.get(id) || null,
+  createElement: makeEl,
+  querySelector(sel) {
+    if (sel === '[data-testid="title-menu-bar"]') return barEl;
+    if (sel.includes("model-selector-trigger")) return { getAttribute: () => "Select model, current: Claude Opus 5.5", innerText: "" };
+    return null;
+  },
+  querySelectorAll: () => [],
+};
+const inMin = (m) => new Date(Date.now() + m * 60000 + 5000).toISOString();
+const quota = { groups: [
+  { displayName: "Gemini Models", description: "Gemini 4 Neon", buckets: [
+    { window: "weekly", remainingFraction: 0, resetTime: inMin(219), description: "You have hit your weekly limit, upgrade" },
+    { window: "5h", remainingFraction: 0.41, resetTime: inMin(200), disabled: true },
+  ] },
+  { displayName: "Claude and GPT models", description: "Claude Opus 5.5", buckets: [
+    { window: "weekly", remainingFraction: 0.5, resetTime: inMin(6 * 1440 + 23 * 60) },
+    { window: "5h", remainingFraction: 0, resetTime: inMin(292) },
+  ] },
+  { displayName: "<b>New</b> group", buckets: [{ window: "weekly", remainingFraction: 1 }] },
+] };
+const now = Date.now();
+const window = {
+  innerWidth: 1200, __APP_CONFIG__: { csrfToken: "t" },
+  __AGY_UPDATE_NOTICE__: "Update <available>",
+  // Both 5h buckets were draining fast, but neither may produce a pace warning now
+  __AGY_QUOTA_STATE__: { history: { g5h: [{ t: now - 600000, pct: 90 }], c5h: [{ t: now - 600000, pct: 40 }] } },
+};
+const stalePill = makeEl(); stalePill.id = PILL; append(stalePill);
+const staleCard = makeEl(); staleCard.id = CARD; append(staleCard);
+const sandbox = {
+  window, document, Date, console,
+  MutationObserver: class { constructor(cb) { observerCb = cb; } observe() {} disconnect() {} },
+  requestAnimationFrame() { return 1; }, cancelAnimationFrame() {},
+  setInterval() { return 1; }, clearInterval() {}, setTimeout() { return 1; },
+  fetch: async () => ({ ok: true, json: async () => ({ response: quota }) }),
+  Array, String, Math, Boolean, JSON, Promise, Number, Object, Error,
+};
+(async () => {
+  assert.equal(vm.runInNewContext(JS_CODE, sandbox), "OK");
+  for (let i = 0; i < 6; i++) await new Promise(r => setImmediate(r));
+  const pill = byId.get(PILL);
+  assert.notEqual(pill, stalePill, "re-injection must drop handlers of the previous payload");
+  assert.equal(byId.has(CARD), false, "card only exists while hovering");
+  assert.ok(pill.innerHTML.includes("3:39h"), "weekly countdown under a day uses hours: " + pill.innerHTML);
+  assert.equal(pill.title, "", "native tooltip must not overlap the card");
+
+  pill.onmouseenter();
+  const card = byId.get(CARD);
+  const html = card.innerHTML;
+  assert.ok(html.indexOf("Claude / GPT") < html.indexOf("Gemini"), "active group comes first");
+  assert.equal(html.match(/>active</g).length, 1);
+  for (const text of ["4h 52m", "6d 23h", "3h 39m", "Update &lt;available&gt;", "&lt;b&gt;New&lt;/b&gt; group"]) {
+    assert.ok(html.includes(text), text + " missing in " + html);
+  }
+  assert.ok(!/upgrade|Runs out|NaN|undefined|<b>/.test(html), html);
+  assert.equal(html.match(/opacity:0\.4/g).length, 1, "only the 5h row of the exhausted week is dimmed");
+  assert.equal(card.style.left, "852px", "card stays inside the window");
+
+  pill.onmouseleave();
+  assert.equal(byId.has(CARD), false);
+
+  vm.runInNewContext(JS_CODE, sandbox);
+  assert.ok(byId.get(PILL).innerHTML.includes("3:39h"), "re-injection must not blank the badge while fetching");
+
+  byId.get(PILL).onmouseenter();
+  byId.delete(PILL);
+  observerCb();
+  assert.equal(byId.has(CARD), false, "card must not outlive the badge");
+})().catch((e) => { console.error(e); process.exit(1); });
+"""
+        proc = _run_node(harness)
+        self.assertEqual(proc.returncode, 0, proc.stderr + proc.stdout)
 
     @unittest.skipUnless(shutil.which("node"), "node is required for the headless DOM test")
     def test_fallback_model_detection_ignores_non_model_pro_words(self) -> None:
@@ -1492,15 +1587,15 @@ const flush = async () => { for (let i = 0; i < 6; i++) await new Promise(r => s
 (async () => {
   assert.equal(vm.runInNewContext(JS_CODE, sandbox), "OK");
   await flush();
-  assert.ok(badge.title.includes("Active Model Group: Unknown"), badge.title);
+  assert.equal(sandbox.window.__AGY_QUOTA_STATE__.activeGroup, "");
 
   buttons = [{ innerText: "Gemini 3 Pro" }];
   intervals[1].fn();
-  assert.ok(badge.title.includes("Active Model Group: gemini"), badge.title);
+  assert.equal(sandbox.window.__AGY_QUOTA_STATE__.activeGroup, "gemini");
 
   buttons = [{ innerText: "GPT-OSS 120B" }];
   intervals[1].fn();
-  assert.ok(badge.title.includes("Active Model Group: claude"), badge.title);
+  assert.equal(sandbox.window.__AGY_QUOTA_STATE__.activeGroup, "claude");
 })().catch((e) => { console.error(e); process.exit(1); });
 """
         proc = _run_node(harness)
