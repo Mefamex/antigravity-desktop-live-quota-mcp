@@ -175,7 +175,8 @@ def _extract_from_logs(logs_dir: Path | None = None) -> tuple[list[int], str]:
             port = int(m.group(1))
             if port not in ports:
                 ports.append(port)
-            if not token and m.group(2):
+            # Antigravity 2.39+ masks the token in its logs ("#t=REDACTED")
+            if not token and m.group(2) and m.group(2) != "REDACTED":
                 token = m.group(2)
     return (ports, token)
 
@@ -232,6 +233,11 @@ def _discover_server_processes_and_ports() -> tuple[list[tuple[int, str]], dict[
     except (subprocess.SubprocessError, OSError):
         ss_out = ""
     return (processes, _parse_ss_listening_ports(ss_out))
+
+
+def is_language_server_running() -> bool:
+    """True if a `language_server` process exists, even if its access token is unavailable."""
+    return bool(_discover_server_processes_and_ports()[0])
 
 
 def discover_language_servers() -> list[LanguageServerEndpoint]:

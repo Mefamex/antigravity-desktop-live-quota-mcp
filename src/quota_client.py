@@ -17,7 +17,7 @@ import urllib.request
 from typing import Any
 
 import config
-from src.discovery import discover_language_servers
+from src.discovery import discover_language_servers, is_language_server_running
 from src.logger import get_logger
 from src.models import BucketQuota, GroupQuota, QuotaReport
 
@@ -208,12 +208,21 @@ def fetch_live_quota(force_refresh: bool = False) -> QuotaReport:
         raw_data = _call_rpc_single(port, scheme, token, force_refresh=effective_force_refresh)
         if raw_data is not None:
             return _parse_quota_response(raw_data)
-        with _CACHE_LOCK:
-            if _CACHED_ENDPOINT == cached:
-                _CACHED_ENDPOINT = None
 
     endpoints = discover_language_servers()
     if not endpoints:
+        # Keep the cached endpoint: with the window closed its token cannot be read
+        # again, and the failed call may only have been a network outage.
+        if is_language_server_running():
+            error = (
+                "Antigravity is running, but its access token is unavailable. "
+                "Open an Antigravity Desktop window (with CDP enabled) and try again."
+            )
+        else:
+            error = "No running Antigravity Desktop language_server was found."
+            with _CACHE_LOCK:
+                if _CACHED_ENDPOINT == cached:
+                    _CACHED_ENDPOINT = None
         return QuotaReport(
             ok=False,
             gemini_weekly_pct=0,
@@ -221,8 +230,12 @@ def fetch_live_quota(force_refresh: bool = False) -> QuotaReport:
             claude_weekly_pct=0,
             claude_5h_pct=0,
             argon_weekly_pct=None,
-            error="No running Antigravity language_server process found.",
+            error=error,
         )
+
+    with _CACHE_LOCK:
+        if _CACHED_ENDPOINT == cached:
+            _CACHED_ENDPOINT = None
 
     for ep in endpoints:
         for port in ep.ports:

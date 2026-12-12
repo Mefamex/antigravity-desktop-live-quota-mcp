@@ -24,7 +24,7 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 import config
-from src import cdp_client, quota_client, scratch_cleaner
+from src import cdp_client, discovery, quota_client, scratch_cleaner
 
 
 def _build_server_text_frame(text: str) -> bytes:
@@ -253,6 +253,29 @@ class TestQuotaParserDefensiveness(unittest.TestCase):
         self.assertEqual(bucket.display_name, "")
         self.assertEqual(bucket.reset_time, "")
         self.assertEqual(bucket.description, "")
+
+
+class TestTokenUnavailableWithoutWindow(unittest.TestCase):
+    def test_masked_log_token_is_ignored(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            (Path(tmp) / "main.log").write_text(
+                "Loading Hub window URL: https://127.0.0.1:42002/#t=REDACTED\n", encoding="utf-8"
+            )
+            self.assertEqual(discovery._extract_from_logs(Path(tmp)), ([42002], ""))
+
+    def test_closed_window_is_explained_and_keeps_cached_endpoint(self) -> None:
+        cached = (1234, 51234, "https", "tok")
+        for running, text, kept in ((True, "Open an Antigravity Desktop window", cached),
+                                    (False, "No running Antigravity", None)):
+            with self.subTest(running=running), \
+                    patch.object(quota_client, "_CACHED_ENDPOINT", cached), \
+                    patch.object(quota_client, "_call_rpc_single", return_value=None), \
+                    patch.object(quota_client, "discover_language_servers", return_value=[]), \
+                    patch.object(quota_client, "is_language_server_running", return_value=running):
+                report = quota_client.fetch_live_quota()
+                self.assertFalse(report.ok)
+                self.assertIn(text, report.error)
+                self.assertEqual(quota_client._CACHED_ENDPOINT, kept)
 
 
 if __name__ == "__main__":
