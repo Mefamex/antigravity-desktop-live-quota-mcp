@@ -16,6 +16,7 @@ import json
 import os
 import socket
 import struct
+import time
 from typing import Any
 from urllib.parse import urlparse
 
@@ -179,7 +180,8 @@ def cdp_evaluate(
 
         header_lines = header_bytes.decode("iso-8859-1", errors="replace").split("\r\n")
         status_line = header_lines[0] if header_lines else ""
-        if " 101" not in status_line:
+        status_parts = status_line.split(" ", 2)
+        if len(status_parts) < 2 or not status_parts[0].upper().startswith("HTTP/") or status_parts[1] != "101":
             raise ConnectionError("CDP WebSocket did not return 101 Switching Protocols.")
 
         headers: dict[str, str] = {}
@@ -202,11 +204,16 @@ def cdp_evaluate(
         }
         _send_ws_text_frame(sock, json.dumps(message))
 
+        deadline = time.monotonic() + max(float(config.NETWORK_TIMEOUT_SEC) * 2.0, 2.0)
         try:
             while True:
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
+                    raise TimeoutError("Timed out waiting for CDP Runtime.evaluate response.")
+                sock.settimeout(remaining)
                 raw_msg = _recv_ws_text_frame(sock, leftover)
                 data = json.loads(raw_msg)
-                if data.get("id") == req_id:
+                if isinstance(data, dict) and data.get("id") == req_id:
                     return data
         finally:
             try:

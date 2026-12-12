@@ -1,0 +1,201 @@
+"""
+Hardening & edge-case regression tests for scratch cleaner symlink safety,
+CDP WebSocket deadline / HTTP 101 validation, and defensive quota parsing.
+"""
+
+from __future__ import annotations
+
+import base64
+import json
+import os
+import socket
+import struct
+import sys
+import tempfile
+import threading
+import time
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+ROOT = Path(__file__).resolve().parent.parent
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+import config
+from src import cdp_client, quota_client, scratch_cleaner
+
+
+def _build_server_text_frame(text: str) -> bytes:
+    payload = text.encode("utf-8")
+    length = len(payload)
+    header = bytearray([0x81])
+    if length <= 125:
+        header.append(length)
+    elif length <= 65535:
+        header.append(126)
+        header.extend(struct.pack("!H", length))
+    else:
+        header.append(127)
+        header.extend(struct.pack("!Q", length))
+    return bytes(header) + payload
+
+
+class TestScratchCleanerSymlinkSafety(unittest.TestCase):
+    def test_clean_scratch_deletes_real_files_and_skips_symlinked_entries(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            brain = tmp_path / "brain"
+            session = brain / "conv-1"
+            scratch = session / "scratch"
+            nested = scratch / "sub"
+            nested.mkdir(parents=True)
+            real_file = nested / "temp.txt"
+            real_file.write_text("hello", encoding="utf-8")
+
+            outside = tmp_path / "outside_secret.txt"
+            outside.write_text("keep me", encoding="utf-8")
+
+            # Also create a fake symlinked file path and patch Path.is_symlink for it
+            # so this test verifies symlink skipping even on Windows without SeCreateSymbolicLinkPrivilege.
+            guarded_file = scratch / "linked_secret.txt"
+            guarded_file.write_text("do not delete", encoding="utf-8")
+            orig_is_symlink = Path.is_symlink
+
+            def fake_is_symlink(p: Path) -> bool:
+                if p == guarded_file:
+                    return True
+                return orig_is_symlink(p)
+
+            with patch.object(Path, "is_symlink", fake_is_symlink):
+                res = scratch_cleaner.clean_scratch_cache(brain_dir=brain, older_than_hours=0.0, dry_run=False)
+
+            self.assertTrue(res["ok"], res)
+            self.assertEqual(res["deleted_files_count"], 1)
+            self.assertFalse(real_file.exists())
+            self.assertFalse(nested.exists())
+            self.assertTrue(guarded_file.exists())
+            self.assertTrue(outside.exists())
+
+
+class TestCdpClientHardening(unittest.TestCase):
+    def test_cdp_evaluate_rejects_non_101_status_containing_101_in_reason(self) -> None:
+        srv = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        srv.bind(("127.0.0.1", 0))
+        port = srv.getsockname()[1]
+        srv.listen(1)
+
+        def handle() -> None:
+            try:
+                conn, _ = srv.accept()
+                with conn:
+                    conn.recv(4096)
+                    conn.sendall(
+                        b"HTTP/1.1 200 OK 101\r\n"
+                        b"Sec-WebSocket-Accept: dummy\r\n\r\n"
+                    )
+            finally:
+                srv.close()
+
+        t = threading.Thread(target=handle, daemon=True)
+        t.start()
+        try:
+            with self.assertRaises(ConnectionError):
+                cdp_client.cdp_evaluate(f"ws://127.0.0.1:{port}/devtools/page/1", "1+1")
+        finally:
+            t.join(timeout=3)
+
+    def test_cdp_evaluate_enforces_total_deadline_under_event_flood(self) -> None:
+        srv = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        srv.bind(("127.0.0.1", 0))
+        port = srv.getsockname()[1]
+        srv.listen(1)
+        stop = threading.Event()
+
+        def handle() -> None:
+            try:
+                conn, _ = srv.accept()
+                with conn:
+                    req = conn.recv(4096).decode("iso-8859-1", errors="ignore")
+                    ws_key = ""
+                    for line in req.split("\r\n"):
+                        if line.lower().startswith("sec-websocket-key:"):
+                            ws_key = line.split(":", 1)[1].strip()
+                    accept = cdp_client._compute_ws_accept(ws_key)
+                    conn.sendall(
+                        (
+                            "HTTP/1.1 101 Switching Protocols\r\n"
+                            "Upgrade: websocket\r\n"
+                            "Connection: Upgrade\r\n"
+                            f"Sec-WebSocket-Accept: {accept}\r\n\r\n"
+                        ).encode("ascii")
+                    )
+                    conn.recv(4096)
+                    event_frame = _build_server_text_frame(json.dumps({"method": "Runtime.consoleAPICalled"}))
+                    while not stop.is_set():
+                        try:
+                            conn.sendall(event_frame)
+                        except OSError:
+                            break
+                        time.sleep(0.05)
+            finally:
+                srv.close()
+
+        t = threading.Thread(target=handle, daemon=True)
+        t.start()
+        try:
+            with patch.object(config, "NETWORK_TIMEOUT_SEC", 0.2):
+                start = time.monotonic()
+                with self.assertRaises((TimeoutError, socket.timeout)):
+                    cdp_client.cdp_evaluate(f"ws://127.0.0.1:{port}/devtools/page/1", "1+1")
+                elapsed = time.monotonic() - start
+            self.assertLess(elapsed, 4.0)
+        finally:
+            stop.set()
+            t.join(timeout=3)
+
+
+class TestQuotaParserDefensiveness(unittest.TestCase):
+    def test_parse_quota_response_handles_nulls_nan_and_out_of_range(self) -> None:
+        raw = {
+            "response": {
+                "groups": [
+                    None,
+                    {
+                        "displayName": "Gemini Models",
+                        "description": None,
+                        "buckets": [
+                            None,
+                            {"bucketId": "g-w", "window": "weekly", "remainingFraction": None},
+                            {"bucketId": "g-5h", "window": "5h", "remainingFraction": -0.25},
+                        ],
+                    },
+                    {
+                        "displayName": "Claude and GPT models",
+                        "buckets": [
+                            {"bucketId": "c-w", "window": "weekly", "remainingFraction": float("nan")},
+                            {"bucketId": "c-5h", "window": "5h", "remainingFraction": 1.75},
+                        ],
+                    },
+                    {
+                        "displayName": "Malformed",
+                        "buckets": None,
+                    },
+                ]
+            }
+        }
+        report = quota_client._parse_quota_response(raw)
+        self.assertTrue(report.ok)
+        self.assertEqual(report.gemini_weekly_pct, 100)
+        self.assertEqual(report.gemini_5h_pct, 0)
+        self.assertEqual(report.claude_weekly_pct, 100)
+        self.assertEqual(report.claude_5h_pct, 100)
+
+    def test_parse_quota_response_handles_non_dict_response(self) -> None:
+        report = quota_client._parse_quota_response({"response": None})
+        self.assertTrue(report.ok)
+        self.assertEqual(report.groups, [])
+
+
+if __name__ == "__main__":
+    unittest.main()

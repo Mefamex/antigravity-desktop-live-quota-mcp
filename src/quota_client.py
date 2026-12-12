@@ -9,6 +9,7 @@ a `QuotaReport`.
 from __future__ import annotations
 
 import json
+import math
 import ssl
 import threading
 import time
@@ -70,10 +71,27 @@ def _call_rpc_endpoint(port: int, csrf_token: str, force_refresh: bool = False) 
     return None
 
 
+def _safe_remaining_fraction(raw_val: Any) -> float:
+    """Converts `remainingFraction` to a finite float clamped to [0.0, 1.0]."""
+    if isinstance(raw_val, bool) or raw_val is None:
+        return 1.0
+    try:
+        val = float(raw_val)
+    except (TypeError, ValueError):
+        return 1.0
+    if not math.isfinite(val):
+        return 1.0
+    return max(0.0, min(1.0, val))
+
+
 def _parse_quota_response(raw_data: dict[str, Any]) -> QuotaReport:
     """Parses the raw RPC response into a QuotaReport object."""
-    resp_obj = raw_data.get("response", {})
-    raw_groups = resp_obj.get("groups", [])
+    resp_obj = raw_data.get("response")
+    if not isinstance(resp_obj, dict):
+        resp_obj = {}
+    raw_groups = resp_obj.get("groups")
+    if not isinstance(raw_groups, list):
+        raw_groups = []
 
     parsed_groups: list[GroupQuota] = []
     gemini_weekly = 100
@@ -83,14 +101,22 @@ def _parse_quota_response(raw_data: dict[str, Any]) -> QuotaReport:
     argon_weekly: int | None = None
 
     for g in raw_groups:
-        g_name = str(g.get("displayName", ""))
-        g_desc = str(g.get("description", ""))
+        if not isinstance(g, dict):
+            continue
+        g_name = str(g.get("displayName") or "")
+        g_desc = str(g.get("description") or "")
         parsed_buckets: list[BucketQuota] = []
 
-        for b in g.get("buckets", []):
-            frac = float(b.get("remainingFraction", 1.0))
+        raw_buckets = g.get("buckets")
+        if not isinstance(raw_buckets, list):
+            raw_buckets = []
+
+        for b in raw_buckets:
+            if not isinstance(b, dict):
+                continue
+            frac = _safe_remaining_fraction(b.get("remainingFraction", 1.0))
             pct = int(round(frac * 100))
-            window = str(b.get("window", ""))
+            window = str(b.get("window") or "")
             bucket = BucketQuota(
                 bucket_id=str(b.get("bucketId", "")),
                 display_name=str(b.get("displayName", "")),
