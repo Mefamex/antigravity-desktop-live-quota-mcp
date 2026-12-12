@@ -4,6 +4,14 @@
 
 ---
 
+### [2026-12-13 01:22] - 43. v1.10.0 Tek Tık Hibrit Güncelleme (Git + ZIP), Linux/Windows Sertleştirme ve Hover Kart İyileştirmeleri (PR #15, #16)
+- **Tek tık güncelleme arayüzü (`src/ui_payload.py`, PR #15 + #16):** Rozette `↑` göstergesi, oturum başına 1 kez 5 sn baloncuk ve hover kartta **Click to Update** düğmesi eklendi. Etkileşimsiz kartta `pointer-events: none` ve anında kapanma korunurken, güncelleme düğmesi varken `320 ms` kısa hover köprüsü, 20 sn `localUpdatePending` zaman aşımı, `card.onfocusout`, `in_progress` kilidi, `updated` sonrası `↑`/notice temizliği ve İngilizce çekirdek (`"update live-quota"`) sağlandı.
+- **Git + ZIP hibrit güncelleme çekirdeği (`src/self_update.py`, `src/mcp_stdio.py`):** Hem `.git` kurulumlarında güvenli `git fetch origin main` + `git merge --ff-only` (dal/dirty/diverged korumalı) hem de Git dışı ZIP kurulumlarında HTTPS/redirect/path-traversal (`..`/`%2e%2e`), Zip-Slip/symlink/boyut limitli, POSIX `+x` izin korumalı atomik `os.replace` + rollback akışı birleştirildi. Eşzamanlı çağrıların aktif `"updating"` durumunu ezmesi önlendi.
+- **Linux & Windows uyumluluk (`src/self_update.py`, `src/ui_watcher.py`, `src/update_check.py`, `main.py`):** Windows `CREATE_NO_WINDOW | CREATE_NEW_PROCESS_GROUP` düzeltmesi, `WindowsApps` stub filtresi, Linux `os.execv` öncesi `logging.shutdown()`, `SIGTERM` sırasında respawn engeli ve shutdown'da update worker `join(5s)` eklendi. `check_js` + `poll_req_js` tek CDP gidiş-dönüşünde birleştirildi; 1.5 sn hızlı döngü yalnızca aktif `"updating"` sırasında çalışır; `maybe_notify_update()` başarısız backend'de 5 sn'lik tekrar döngüsüne girmeyecek şekilde korundu.
+- **Doğrulama:** 3 bağımsız alt ajan incelemesi (Güvenlik, Linux/Windows Çapraz Platform, UI/UX) + `make verify` (`114` birim testi + `8/8` entegrasyon aşaması) + `verify_all.py --strict-cdp` -> `ALL_OK` (`v1.10.0`).
+
+---
+
 ### [2026-12-13 00:15] - 42. v1.9.2 Kart Yaşam Döngüsü, Klavye Desteği ve Kurulum/Log Güvenliği (PR #13, #14)
 - **Arka planda kalan sorgu döngüsü (`src/ui_payload.py`, PR #13):** Tıklama yenilemesi sürerken yeniden enjeksiyon olursa eski kopya temizlenemeyen bir döngü başlatıyordu; artık `state.active` denetleniyor.
 - **Kart (`src/ui_payload.py`, PR #13):** Pencereye sığmazsa yukarı açılıyor veya sınırlanıyor, pencere odağı kaybolunca kapanıyor; bozuk `remainingFraction` değerleri `NaN%` göstermiyor. Rozet klavyeyle kullanılabiliyor (Tab, Enter/Space, Escape) ve `aria-label` taşıyor.

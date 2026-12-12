@@ -240,13 +240,14 @@ def main() -> int:
 
     # Default: MCP Stdio Server + Background UI Watcher with Leader Election
     leader_lock = LeaderLock()
-    watcher = UIWatcherThread(lock=leader_lock)
-    if args.watch_only:
-        watcher._watch_only = True
+    watcher = UIWatcherThread(lock=leader_lock, watch_only=args.watch_only)
     stop_event = threading.Event()
+    shutdown_by_signal = False
 
     def _graceful_shutdown(signum: int, _frame: Any) -> None:
+        nonlocal shutdown_by_signal
         log.info(f"Signal received ({signum}), shutting down cleanly...")
+        shutdown_by_signal = True
         stop_event.set()
         watcher.stop()
         if not args.watch_only:
@@ -266,7 +267,7 @@ def main() -> int:
     finally:
         stop_event.set()
         watcher.stop()
-        if args.watch_only and getattr(watcher, "restart_requested", False):
+        if args.watch_only and not shutdown_by_signal and getattr(watcher, "restart_requested", False):
             respawn_watch_only_daemon(lock=leader_lock)
 
     return 0

@@ -46,6 +46,7 @@ class _StateDirMixin:
         for p in self._patches:
             p.start()
         getattr(update_check, "_MEM_STATE", {}).clear()
+        getattr(update_check, "_FAILED_NOTIFY_VERSIONS", set()).clear()
 
     def tearDown(self) -> None:
         for p in self._patches:
@@ -172,9 +173,9 @@ class TestUpdateSurfacing(_StateDirMixin, unittest.TestCase):
     def test_injection_js_reads_update_notice(self) -> None:
         js = ui_payload.build_injection_js()
         self.assertIn("window.__AGY_UPDATE_NOTICE__", js)
-        self.assertIn("escapeHtml(window.__AGY_UPDATE_NOTICE__)", js)
+        self.assertIn("escapeHtml(noticeText)", js)
 
-    def _run_one_loop(self, is_leader: bool, inject_result: dict | None = None) -> tuple[MagicMock, MagicMock]:
+    def _run_one_loop(self, is_leader: bool, inject_result: dict | None = None) -> tuple[MagicMock, MagicMock, MagicMock]:
         fake_lock = MagicMock()
         fake_lock.try_acquire.return_value = is_leader
         watcher = ui_watcher.UIWatcherThread(lock=fake_lock)
@@ -188,13 +189,15 @@ class TestUpdateSurfacing(_StateDirMixin, unittest.TestCase):
                 patch.object(config, "ENABLE_DESKTOP_NOTIFICATIONS", False), \
                 patch.object(ui_watcher, "inject_into_all_windows", return_value=inject_result or {"ok": True}) as inject, \
                 patch.object(ui_watcher, "check_for_update", return_value=state) as check, \
+                patch.object(ui_watcher, "maybe_notify_update", return_value=False) as notify, \
                 patch.object(watcher._stop_event, "wait", side_effect=stop_on_wait):
             watcher.run()
-        return inject, check
+        return inject, check, notify
 
     def test_watcher_runs_update_check_as_leader(self) -> None:
-        inject, check = self._run_one_loop(is_leader=True)
+        inject, check, notify = self._run_one_loop(is_leader=True)
         check.assert_called_once_with()
+        notify.assert_called_once()
         self.assertEqual(
             inject.call_args.kwargs.get("update_notice"),
             'Update available: v9.0.0 (ask your agent: "update live-quota")',
@@ -205,8 +208,9 @@ class TestUpdateSurfacing(_StateDirMixin, unittest.TestCase):
         )
 
     def test_watcher_standby_skips_update_check(self) -> None:
-        inject, check = self._run_one_loop(is_leader=False)
+        inject, check, notify = self._run_one_loop(is_leader=False)
         check.assert_not_called()
+        notify.assert_not_called()
         inject.assert_not_called()
 
     def test_watcher_triggers_shared_update_core_on_ui_signal_and_baselines_failover(self) -> None:
@@ -220,8 +224,17 @@ class TestUpdateSurfacing(_StateDirMixin, unittest.TestCase):
         self.assertTrue(watcher._detect_new_update_request({"win-a": 2, "win-b": 1}))
         # Repeating same seqs must NOT re-trigger
         self.assertFalse(watcher._detect_new_update_request({"win-a": 2, "win-b": 1}))
+        # Page reload (Ctrl+R) resets seq to 0 on same page_key; next click (0 -> 1) MUST trigger
+        self.assertFalse(watcher._detect_new_update_request({"win-a": 0, "win-b": 1}))
+        self.assertTrue(watcher._detect_new_update_request({"win-a": 1, "win-b": 1}))
 
-    def _capture_wait_timeout(self, inject_result: dict) -> float:
+    def _capture_wait_timeout(
+        self,
+        inject_result: dict,
+        *,
+        update_available: bool = False,
+        update_op_state: str = "idle",
+    ) -> float:
         fake_lock = MagicMock()
         fake_lock.try_acquire.return_value = True
         watcher = ui_watcher.UIWatcherThread(lock=fake_lock)
@@ -232,12 +245,18 @@ class TestUpdateSurfacing(_StateDirMixin, unittest.TestCase):
             watcher._stop_event.set()
             return True
 
-        state = {"latest_version": None, "update_available": False, "last_check_ts": 1.0}
+        state = {
+            "latest_version": "9.0.0" if update_available else None,
+            "update_available": update_available,
+            "last_check_ts": 1.0,
+        }
         with patch.object(config, "UI_Injection_Enabled", True), \
                 patch.object(config, "ENABLE_DESKTOP_NOTIFICATIONS", False), \
                 patch.object(config, "WATCHER_CHECK_INTERVAL_SEC", 5), \
                 patch.object(ui_watcher, "inject_into_all_windows", return_value=inject_result), \
                 patch.object(ui_watcher, "check_for_update", return_value=state), \
+                patch.object(ui_watcher, "maybe_notify_update", return_value=False), \
+                patch.object(ui_watcher, "get_update_operation_status", return_value={"state": update_op_state, "message": ""}), \
                 patch.object(watcher._stop_event, "wait", side_effect=stop_on_wait):
             watcher.run()
         return waits[0]
@@ -249,11 +268,35 @@ class TestUpdateSurfacing(_StateDirMixin, unittest.TestCase):
     def test_watcher_uses_normal_interval_when_cdp_active_or_disabled(self) -> None:
         self.assertEqual(self._capture_wait_timeout({"ok": True}), 5.0)
         self.assertEqual(
+            self._capture_wait_timeout({"ok": True}, update_available=True, update_op_state="idle"),
+            5.0,
+        )
+        self.assertEqual(
+            self._capture_wait_timeout({"ok": True}, update_available=True, update_op_state="updating"),
+            1.5,
+        )
+        self.assertEqual(
             self._capture_wait_timeout(
                 {"ok": False, "diagnostics": {"reason": "cdp_disabled_in_antigravity_2_33"}}
             ),
             5.0,
         )
+
+    def test_inject_uses_single_cdp_roundtrip_for_badge_check_and_update_seq(self) -> None:
+        pages = [{"id": "win-1", "title": "Antigravity", "webSocketDebuggerUrl": "ws://127.0.0.1:9222/page/1"}]
+        combined_payload = json.dumps({"s": ui_payload.BADGE_CHECK_ACTIVE, "q": 3})
+        with patch.object(ui_watcher, "discover_cdp_page_targets", return_value=pages), \
+                patch.object(ui_watcher, "cdp_evaluate", return_value={"result": {"result": {"value": combined_payload}}}) as eval_mock:
+            res = ui_watcher.inject_into_all_windows(
+                force=False,
+                update_notice="Update available: v9.0.0",
+                update_info={"available": True, "version": "9.0.0"},
+                update_status={"state": "idle", "message": ""},
+            )
+        self.assertTrue(res["ok"])
+        self.assertEqual(res["already_active_count"], 1)
+        self.assertEqual(res["update_request_seqs"], {"win-1": 3})
+        eval_mock.assert_called_once()
 
     def test_reinject_badge_keeps_update_notice(self) -> None:
         self.state_path.write_text(json.dumps({"latest_version": "9.0.0", "last_check_ts": 5.0}), encoding="utf-8")
@@ -276,6 +319,13 @@ class TestUpdateSurfacing(_StateDirMixin, unittest.TestCase):
         self.assertEqual(status["latest_version"], "9.0.0")
         self.assertTrue(status["update_available"])
         self.assertTrue(status["update_check_enabled"])
+
+
+def _git(cwd: Path, *args: str) -> str:
+    env = dict(os.environ, GIT_AUTHOR_NAME="t", GIT_AUTHOR_EMAIL="t@example.invalid",
+               GIT_COMMITTER_NAME="t", GIT_COMMITTER_EMAIL="t@example.invalid")
+    return subprocess.run(["git", *args], cwd=cwd, env=env, check=True,
+                          capture_output=True, text=True).stdout.strip()
 
 
 def _write_version(repo: Path, version: str) -> None:
@@ -313,13 +363,120 @@ class TestSelfUpdate(_StateDirMixin, unittest.TestCase):
         self_update.set_update_operation_status("idle", "", None)
         super().tearDown()
 
-    def test_refuses_when_git_repo_present_and_advises_git_pull(self) -> None:
-        (self.install_dir / ".git").mkdir()
-        result = self_update.run_self_update(repo_dir=self.install_dir, auto_reload=False)
-        self.assertFalse(result["ok"])
-        self.assertEqual(result["status"], "git_repo")
-        self.assertIn("git pull", result["message"].lower())
-        self.assertEqual(self_update.read_version_from_disk(self.install_dir), "1.0.0")
+    def _make_git_clone(self) -> tuple[Path, Path, Path]:
+        base = Path(self._tmp.name) / "git_env"
+        base.mkdir(exist_ok=True)
+        origin = base / "origin.git"
+        seed = base / "seed"
+        clone = base / "clone"
+        _git(base, "init", "-q", "--bare", "-b", "main", str(origin))
+        seed.mkdir()
+        _git(seed, "init", "-q", "-b", "main")
+        _write_version(seed, "1.0.0")
+        _git(seed, "add", "config.py")
+        _git(seed, "commit", "-q", "-m", "v1.0.0")
+        _git(seed, "remote", "add", "origin", str(origin))
+        _git(seed, "push", "-q", "origin", "main")
+        _git(base, "clone", "-q", str(origin), str(clone))
+        return origin, seed, clone
+
+    @unittest.skipIf(shutil.which("git") is None, "git not installed")
+    def test_git_fast_forward_update_and_guards(self) -> None:
+        origin, seed, clone = self._make_git_clone()
+
+        # Publish v1.1.0 to origin/main
+        _write_version(seed, "1.1.0")
+        _git(seed, "commit", "-q", "-am", "v1.1.0")
+        _git(seed, "push", "-q", "origin", "main")
+
+        # Local tracked edit must be refused without overwriting
+        _write_version(clone, "1.0.0-local")
+        dirty_res = self_update.run_self_update(repo_dir=clone, auto_reload=False)
+        self.assertFalse(dirty_res["ok"])
+        self.assertEqual(dirty_res["status"], "refused")
+        self.assertIn("config.py", dirty_res["message"])
+        _git(clone, "checkout", "--", "config.py")
+
+        # Non-main branch must be refused
+        _git(clone, "checkout", "-q", "-b", "feature")
+        branch_res = self_update.run_self_update(repo_dir=clone, auto_reload=False)
+        self.assertEqual(branch_res["status"], "refused")
+        self.assertIn("main", branch_res["message"])
+        _git(clone, "checkout", "-q", "main")
+
+        # Clean main fast-forwards cleanly
+        with patch.object(self_update, "reload_service_after_update",
+                          return_value={"ui_reinjected": True, "restart_daemon": False}) as reload_mock:
+            ok_res = self_update.run_self_update(repo_dir=clone, auto_reload=True)
+        self.assertTrue(ok_res["ok"], ok_res)
+        self.assertEqual(ok_res["status"], "updated")
+        self.assertEqual(ok_res["old_version"], "1.0.0")
+        self.assertEqual(ok_res["new_version"], "1.1.0")
+        self.assertIn("v1.1.0", ok_res["commits"])
+        self.assertTrue(ok_res["reloaded"])
+        reload_mock.assert_called_once()
+
+        # Already up to date
+        up_res = self_update.run_self_update(repo_dir=clone, auto_reload=False)
+        self.assertTrue(up_res["ok"])
+        self.assertEqual(up_res["status"], "up_to_date")
+
+        # Diverged history reports diverged, while unreachable origin with stale FETCH_HEAD reports error
+        _write_version(seed, "1.2.0")
+        _git(seed, "commit", "-q", "-am", "v1.2.0")
+        _git(seed, "push", "-q", "origin", "main")
+        (clone / "local.txt").write_text("x", encoding="utf-8")
+        _git(clone, "add", "local.txt")
+        _git(clone, "commit", "-q", "-m", "local work")
+        div_res = self_update.run_self_update(repo_dir=clone, auto_reload=False)
+        self.assertEqual(div_res["status"], "diverged")
+        self.assertIn("git reset --hard origin/main", div_res["message"])
+
+        _git(clone, "remote", "set-url", "origin", str(origin) + "-missing")
+        err_res = self_update.run_self_update(repo_dir=clone, auto_reload=False)
+        self.assertEqual(err_res["status"], "error")
+        self.assertNotIn("reset --hard", err_res["message"])
+
+    def test_git_never_reads_mcp_stdin_or_prompts(self) -> None:
+        ok = MagicMock(returncode=0, stdout="main\n", stderr="")
+        with patch.object(self_update.subprocess, "run", return_value=ok) as run, \
+                patch.dict(os.environ, {}, clear=False):
+            os.environ.pop("GIT_SSH_COMMAND", None)
+            self_update._git(self.install_dir, "rev-parse", "--abbrev-ref", "HEAD")
+        kwargs = run.call_args.kwargs
+        self.assertIs(kwargs.get("stdin"), subprocess.DEVNULL)
+        self.assertEqual(kwargs["env"]["GIT_TERMINAL_PROMPT"], "0")
+        self.assertIn("BatchMode=yes", kwargs["env"]["GIT_SSH_COMMAND"])
+        self.assertEqual(kwargs["env"]["GCM_INTERACTIVE"], "never")
+
+    @unittest.skipIf(os.name == "nt", "POSIX executable bits are Linux/macOS-only")
+    def test_posix_executable_bits_preserved_on_zip_update(self) -> None:
+        import stat as stat_mod
+        import zipfile
+
+        # Existing install.sh is executable; archive has main.py with 0755 and install.sh with external_attr=0
+        install_sh = self.install_dir / "install.sh"
+        install_sh.write_text("#!/bin/sh\necho old\n", encoding="utf-8")
+        os.chmod(install_sh, 0o755)
+
+        zip_path = Path(self._tmp.name) / "v2.0.0-perms.zip"
+        prefix = "Mefamex-antigravity-desktop-live-quota-mcp-abc123/"
+        with zipfile.ZipFile(zip_path, "w") as zf:
+            zf.writestr(prefix + "config.py", 'SERVER_VERSION: str = "2.0.0"\n')
+            main_info = zipfile.ZipInfo(prefix + "main.py")
+            main_info.external_attr = (0o100755 << 16)
+            zf.writestr(main_info, "#!/usr/bin/env python3\nprint('ok')\n")
+            zf.writestr(prefix + "install.sh", "#!/bin/sh\necho new\n")
+            zf.writestr(prefix + "src/__init__.py", "")
+
+        with tempfile.TemporaryDirectory() as staging:
+            staged_root = self_update._safe_extract_release_zip(zip_path, Path(staging))
+            self_update._apply_staged_release(self.install_dir, staged_root)
+
+        main_mode = stat_mod.S_IMODE((self.install_dir / "main.py").stat().st_mode)
+        sh_mode = stat_mod.S_IMODE((self.install_dir / "install.sh").stat().st_mode)
+        self.assertTrue(bool(main_mode & 0o100), f"main.py lost +x: {oct(main_mode)}")
+        self.assertTrue(bool(sh_mode & 0o100), f"install.sh lost +x: {oct(sh_mode)}")
 
     def test_release_update_downloads_applies_and_reloads_ui_only(self) -> None:
         zip_path = Path(self._tmp.name) / "v2.0.0.zip"
@@ -333,7 +490,7 @@ class TestSelfUpdate(_StateDirMixin, unittest.TestCase):
             "_fetch_latest_release_info",
             return_value=("2.0.0", "https://api.github.com/repos/Mefamex/antigravity-desktop-live-quota-mcp/zipball/v2.0.0"),
         ), patch.object(self_update, "_download_release_archive", side_effect=fake_download), \
-                patch.object(self_update, "reload_service_after_update", return_value={"ui_reinjected": True, "daemon_restarted": False}) as reload_mock:
+                patch.object(self_update, "reload_service_after_update", return_value={"ui_reinjected": True, "restart_daemon": False}) as reload_mock:
             result = self_update.run_self_update(repo_dir=self.install_dir, auto_reload=True)
 
         self.assertTrue(result["ok"], result)
@@ -365,6 +522,10 @@ class TestSelfUpdate(_StateDirMixin, unittest.TestCase):
             self_update._validate_download_url("https://github.com/otheruser/otherrepo/archive/v2.0.0.zip")
         with self.assertRaises(self_update._UpdateError):
             self_update._validate_download_url("https://user:pass@api.github.com/repos/Mefamex/antigravity-desktop-live-quota-mcp/zipball/v2.0.0")
+        with self.assertRaises(self_update._UpdateError):
+            self_update._validate_download_url("https://github.com/Mefamex/antigravity-desktop-live-quota-mcp/../../evil/repo/archive/v2.0.0.zip")
+        with self.assertRaises(self_update._UpdateError):
+            self_update._validate_download_url("https://github.com/Mefamex/antigravity-desktop-live-quota-mcp/%2e%2e/%2e%2e/evil/repo/archive/v2.0.0.zip")
 
         bad_zip = Path(self._tmp.name) / "evil.zip"
         _make_release_zip(bad_zip, "2.0.0", extra_entries={"Mefamex-antigravity-desktop-live-quota-mcp-abc123/sub/../../escape.txt": "pwned"})
@@ -410,6 +571,7 @@ class TestSelfUpdate(_StateDirMixin, unittest.TestCase):
         self.assertFalse(st["update_available"])
 
     def test_concurrent_update_is_locked(self) -> None:
+        self_update.set_update_operation_status("updating", "Downloading v2.0.0...", "2.0.0")
         self_update._UPDATE_THREAD_LOCK.acquire()
         try:
             result = self_update.run_self_update(repo_dir=self.install_dir, auto_reload=False)
@@ -417,6 +579,8 @@ class TestSelfUpdate(_StateDirMixin, unittest.TestCase):
             self_update._UPDATE_THREAD_LOCK.release()
         self.assertFalse(result["ok"])
         self.assertEqual(result["status"], "in_progress")
+        # Concurrent caller must not clobber the active "updating" status
+        self.assertEqual(self_update.get_update_operation_status()["state"], "updating")
 
     def test_check_only_changes_nothing(self) -> None:
         with patch.object(self_update, "check_for_update",
@@ -448,7 +612,7 @@ class TestSelfUpdate(_StateDirMixin, unittest.TestCase):
 
     def test_mcp_update_server_schema_and_dispatch(self) -> None:
         tool = next(t for t in mcp_stdio.TOOLS_SCHEMA if t["name"] == "update_server")
-        self.assertIn("agy-live-quota'yı güncelle", tool["description"])
+        self.assertIn("live-quota güncelle", tool["description"])
         self.assertIn("Only call when the user explicitly asks", tool["description"])
         self.assertEqual(tool["inputSchema"]["properties"]["check_only"]["default"], False)
         self.assertFalse(tool["annotations"]["readOnlyHint"])

@@ -71,6 +71,11 @@
 ### v1.9.2 Odak Kararı (PR #13)
 1. **Kart `onfocus` ile değil `:focus-visible` ile açılır (`src/ui_payload.py`):** Rozet `tabIndex=0` olunca fare tıklaması odağı rozete taşır; pencereye dönüldüğünde tarayıcı `focus` olayını yeniden tetikler ve kart fare üzerinde değilken açılır. `onmousedown` içindeki `preventDefault()` odağı sohbet kutusunda tutar; kaldırılırsa tıklamadan sonra Space/Enter yazmak yerine kotayı yeniler.
 
+### v1.10.0 Tek Tık Hibrit Güncelleme & Linux/UX Kararları (PR #15 + Düzeltmeler)
+1. **Git + ZIP Hibrit Çekirdek (`src/self_update.py`):** PR #15'te eklenen güvenli tek tık güncelleme UI akışı (parametresiz `window.__AGY_UPDATE_REQUEST_SEQ__` sinyali + failover baseline + thread/process kilidi) hem `.git` kurulumlarında mevcut güvenli `git fetch` + `merge --ff-only` yolunu hem de Git dışı ZIP kurulumlarında allowlist'li HTTPS release arşivini (Zip-Slip/symlink/boyut limitli, POSIX `+x` izin korumalı, atomik `os.replace` + rollback) destekleyecek şekilde birleştirildi.
+2. **Tek CDP Gidiş-Dönüşü ve Boşta Düşük Yük (`src/ui_watcher.py`):** Güncelleme varken her pencerede 2 ayrı WebSocket bağlantısı (`check_js` + `poll_req_js`) açmak yerine tek `cdp_evaluate` çağrısında JSON ile ikisi birden okunur; 1.5 sn hızlı döngü yalnızca aktif güncelleme (`state == "updating"`) sırasında çalışır, boşta 5 sn korunur. `--no-cdp` kullanıcıları için `maybe_notify_update()` korundu.
+3. **Etkileşimli/Etkileşimsiz Hover Kartı Ayrımı (`src/ui_payload.py`):** Güncelleme butonu yokken kart `pointer-events: none` kalır ve `mouseleave`'de anında kapanır; buton varken `pointer-events: auto` ve `320 ms` kısa hover köprüsü kullanılır (3.5 sn ekranda asılı kalıp tıklamaları engellemez). Tüm UI metinleri İngilizce çekirdek kuralına uygun tutuldu (`"update live-quota"`).
+
 ---
 
 ## 2. Denenip Vazgeçilen Yollar (Discarded Approaches)

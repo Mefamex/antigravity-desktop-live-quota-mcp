@@ -32,7 +32,7 @@ make install   # then fully restart Antigravity Desktop once
 | **License**  | MIT                                                          |
 | **Stack**    | Python 3.10–3.15, pure standard library (zero dependencies)  |
 | **Platform** | Linux (Arch, Ubuntu, Wayland/X11) & Windows 11               |
-| **Status**   | 🧪 Active / Beta (v1.9.2 - Linux & Windows 11)               |
+| **Status**   | 🧪 Active / Beta (v1.10.0 - Linux & Windows 11)              |
 
 ---
 
@@ -152,11 +152,16 @@ Add this entry to the `"mcpServers"` block in `~/.gemini/config/mcp_config.json`
 ```
 
 ### Updating
-The server checks GitHub once a day for a new release. When one exists, you get a desktop notification and an extra line in the hover card. To update, just ask your AI agent:
+The server checks GitHub once a day for a new release (never downloads or modifies files automatically). When a newer release exists, you get a desktop notification, a subtle `↑` indicator on the badge, a one-time 5-second bubble, and a **Click to Update** button inside the hover card. You can also ask your AI agent:
 
 > update live-quota
 
-The agent calls the `update_server` tool, which runs a safe `git pull --ff-only` (it refuses and changes nothing if the folder is not a git checkout, is not on `main`, or has local edits). Then restart Antigravity Desktop. Manual alternative: `git pull` in the repo folder, then restart Antigravity Desktop. Turn the check off with `AGY_UPDATE_CHECK=false`.
+Both **Click to Update** and the `update_server` MCP tool share the same guarded Python update core (`src/self_update.py`):
+- **Git checkouts:** runs a safe `git fetch origin main` + `git merge --ff-only` (refuses without changing anything if not on `main`, if tracked files have local edits, or if history has diverged).
+- **Non-Git (ZIP) installations:** downloads the official GitHub release archive over HTTPS with strict host/redirect/size/Zip-Slip checks, atomic file replacement, POSIX `+x` preservation, and automatic rollback on failure.
+- **No app restart forced:** refreshes the live UI badge immediately (and restarts only our own `--watch-only` daemon if running). In MCP stdio mode, restart Antigravity Desktop when convenient so the MCP server process loads the new Python code.
+
+Manual alternative: `git pull` in the repo folder. Turn off update checks with `AGY_UPDATE_CHECK=false`.
 
 > **Updating from v1.7.0 fails?** The published history was rewritten once on 2026-12-11 (v1.8.0), so clones from the v1.7.0 period cannot fast-forward. If you have no commits of your own, run this once in the repo folder (it discards local changes), then restart Antigravity Desktop:
 > ```bash

@@ -4,8 +4,8 @@
 
 | Version | Supported          |
 | ------- | ------------------ |
-| 1.9.x   | :white_check_mark: |
-| < 1.9   | :x:                |
+| 1.10.x  | :white_check_mark: |
+| < 1.10  | :x:                |
 
 ## Local CDP Security Trade-off
 
@@ -29,9 +29,14 @@ With `AGY_UI_INJECTION_ENABLED=false`, CDP UI badge injection is disabled while 
 
 ## Outbound Network Requests
 
-The server sends no quota data, tokens or telemetry anywhere. Its only outbound request is an anonymous `GET https://api.github.com/repos/Mefamex/antigravity-desktop-live-quota-mcp/releases/latest`, at most once a day, from the leader process, with a generic `User-Agent` (`antigravity-desktop-live-quota-mcp/<version>`). Set `AGY_UPDATE_CHECK=false` to disable it.
+The server sends no quota data, tokens or telemetry anywhere. Its only automatic outbound request is an anonymous `GET https://api.github.com/repos/Mefamex/antigravity-desktop-live-quota-mcp/releases/latest`, at most once a day, from the leader process, with a generic `User-Agent` (`antigravity-desktop-live-quota-mcp/<version>`). Set `AGY_UPDATE_CHECK=false` to disable it.
 
-The `update_server` MCP tool runs `git pull --ff-only origin main` only when an agent calls it on the user's request. It refuses, changing nothing, when the install is not a git checkout, is not on `main`, has local edits in tracked files, or contains commits that are not on `origin/main`.
+On explicit user action (clicking **Click to Update** in the hover card or asking an AI agent to call `update_server`), the shared Python update core (`src/self_update.py`) runs with in-process and cross-process locking (`UPDATE_LOCK_PATH`) and accepts no URL, version, or command arguments from JS/UI:
+
+- **Git checkouts (`.git` present):** runs a guarded `git fetch origin main` + `git merge --ff-only FETCH_HEAD`. It refuses, changing nothing, if not on `main`, if tracked files have local edits, or if local commits have diverged from `origin/main`.
+- **Non-Git (ZIP) installations:** downloads the official GitHub release zipball strictly over HTTPS (port 443, no userinfo) from allowlisted hosts (`api.github.com`, `github.com`, `codeload.github.com`) scoped to this repository, with redirect validation, 25 MiB compressed / 50 MiB extracted / 2000-entry caps, Zip-Slip and symlink rejection, POSIX executable-bit preservation, atomic file-by-file `os.replace`, and automatic rollback on failure.
+
+Updates never close or restart Antigravity Desktop; they refresh the injected UI badge (and respawn only our own `--watch-only` daemon when applicable).
 
 ## Local Filesystem Safety
 

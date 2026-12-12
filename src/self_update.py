@@ -7,8 +7,9 @@ Single shared Python core backing both the UI "Click to Update" button and the
 Security & Safety Invariants:
 - Never runs automatically in the background; executes only on explicit user action.
 - Accepts NO URL, version, or shell command arguments from UI/JS callers.
-- Protects local Git working copies: if `.git` exists in `repo_dir`, refuses to
-  overwrite files and instructs the user to update with `git pull`.
+- Supports both Git checkouts (safe fast-forward `git fetch` + `git merge --ff-only`
+  on clean `main` with diverged-history detection) and ZIP installations (hardened
+  HTTPS GitHub release archive download with atomic replace and rollback).
 - Enforces both in-process (`threading.Lock`) and cross-process file locking so
   concurrent UI/MCP triggers or double-clicks cannot race.
 - Downloads release archives strictly over HTTPS (port 443, no userinfo) from
@@ -23,6 +24,7 @@ Security & Safety Invariants:
 from __future__ import annotations
 
 import json
+import logging
 import os
 import re
 import shutil
@@ -36,7 +38,7 @@ import urllib.request
 import zipfile
 from pathlib import Path
 from typing import Any
-from urllib.parse import urlparse
+from urllib.parse import unquote, urlparse
 
 try:
     import fcntl
@@ -55,7 +57,9 @@ from src.update_check import check_for_update, is_newer, parse_version
 
 log = get_logger("self-update")
 
+_GIT_TIMEOUT_SEC = 60.0
 _VERSION_LINE_RE = re.compile(r'^SERVER_VERSION\s*:\s*str\s*=\s*"([^"]+)"', re.MULTILINE)
+_RESTART_HINT = "Please restart Antigravity Desktop to load the new version."
 _STARTUP_VBS_NAME = "antigravity-live-quota-mcp.vbs"
 _REPO_SLUG = "mefamex/antigravity-desktop-live-quota-mcp"
 _ALLOWED_DOWNLOAD_HOSTS = frozenset({"api.github.com", "github.com", "codeload.github.com"})
@@ -78,6 +82,49 @@ _OPERATION_STATUS: dict[str, Any] = {
 
 class _UpdateError(Exception):
     pass
+
+
+class _GitError(Exception):
+    pass
+
+
+def _git(repo_dir: Path, *args: str) -> str:
+    kwargs: dict[str, Any] = {}
+    if sys.platform == "win32":
+        kwargs["creationflags"] = int(getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000))
+    # Never let git (or ssh / credential helpers it spawns) read the MCP JSON-RPC
+    # stdin pipe or wait for an interactive prompt.
+    env = dict(os.environ, GIT_TERMINAL_PROMPT="0", GCM_INTERACTIVE="never")
+    env.setdefault("GIT_SSH_COMMAND", "ssh -o BatchMode=yes")
+    try:
+        proc = subprocess.run(
+            ["git", *args],
+            cwd=str(repo_dir),
+            stdin=subprocess.DEVNULL,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=_GIT_TIMEOUT_SEC,
+            env=env,
+            **kwargs,
+        )
+    except FileNotFoundError as exc:
+        raise _GitError("git is not installed or not on PATH.") from exc
+    except subprocess.TimeoutExpired as exc:
+        raise _GitError(f"git {' '.join(args)} timed out after {int(_GIT_TIMEOUT_SEC)} s.") from exc
+    if proc.returncode != 0:
+        detail = (proc.stderr or proc.stdout or "").strip()
+        raise _GitError(f"git {' '.join(args)} failed: {detail}")
+    return proc.stdout.strip()
+
+
+def _has_diverged(repo_dir: Path) -> bool:
+    """True if HEAD has commits that the just-fetched upstream `main` does not contain."""
+    try:
+        return int(_git(repo_dir, "rev-list", "--count", "FETCH_HEAD..HEAD")) > 0
+    except (_GitError, ValueError):
+        return False
 
 
 def get_update_operation_status() -> dict[str, Any]:
@@ -110,6 +157,7 @@ def _result(
     message: str,
     old: str | None,
     new: str | None = None,
+    commits: str | None = None,
     reloaded: bool = False,
     restart_daemon: bool = False,
 ) -> dict[str, Any]:
@@ -119,6 +167,7 @@ def _result(
         "message": message,
         "old_version": old,
         "new_version": new,
+        "commits": commits,
         "reloaded": reloaded,
         "restart_daemon": restart_daemon,
     }
@@ -128,15 +177,13 @@ def _resolve_pythonw_path() -> str | None:
     """Returns `pythonw.exe` next to the active `sys.executable` when available on Windows."""
     if sys.platform != "win32":
         return None
-    try:
-        candidate = Path(sys.executable).with_name("pythonw.exe")
-        if candidate.is_file():
-            return str(candidate)
-        resolved = Path(sys.executable).resolve().with_name("pythonw.exe")
-        if resolved.is_file():
-            return str(resolved)
-    except OSError:
-        pass
+    for base in (Path(sys.executable).resolve(), Path(sys.executable)):
+        try:
+            candidate = base.with_name("pythonw.exe")
+            if candidate.is_file() and "windowsapps" not in str(candidate).lower():
+                return str(candidate)
+        except OSError:
+            continue
     return None
 
 
@@ -188,7 +235,7 @@ class _CrossProcessUpdateLock:
     def acquire(self) -> bool:
         try:
             self._path.parent.mkdir(parents=True, exist_ok=True)
-            self._fp = open(self._path, "a+", encoding="utf-8")
+            self._fp = open(self._path, "a+b")
             if fcntl is not None:
                 fcntl.flock(self._fp.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
             elif msvcrt is not None:
@@ -236,7 +283,13 @@ def _validate_download_url(url: str) -> str:
         raise _UpdateError("Refusing URL containing credentials.")
     if parsed.port not in (None, 443):
         raise _UpdateError(f"Refusing non-standard HTTPS port: {parsed.port}")
-    path_lower = (parsed.path or "").lower()
+    raw_path = parsed.path or ""
+    decoded_path = unquote(raw_path)
+    if "\\" in raw_path or "\\" in decoded_path or any(ord(ch) < 32 for ch in decoded_path):
+        raise _UpdateError(f"Refusing unsafe characters in URL path: {raw_path!r}")
+    if ".." in decoded_path.split("/"):
+        raise _UpdateError(f"Refusing path traversal in URL path: {raw_path!r}")
+    path_lower = decoded_path.lower()
     allowed_prefixes = (
         f"/repos/{_REPO_SLUG}/",
         f"/{_REPO_SLUG}/",
@@ -380,7 +433,7 @@ def _safe_extract_release_zip(zip_path: Path, staging_dir: Path) -> Path:
             except ValueError as exc:
                 raise _UpdateError(f"Zip-Slip path rejected: {info.filename!r}") from exc
 
-            if info.is_dir() or raw_name.endswith("/"):
+            if info.is_dir() or raw_name.endswith("/") or unix_mode == 0o040000:
                 dest_path.mkdir(parents=True, exist_ok=True)
             else:
                 if info.file_size > _MAX_EXTRACTED_BYTES:
@@ -395,6 +448,14 @@ def _safe_extract_release_zip(zip_path: Path, staging_dir: Path) -> Path:
                         if total_extracted > _MAX_EXTRACTED_BYTES:
                             raise _UpdateError("Release archive exceeds 50 MiB decompressed size limit.")
                         dst_f.write(chunk)
+                # Preserve safe executable bits from POSIX ZIP entries (strip SUID/SGID/world-write).
+                if os.name != "nt":
+                    unix_perm = (info.external_attr >> 16) & 0o755
+                    if unix_perm & 0o100:
+                        try:
+                            os.chmod(dest_path, unix_perm | 0o600)
+                        except OSError:
+                            pass
 
     for required in _REQUIRED_RELEASE_ENTRIES:
         if not (extracted_root / required).exists():
@@ -413,12 +474,19 @@ def _atomic_copy_file(src: Path, dst: Path) -> None:
             shutil.copyfileobj(in_f, out_f)
         try:
             shutil.copymode(src, tmp_path)
+            # On POSIX, if the staged file has no +x (e.g. ZIP with external_attr=0)
+            # but the existing target is executable, preserve its execute bits.
+            if os.name != "nt" and dst.exists() and not dst.is_symlink():
+                src_mode = stat_mod.S_IMODE(src.stat().st_mode)
+                dst_exec = stat_mod.S_IMODE(dst.stat().st_mode) & 0o111
+                if not (src_mode & 0o111) and dst_exec:
+                    os.chmod(tmp_path, (src_mode | dst_exec) & 0o755)
         except OSError:
             pass
         last_err: OSError | None = None
         for attempt in range(5):
             try:
-                if dst.exists() and not dst.is_symlink():
+                if sys.platform == "win32" and dst.exists() and not dst.is_symlink():
                     try:
                         os.chmod(dst, stat_mod.S_IWRITE | stat_mod.S_IREAD)
                     except OSError:
@@ -427,7 +495,8 @@ def _atomic_copy_file(src: Path, dst: Path) -> None:
                 return
             except PermissionError as exc:
                 last_err = exc
-                time.sleep(0.08 * (attempt + 1))
+                if attempt < 4:
+                    time.sleep(0.08 * (attempt + 1))
         assert last_err is not None
         raise last_err
     except Exception:
@@ -445,6 +514,7 @@ def _apply_staged_release(repo_dir: Path, staged_root: Path) -> None:
     Preserves `.git`, `.venv`, `venv`, `.env`, and any non-overlapping user files.
     """
     backup_dir = Path(tempfile.mkdtemp(prefix="agy-update-backup-"))
+    resolved_repo = repo_dir.resolve()
     replaced_files: list[Path] = []
     added_files: list[Path] = []
     rollback_failed = False
@@ -457,14 +527,23 @@ def _apply_staged_release(repo_dir: Path, staged_root: Path) -> None:
             if rel.parts and rel.parts[0].lower() in _PRESERVED_ROOT_NAMES:
                 continue
             target = repo_dir / rel
-            if target.exists() or target.is_symlink():
+            if target.is_symlink():
+                raise _UpdateError(f"Refusing to overwrite symlink in install directory: {rel}")
+            resolved_parent = target.parent.resolve()
+            try:
+                resolved_parent.relative_to(resolved_repo)
+            except ValueError as exc:
+                raise _UpdateError(f"Refusing write outside install directory via symlinked parent: {rel}") from exc
+            existed = target.exists()
+            if existed:
                 backup_target = backup_dir / rel
                 backup_target.parent.mkdir(parents=True, exist_ok=True)
                 shutil.copy2(target, backup_target)
+            _atomic_copy_file(src_file, target)
+            if existed:
                 replaced_files.append(rel)
             else:
                 added_files.append(rel)
-            _atomic_copy_file(src_file, target)
     except Exception as exc:
         log.warning(f"Release apply failed, rolling back: {exc}")
         for rel in added_files:
@@ -480,6 +559,9 @@ def _apply_staged_release(repo_dir: Path, staged_root: Path) -> None:
                 rollback_failed = True
         if rollback_failed:
             log.warning(f"Partial rollback; backup preserved at {backup_dir}")
+            raise _UpdateError(
+                f"Failed to apply update (partial rollback; backup preserved at {backup_dir}): {exc}"
+            ) from exc
         raise _UpdateError(f"Failed to apply update (rolled back): {exc}") from exc
     finally:
         if not rollback_failed:
@@ -543,7 +625,7 @@ def respawn_watch_only_daemon(repo_dir: Path = config.REPO_ROOT, lock: LeaderLoc
         py_exec = _resolve_pythonw_path() or sys.executable
         spawn_argv = [py_exec, "-B", str(main_py), "--watch-only"]
         flags = int(getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000)) | int(
-            getattr(subprocess, "DETACHED_PROCESS", 0x00000008)
+            getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0x00000200)
         )
         try:
             subprocess.Popen(
@@ -560,10 +642,142 @@ def respawn_watch_only_daemon(repo_dir: Path = config.REPO_ROOT, lock: LeaderLoc
             log.warning(f"Failed to respawn --watch-only daemon: {exc}")
             return False
     try:
+        logging.shutdown()
         os.execv(sys.executable, [sys.executable, "-B", str(main_py), "--watch-only"])
     except OSError as exc:
         log.warning(f"Failed to execv --watch-only daemon: {exc}")
         return False
+
+
+def _finalize_successful_update(
+    repo_dir: Path,
+    old_version: str,
+    new_version: str | None,
+    *,
+    commits: str | None = None,
+    watch_only: bool = False,
+    auto_reload: bool = True,
+) -> dict[str, Any]:
+    """Refreshes launchers/UI after an update and builds the standardized result dict."""
+    launcher = _refresh_windows_startup_launcher(repo_dir)
+
+    reloaded = False
+    restart_daemon = False
+    if auto_reload:
+        set_update_operation_status("updated", f"Updated to v{new_version}. Reloading UI...", new_version)
+        reload_info = reload_service_after_update(repo_dir=repo_dir, watch_only=watch_only)
+        reloaded = bool(reload_info.get("ui_reinjected"))
+        restart_daemon = bool(reload_info.get("restart_daemon"))
+
+    msg = f"Updated v{old_version} -> v{new_version}."
+    if reloaded and restart_daemon:
+        msg += " Live Quota UI and background watcher reloaded automatically (Antigravity Desktop was not restarted)."
+    elif restart_daemon:
+        msg += " Background watcher will restart automatically with the new version."
+    elif reloaded:
+        msg += (
+            " Live Quota UI reloaded automatically. "
+            "Restart Antigravity Desktop when convenient so the MCP server loads the new Python code."
+        )
+    else:
+        msg += f" {_RESTART_HINT}"
+
+    if launcher:
+        msg += " The Windows startup launcher was refreshed too."
+    if not restart_daemon:
+        holder_pid = LeaderLock().read_holder_pid()
+        if holder_pid is not None and holder_pid != os.getpid():
+            msg += (
+                f" Note: an existing background watcher (PID {holder_pid}) still holds the UI leader lock; "
+                "restart it so the updated watcher takes over."
+            )
+
+    set_update_operation_status("updated", msg, new_version)
+    log.info(
+        f"Self update complete: {old_version} -> {new_version} "
+        f"(reloaded={reloaded}, restart_daemon={restart_daemon})"
+    )
+    return _result(
+        True,
+        "updated",
+        msg,
+        old_version,
+        new_version,
+        commits=commits,
+        reloaded=reloaded,
+        restart_daemon=restart_daemon,
+    )
+
+
+def _run_git_update(
+    repo_dir: Path,
+    old_version: str,
+    *,
+    watch_only: bool = False,
+    auto_reload: bool = True,
+) -> dict[str, Any]:
+    """Updates a local Git checkout via guarded `git fetch origin main` + `git merge --ff-only`."""
+    set_update_operation_status("updating", "Checking Git repository...", None)
+    fetched = False
+    try:
+        branch = _git(repo_dir, "rev-parse", "--abbrev-ref", "HEAD")
+        if branch != "main":
+            msg = (
+                f"The checkout is on branch '{branch}', not 'main'. "
+                "Switch with 'git checkout main' and try again."
+            )
+            set_update_operation_status("refused", msg, None)
+            return _result(False, "refused", msg, old_version)
+        dirty = _git(repo_dir, "status", "--porcelain", "--untracked-files=no")
+        if dirty:
+            files = ", ".join(line.split(maxsplit=1)[-1] for line in dirty.splitlines() if line.strip())
+            msg = (
+                f"Local changes in tracked files would be overwritten: {files}. "
+                "Commit, stash or revert them, then try again. Nothing was changed."
+            )
+            set_update_operation_status("refused", msg, None)
+            return _result(False, "refused", msg, old_version)
+        head_before = _git(repo_dir, "rev-parse", "HEAD")
+        set_update_operation_status("updating", "Fetching latest main...", None)
+        _git(repo_dir, "fetch", "origin", "main")
+        fetched = True
+        set_update_operation_status("updating", "Applying fast-forward update...", None)
+        _git(repo_dir, "merge", "--ff-only", "FETCH_HEAD")
+        head_after = _git(repo_dir, "rev-parse", "HEAD")
+    except _GitError as exc:
+        log.warning(f"Self update failed: {exc}")
+        if fetched and _has_diverged(repo_dir):
+            msg = (
+                "Nothing was changed: this checkout contains commits that are not on origin/main, so it cannot "
+                "be fast-forwarded. The published history was rewritten once on 2026-12-11 (v1.8.0), so a "
+                "clone from the v1.7.0 period needs this one-time step. If you have no commits of your own, run "
+                f"'git fetch origin' and then 'git reset --hard origin/main' in {repo_dir}; "
+                "otherwise rebase your commits onto origin/main first."
+            )
+            set_update_operation_status("diverged", msg, None)
+            return _result(False, "diverged", msg, old_version)
+        msg = f"Update failed, nothing was changed: {exc}"
+        set_update_operation_status("error", msg, None)
+        return _result(False, "error", msg, old_version)
+
+    if head_after == head_before:
+        msg = f"Already up to date (v{old_version})."
+        set_update_operation_status("up_to_date", msg, old_version)
+        return _result(True, "up_to_date", msg, old_version, old_version)
+
+    try:
+        commits = _git(repo_dir, "log", "--oneline", f"{head_before}..{head_after}")
+    except _GitError:
+        commits = None
+    new_version = read_version_from_disk(repo_dir) or old_version
+    return _finalize_successful_update(
+        repo_dir,
+        old_version,
+        new_version,
+        commits=commits,
+        watch_only=watch_only,
+        auto_reload=auto_reload,
+    )
 
 
 def run_self_update(
@@ -578,10 +792,12 @@ def run_self_update(
     Single shared update core for both UI ("Click to Update") and MCP (`update_server`).
 
     - With `check_only=True`: checks GitHub for a newer version without changing files.
-    - Refuses with `status="git_repo"` when `repo_dir` is a local Git working copy (`.git`).
     - Serializes concurrent invocations across threads and processes (`status="in_progress"`).
-    - Downloads and safely applies the latest GitHub release archive, then refreshes
-      the UI injection (and requests a clean restart of only our `--watch-only` daemon).
+    - For Git checkouts (`.git` present): runs a guarded fast-forward `git fetch` + `merge --ff-only`
+      on clean `main` without overwriting local edits.
+    - For non-Git (ZIP) installations: downloads and safely applies the latest GitHub release archive
+      with atomic replace and rollback.
+    - Refreshes the UI injection (and requests a clean restart of only our `--watch-only` daemon).
     """
     old_version = read_version_from_disk(repo_dir) or config.SERVER_VERSION
 
@@ -598,24 +814,22 @@ def run_self_update(
 
     if not _UPDATE_THREAD_LOCK.acquire(blocking=False):
         msg = "An update is already in progress."
-        set_update_operation_status("in_progress", msg, None)
         return _result(False, "in_progress", msg, old_version)
 
     proc_lock = _CrossProcessUpdateLock()
     if not proc_lock.acquire():
         _UPDATE_THREAD_LOCK.release()
         msg = "An update is already in progress in another process."
-        set_update_operation_status("in_progress", msg, None)
         return _result(False, "in_progress", msg, old_version)
 
     try:
         if (repo_dir / ".git").exists():
-            msg = (
-                "This installation is a local Git repository. Automatic file overwrite is "
-                "disabled to protect your workspace; update manually with 'git pull'."
+            return _run_git_update(
+                repo_dir,
+                old_version,
+                watch_only=watch_only,
+                auto_reload=auto_reload,
             )
-            set_update_operation_status("git_repo", msg, None)
-            return _result(False, "git_repo", msg, old_version)
 
         set_update_operation_status("updating", "Checking latest release...", None)
         latest_version, zipball_url = _fetch_latest_release_info()
@@ -639,22 +853,13 @@ def run_self_update(
             _apply_staged_release(repo_dir, staged_root)
 
         new_version = read_version_from_disk(repo_dir) or latest_version
-        _refresh_windows_startup_launcher(repo_dir)
-
-        reloaded = False
-        restart_daemon = False
-        if auto_reload:
-            set_update_operation_status("updated", f"Updated to v{new_version}. Reloading UI...", new_version)
-            reload_info = reload_service_after_update(repo_dir=repo_dir, watch_only=watch_only)
-            reloaded = bool(reload_info.get("ui_reinjected"))
-            restart_daemon = bool(reload_info.get("restart_daemon"))
-
-        msg = f"Updated v{old_version} -> v{new_version}."
-        if reloaded:
-            msg += " Live Quota UI reloaded automatically (Antigravity Desktop was not restarted)."
-        set_update_operation_status("updated", msg, new_version)
-        log.info(f"Self update complete: {old_version} -> {new_version} (reloaded={reloaded}, restart_daemon={restart_daemon})")
-        return _result(True, "updated", msg, old_version, new_version, reloaded=reloaded, restart_daemon=restart_daemon)
+        return _finalize_successful_update(
+            repo_dir,
+            old_version,
+            new_version,
+            watch_only=watch_only,
+            auto_reload=auto_reload,
+        )
 
     except _UpdateError as exc:
         msg = f"Update failed: {exc}"

@@ -32,6 +32,8 @@ UPDATE_PHRASE = "update live-quota"
 # In-process copy of the last state this process wrote. Used together with the file
 # so throttling and notify-once still hold when the state file cannot be written.
 _MEM_STATE: dict[str, Any] = {}
+_FAILED_NOTIFY_VERSIONS: set[str] = set()
+_MAX_TAG_METADATA_BYTES = 1 * 1024 * 1024
 
 
 def parse_version(text: str) -> tuple[int, int, int] | None:
@@ -125,7 +127,10 @@ def _fetch_latest_tag() -> str | None:
     )
     try:
         with urllib.request.urlopen(req, timeout=config.UPDATE_CHECK_TIMEOUT_SEC) as resp:
-            data = json.loads(resp.read().decode("utf-8", errors="replace"))
+            raw_bytes = resp.read(_MAX_TAG_METADATA_BYTES + 1)
+            if len(raw_bytes) > _MAX_TAG_METADATA_BYTES:
+                return None
+            data = json.loads(raw_bytes.decode("utf-8", errors="replace"))
     except Exception as exc:  # network, HTTP 403 rate limit, bad JSON: all silent
         log.debug(f"Update check failed: {exc}")
         return None
@@ -143,9 +148,10 @@ def check_for_update(now: float | None = None, force: bool = False) -> dict[str,
         return {"latest_version": None, "update_available": False, "last_check_ts": 0.0}
 
     now = time.time() if now is None else now
-    last = _public_state(raw)["last_check_ts"]
+    pub = _public_state(raw)
+    last = pub["last_check_ts"]
     if not force and last and (now - last) < config.UPDATE_CHECK_INTERVAL_SEC:
-        return _public_state(raw)
+        return pub
 
     tag = _fetch_latest_tag()
     raw["last_check_ts"] = now
@@ -171,11 +177,13 @@ def maybe_notify_update(state: dict[str, Any]) -> bool:
     if not config.ENABLE_DESKTOP_NOTIFICATIONS:
         return False
     raw = _read_raw_state()
-    if raw.get("notified_version") == latest:
+    if raw.get("notified_version") == latest or latest in _FAILED_NOTIFY_VERSIONS:
         return False
     message = f'Live Quota v{latest} is available. Ask your AI agent: "{UPDATE_PHRASE}".'
     sent = send_desktop_notification("Live Quota update available", message, urgency="normal", icon="software-update-available")
     if sent:
         raw["notified_version"] = latest
         _write_raw_state(raw)
+    else:
+        _FAILED_NOTIFY_VERSIONS.add(latest)
     return sent

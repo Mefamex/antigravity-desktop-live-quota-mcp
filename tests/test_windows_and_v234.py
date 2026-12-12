@@ -989,7 +989,7 @@ class TestAuditFindingsFixes(unittest.TestCase):
 
         created: list[_InstantWatcher] = []
 
-        def _make_watcher(lock: object) -> _InstantWatcher:
+        def _make_watcher(lock: object, **_kwargs: object) -> _InstantWatcher:
             w = _InstantWatcher(lock)
             created.append(w)
             return w
@@ -1531,19 +1531,10 @@ const sandbox = {
   assert.ok(!/upgrade|Runs out|NaN|undefined|<b>/.test(html), html);
   assert.equal(html.match(/opacity:0\.4/g).length, 1, "only the 5h row of the exhausted week is dimmed");
   assert.equal(card.style.left, "852px", "card stays inside the window");
+  assert.equal(card.style.pointerEvents, "none", "non-interactive card does not block clicks");
 
   pill.onmouseleave();
-  assert.equal(byId.has(CARD), true, "card stays open briefly after mouseleave");
-  const hideEntry = Array.from(timeouts.values()).find(t => t.ms >= 3000 && t.ms <= 5000);
-  assert.ok(hideEntry, "hide timer must be between 3s and 5s");
-  // Re-entering badge cancels hide timer so card stays open
-  pill.onmouseenter();
-  assert.equal(timeouts.size, 0, "re-entering badge must cancel pending hide timer");
-  assert.equal(byId.has(CARD), true);
-  // Leaving again and letting the timer expire closes the card
-  pill.onmouseleave();
-  for (const t of Array.from(timeouts.values())) t.fn();
-  assert.equal(byId.has(CARD), false);
+  assert.equal(byId.has(CARD), false, "non-interactive card closes immediately on mouseleave");
 
   vm.runInNewContext(JS_CODE, sandbox);
   assert.ok(byId.get(PILL).innerHTML.includes("3:39h"), "re-injection must not blank the badge while fetching");
