@@ -1434,6 +1434,229 @@ vm.runInNewContext({json.dumps(js_code)}, ctx);
         proc = _run_node(harness)
         self.assertEqual(proc.returncode, 0, proc.stderr + proc.stdout)
 
+    def test_env_int_clamps_minimum_intervals(self) -> None:
+        with patch.dict(os.environ, {"AGY_TEST_MIN_INT": "0"}):
+            self.assertEqual(config._env_int("AGY_TEST_MIN_INT", 5, min_value=1), 1)
+            self.assertEqual(config._env_int("AGY_TEST_MIN_INT", 5), 0)
+        with patch.dict(os.environ, {"AGY_TEST_MIN_INT": "²"}):
+            self.assertEqual(config._env_int("AGY_TEST_MIN_INT", 5, min_value=1), 5)
+
+    def test_windows_cdp_scripts_include_common_start_menu(self) -> None:
+        for script_name in ("enable-cdp.ps1", "disable-cdp.ps1"):
+            ps_text = (ROOT / "scripts" / script_name).read_text(encoding="utf-8")
+            self.assertIn("CommonStartMenu", ps_text)
+            self.assertIn("StartMenu", ps_text)
+            self.assertNotIn("Microsoft\\Windows\\Start Menu\\Programs", ps_text)
+
+    @unittest.skipUnless(shutil.which("node"), "node is required for the headless DOM test")
+    def test_fallback_model_detection_ignores_non_model_pro_words(self) -> None:
+        js_code = ui_payload.build_injection_js()
+        harness = f"const JS_CODE = {json.dumps(js_code)};\n" + r"""
+const vm = require("node:vm");
+const assert = require("node:assert/strict");
+
+let badge = null;
+let buttons = [{ innerText: "Open Project" }, { innerText: "Approve" }, { innerText: "Profile" }];
+const barEl = { appendChild(c) { badge = c; }, getBoundingClientRect() { return { top: 0, height: 30, width: 1200 }; } };
+const document = {
+  head: { appendChild() {} },
+  body: {},
+  getElementById(id) { return id === "agy-live-quota-pill" ? badge : null; },
+  createElement(tag) { return { tagName: tag, style: {}, innerHTML: "", title: "" }; },
+  querySelector(sel) {
+    if (sel === '[data-testid="title-menu-bar"]') return barEl;
+    return null;
+  },
+  querySelectorAll(sel) { return sel === "button" ? buttons : []; },
+};
+const quota = {
+  groups: [
+    { displayName: "Gemini Models", description: "Gemini 4 Hydrogen",
+      buckets: [{ window: "weekly", remainingFraction: 0.8, resetTime: "2026-12-12T00:00:00Z" }] },
+    { displayName: "Claude and GPT models", description: "Claude Sonnet 5.5",
+      buckets: [{ window: "weekly", remainingFraction: 0.5, resetTime: "2026-12-12T00:00:00Z" }] },
+  ],
+};
+const intervals = [];
+const sandbox = {
+  window: { __APP_CONFIG__: { csrfToken: "t" } }, document, Date, console,
+  MutationObserver: class { observe() {} disconnect() {} },
+  requestAnimationFrame() { return 1; }, cancelAnimationFrame() {},
+  setInterval(fn, ms) { intervals.push({ fn, ms }); return intervals.length; },
+  clearInterval() {}, setTimeout() { return 1; },
+  fetch: async () => ({ ok: true, json: async () => ({ response: quota }) }),
+  Array, String, Math, Boolean, JSON, Promise, Number, Object, Error,
+};
+const flush = async () => { for (let i = 0; i < 6; i++) await new Promise(r => setImmediate(r)); };
+
+(async () => {
+  assert.equal(vm.runInNewContext(JS_CODE, sandbox), "OK");
+  await flush();
+  assert.ok(badge.title.includes("Active Model Group: Unknown"), badge.title);
+
+  buttons = [{ innerText: "Gemini 3 Pro" }];
+  intervals[1].fn();
+  assert.ok(badge.title.includes("Active Model Group: gemini"), badge.title);
+
+  buttons = [{ innerText: "GPT-OSS 120B" }];
+  intervals[1].fn();
+  assert.ok(badge.title.includes("Active Model Group: claude"), badge.title);
+})().catch((e) => { console.error(e); process.exit(1); });
+"""
+        proc = _run_node(harness)
+        self.assertEqual(proc.returncode, 0, proc.stderr + proc.stdout)
+
+    @unittest.skipUnless(shutil.which("node"), "node is required for the headless DOM test")
+    def test_adaptive_layout_accounts_for_left_breadcrumb_and_split_view_siblings(self) -> None:
+        js_code = ui_payload.build_injection_js()
+        harness = f"""
+const vm = require("vm");
+let barWidth = 1000;
+const breadcrumbWidth = 300;
+const toolbarWidth = 164;
+const badgeEl = {{
+    id: "agy-live-quota-pill",
+    style: {{}},
+    innerHTML: "",
+    title: "",
+    parentElement: null,
+}};
+const leftEl = {{ getAttribute: () => null, getBoundingClientRect: () => ({{ width: breadcrumbWidth, height: 28, top: 11 }}) }};
+const toolbarEl = {{ getAttribute: (n) => (n === "data-testid" ? "pane-titlebar-toolbar" : null), getBoundingClientRect: () => ({{ width: toolbarWidth, height: 28, top: 11 }}) }};
+const spacerEl = {{ getAttribute: (n) => (n === "data-testid" ? "side-panel-drag-spacer" : null), getBoundingClientRect: () => ({{ width: 500, height: 40, top: 4 }}) }};
+const barEl = {{
+    children: [leftEl, spacerEl, toolbarEl],
+    getBoundingClientRect: () => ({{ width: barWidth, height: 42, top: 4 }}),
+    querySelector: (sel) => (sel.includes("pane-titlebar-toolbar") ? toolbarEl : null),
+    insertBefore: (el) => {{ el.parentElement = barEl; }},
+    appendChild: (el) => {{ el.parentElement = barEl; }},
+}};
+const modelBtn = {{ getAttribute: () => "Select model, current: Gemini 4 Hydrogen Medium." }};
+let created = null;
+let resizeCb = null;
+const ctx = {{
+    window: {{ innerWidth: 1920, __APP_CONFIG__: {{ csrfToken: "t" }} }},
+    document: {{
+        body: {{}},
+        head: {{ appendChild: () => {{}} }},
+        getElementById: (id) => (id === "agy-live-quota-pill" ? created : null),
+        createElement: () => {{ created = badgeEl; return badgeEl; }},
+        querySelector: (sel) => {{
+            if (sel === '[data-testid="title-menu-bar"]') return barEl;
+            if (sel.includes("Select model")) return modelBtn;
+            return null;
+        }},
+    }},
+    MutationObserver: class {{ observe() {{}} disconnect() {{}} }},
+    ResizeObserver: class {{ constructor(cb) {{ resizeCb = cb; }} observe() {{}} disconnect() {{}} }},
+    requestAnimationFrame: (fn) => {{ fn(); return 1; }},
+    cancelAnimationFrame: () => {{}},
+    setInterval: () => 1,
+    clearInterval: () => {{}},
+    setTimeout: () => 1,
+    Date, Math, JSON,
+    fetch: async () => ({{
+        ok: true,
+        json: async () => ({{
+            response: {{
+                groups: [
+                    {{ displayName: "Gemini Models", description: "Gemini 4 Hydrogen", buckets: [{{ window: "weekly", remainingFraction: 0.4, resetTime: "" }}] }},
+                    {{ displayName: "Claude and GPT models", description: "Claude Sonnet 5.5", buckets: [{{ window: "weekly", remainingFraction: 0.9, resetTime: "" }}] }},
+                ],
+            }},
+        }}),
+    }}),
+}};
+vm.runInNewContext({json.dumps(js_code)}, ctx);
+(async () => {{
+    await new Promise(r => setTimeout(r, 20));
+    if (ctx.window.__AGY_QUOTA_STATE__.layoutTier !== "full") {{
+        throw new Error("Expected full when freeSpace=536: " + ctx.window.__AGY_QUOTA_STATE__.layoutTier);
+    }}
+    barWidth = 800; // freeSpace = 800 - 164 - 300 = 336 -> active_only
+    resizeCb();
+    if (ctx.window.__AGY_QUOTA_STATE__.layoutTier !== "active_only") {{
+        throw new Error("Expected active_only when freeSpace=336: " + ctx.window.__AGY_QUOTA_STATE__.layoutTier);
+    }}
+    barWidth = 650; // freeSpace = 650 - 164 - 300 = 186 -> compact
+    resizeCb();
+    if (ctx.window.__AGY_QUOTA_STATE__.layoutTier !== "compact") {{
+        throw new Error("Expected compact when freeSpace=186: " + ctx.window.__AGY_QUOTA_STATE__.layoutTier);
+    }}
+}})().catch(err => {{ console.error(err); process.exit(1); }});
+"""
+        proc = _run_node(harness)
+        self.assertEqual(proc.returncode, 0, proc.stderr + proc.stdout)
+
+    @unittest.skipUnless(shutil.which("node"), "node is required for the headless DOM test")
+    def test_adaptive_layout_ignores_flex_grow_announcement_slot(self) -> None:
+        js_code = ui_payload.build_injection_js()
+        harness = f"""
+const vm = require("vm");
+const badgeEl = {{
+    id: "agy-live-quota-pill",
+    style: {{}},
+    innerHTML: "",
+    title: "",
+    parentElement: null,
+}};
+const leftEl = {{ className: "flex items-center", getAttribute: () => null, getBoundingClientRect: () => ({{ width: 8, height: 28, top: 11 }}) }};
+const announcementEl = {{ className: "flex-1 min-w-0 py-0.5", getAttribute: (n) => (n === "data-testid" ? "titlebar-service-announcement-slot" : null), getBoundingClientRect: () => ({{ width: 1005, height: 28, top: 11 }}) }};
+const genericFlexEl = {{ className: "grow", getAttribute: () => null, getBoundingClientRect: () => ({{ width: 200, height: 28, top: 11 }}) }};
+const toolbarEl = {{ className: "shrink-0", getAttribute: (n) => (n === "data-testid" ? "pane-titlebar-toolbar" : null), getBoundingClientRect: () => ({{ width: 136, height: 28, top: 11 }}) }};
+const barEl = {{
+    children: [leftEl, badgeEl, announcementEl, genericFlexEl, toolbarEl],
+    getBoundingClientRect: () => ({{ width: 1482, height: 42, top: 4 }}),
+    querySelector: (sel) => (sel.includes("pane-titlebar-toolbar") ? toolbarEl : null),
+    insertBefore: (el) => {{ el.parentElement = barEl; }},
+    appendChild: (el) => {{ el.parentElement = barEl; }},
+}};
+let created = null;
+const ctx = {{
+    window: {{
+        innerWidth: 1920,
+        __APP_CONFIG__: {{ csrfToken: "t" }},
+        getComputedStyle: (el) => ({{ flexGrow: (el === announcementEl || el === genericFlexEl) ? "1" : "0" }}),
+    }},
+    document: {{
+        body: {{}},
+        head: {{ appendChild: () => {{}} }},
+        getElementById: (id) => (id === "agy-live-quota-pill" ? created : null),
+        createElement: () => {{ created = badgeEl; return badgeEl; }},
+        querySelector: (sel) => (sel === '[data-testid="title-menu-bar"]' ? barEl : null),
+        querySelectorAll: () => [],
+    }},
+    MutationObserver: class {{ observe() {{}} disconnect() {{}} }},
+    ResizeObserver: class {{ observe() {{}} disconnect() {{}} }},
+    requestAnimationFrame: (fn) => {{ fn(); return 1; }},
+    cancelAnimationFrame: () => {{}},
+    setInterval: () => 1,
+    clearInterval: () => {{}},
+    setTimeout: () => 1,
+    Date, Math, JSON,
+    fetch: async () => ({{
+        ok: true,
+        json: async () => ({{
+            response: {{
+                groups: [
+                    {{ displayName: "Gemini Models", description: "Gemini 4 Neon", buckets: [{{ window: "weekly", remainingFraction: 0.8, resetTime: "" }}] }},
+                    {{ displayName: "Claude and GPT models", description: "Claude Sonnet 5.5", buckets: [{{ window: "weekly", remainingFraction: 0.9, resetTime: "" }}] }},
+                ],
+            }},
+        }}),
+    }}),
+}};
+vm.runInNewContext({json.dumps(js_code)}, ctx);
+(async () => {{
+    await new Promise(r => setTimeout(r, 20));
+    if (ctx.window.__AGY_QUOTA_STATE__.layoutTier !== "full") {{
+        throw new Error("Expected full on 1482px bar with flex-1 announcement slot, got: " + ctx.window.__AGY_QUOTA_STATE__.layoutTier);
+    }}
+}})().catch(err => {{ console.error(err); process.exit(1); }});
+"""
+        proc = _run_node(harness)
+        self.assertEqual(proc.returncode, 0, proc.stderr + proc.stdout)
+
 
 if __name__ == "__main__":
     unittest.main()
