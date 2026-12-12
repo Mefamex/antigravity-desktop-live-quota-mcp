@@ -537,10 +537,14 @@ class TestReviewHardening(unittest.TestCase):
             quota_client, "_LAST_FORCE_REFRESH_TS", 0.0
         ), patch.object(config, "FORCE_REFRESH_COOLDOWN_SEC", 5.0), patch.object(
             quota_client, "discover_language_servers", return_value=[]
+        ), patch.object(
+            quota_client, "is_language_server_running", return_value=False
+        ), patch.object(
+            quota_client.time, "monotonic", side_effect=[100.0, 101.0]
         ):
             quota_client.fetch_live_quota(force_refresh=True)
             first_ts = quota_client._LAST_FORCE_REFRESH_TS
-            self.assertGreater(first_ts, 0.0)
+            self.assertEqual(first_ts, 100.0)
             quota_client.fetch_live_quota(force_refresh=True)
             self.assertEqual(quota_client._LAST_FORCE_REFRESH_TS, first_ts)
 
