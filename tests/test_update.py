@@ -319,6 +319,61 @@ class TestUpdateSurfacing(_StateDirMixin, unittest.TestCase):
         self.assertEqual(status["latest_version"], "9.0.0")
         self.assertTrue(status["update_available"])
         self.assertTrue(status["update_check_enabled"])
+        self.assertIn("disk_version", status)
+        self.assertIn("restart_required", status)
+
+    def test_instance_status_reports_disk_version_and_restart_required(self) -> None:
+        fake_lock = MagicMock()
+        fake_lock.is_leader = True
+        fake_lock.read_holder_pid.return_value = 1
+        with patch.object(mcp_stdio, "diagnose_cdp_status", return_value={}), \
+                patch.object(mcp_stdio, "probe_badge_status", return_value=[]), \
+                patch.object(config, "SERVER_VERSION", "1.9.2"), \
+                patch.object(mcp_stdio, "get_disk_version", return_value="1.10.1"):
+            is_error, status = mcp_stdio._handle_tool_call("get_instance_status", {}, fake_lock)
+        self.assertFalse(is_error)
+        self.assertEqual(status["server_version"], "1.9.2")
+        self.assertEqual(status["disk_version"], "1.10.1")
+        self.assertTrue(status["restart_required"])
+
+        with patch.object(mcp_stdio, "diagnose_cdp_status", return_value={}), \
+                patch.object(mcp_stdio, "probe_badge_status", return_value=[]), \
+                patch.object(config, "SERVER_VERSION", "1.10.1"), \
+                patch.object(mcp_stdio, "get_disk_version", return_value="1.10.1"):
+            is_error2, status2 = mcp_stdio._handle_tool_call("get_instance_status", {}, fake_lock)
+        self.assertFalse(is_error2)
+        self.assertEqual(status2["disk_version"], "1.10.1")
+        self.assertFalse(status2["restart_required"])
+
+    def test_reinject_delegates_to_fresh_subprocess_when_disk_version_is_newer(self) -> None:
+        fresh_result = {"ok": True, "injected_count": 1, "already_active_count": 0, "delegated_to_disk_version": True}
+        with patch.object(ui_watcher, "is_restart_required", return_value=True), \
+                patch.object(ui_watcher, "_run_fresh_inject_subprocess", return_value=fresh_result) as fresh_mock, \
+                patch.object(ui_watcher, "cdp_evaluate") as eval_mock:
+            res = ui_watcher.inject_into_all_windows(force=True)
+        self.assertEqual(res, fresh_result)
+        fresh_mock.assert_called_once()
+        eval_mock.assert_not_called()
+
+    def test_watcher_missing_badge_delegates_to_fresh_subprocess_when_disk_newer(self) -> None:
+        pages = [{"id": "win-new", "title": "Antigravity", "webSocketDebuggerUrl": "ws://127.0.0.1:9222/page/new"}]
+        fresh_result = {
+            "ok": True,
+            "injected_count": 1,
+            "already_active_count": 0,
+            "update_request_seqs": {},
+            "delegated_to_disk_version": True,
+        }
+        with patch.object(ui_watcher, "is_restart_required", return_value=True), \
+                patch.object(ui_watcher, "discover_cdp_page_targets", return_value=pages), \
+                patch.object(ui_watcher, "cdp_evaluate", return_value={"result": {"result": {"value": ui_payload.BADGE_CHECK_MISSING}}}) as eval_mock, \
+                patch.object(ui_watcher, "_run_fresh_inject_subprocess", return_value=fresh_result) as fresh_mock:
+            res = ui_watcher.inject_into_all_windows(force=False)
+        self.assertTrue(res["ok"])
+        self.assertTrue(res["delegated_to_disk_version"])
+        fresh_mock.assert_called_once()
+        # Only the read-only badge check ran in-process; injection did NOT push stale in-memory JS
+        eval_mock.assert_called_once()
 
 
 def _git(cwd: Path, *args: str) -> str:

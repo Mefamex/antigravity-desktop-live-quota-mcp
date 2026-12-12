@@ -4,6 +4,13 @@
 
 ---
 
+### [2026-12-13 02:11] - 45. v1.10.1 Güncelleme Sonrası `disk_version`/`restart_required` ve Taze Alt Süreç UI Enjeksiyonu (Issue #18, PR #19)
+- **Durum görünürlüğü (`src/update_check.py`, `src/mcp_stdio.py`):** `get_disk_version()` ve `is_restart_required()` eklendi; `get_instance_status` artık `disk_version` ve `restart_required` alanlarını döndürerek güncelleme sonrası yeniden başlatma gereğini netleştiriyor.
+- **Taze alt süreç enjeksiyonu (`src/ui_watcher.py`):** Diskteki sürüm bellekteki `config.SERVER_VERSION`'dan yeniyse, hem `reinject_badge` (`force=True`) hem de yeni pencere / `Ctrl+R` sonrası eksik rozet enjeksiyonu (`force=False`) eski bellek içi JS'i basmak yerine taze `main.py --inject` alt sürecine (`AGY_FRESH_INJECT_SUBPROCESS=1` özyineleme korumalı) delege ediyor.
+- **Doğrulama:** `make verify` (`117` birim testi + `8/8` entegrasyon) ve `verify_all.py --strict-cdp` -> `ALL_OK` (`v1.10.1`).
+
+---
+
 ### [2026-12-13 01:46] - 44. Kopyalanabilir 1 sn Hover Kartı ve `src/` Modülerleştirmesi (`src/ui/`, `src/update/`, `src/detect/`)
 - **Kopyalanabilir 1 sn hover kartı (`src/ui/payload.py`, `src/ui/js/`):** Kart her zaman `pointer-events: auto` ve `user-select: text` ile metin seçimine açık; fare ayrılınca `1 sn` görünür kalır, kart dışına tıklayınca (`document` `mousedown`) veya `Escape` basınca anında kapanır (re-injection'da dinleyiciler temizlenir).
 - **Modüler `src/` klasör yapısı:**
