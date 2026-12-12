@@ -4,7 +4,7 @@ This file provides instructions and conventions for AI coding and setup agents w
 
 ## 1. Project Overview
 
-- **Purpose:** Zero-dependency Python (`>= 3.10`, standard library only) MCP server and live title-bar quota badge injector for **Google Antigravity Desktop (2.x)** on **Linux** and **Windows 11**.
+- **Purpose:** Zero-dependency Python (`3.10–3.15`, standard library only) MCP server and live title-bar quota badge injector for **Google Antigravity Desktop (2.x)** on **Linux** and **Windows 11**.
 - **Repository:** `https://github.com/Mefamex/antigravity-desktop-live-quota-mcp`
 - **Hard Constraints:**
   - **Zero external dependencies:** `pyproject.toml` has `dependencies = []`. Do not add third-party `pip` or `npm` packages.
@@ -39,15 +39,20 @@ If you are an AI agent **installing, configuring, testing, or using** this proje
 | `main.py` | Entrypoint: MCP stdio loop, leader/standby lock, background threads, CLI flags |
 | `config.py` | 3-layer config (`ENV > config.py > defaults`) and `SERVER_VERSION` |
 | `src/mcp_stdio.py` | Zero-dependency JSON-RPC 2.0 / MCP stdio protocol server |
-| `src/quota_client.py` | Local `language_server` discovery & ConnectRPC quota fetcher |
-| `src/cdp_client.py` | Pure-Python RFC-6455 WebSocket / CDP client |
-| `src/ui_payload.py` | Title-bar live quota badge JS/CSS generator |
+| `src/discovery.py` | Local `language_server` & CDP discovery, fast-path `diagnose_cdp_status()` |
+| `src/quota_client.py` | ConnectRPC quota fetcher, endpoint cache & defensive response parser |
+| `src/cdp_client.py` | Pure-Python RFC-6455 WebSocket / CDP client with total read deadline |
+| `src/ui_payload.py` | Title-bar live quota badge JS/CSS generator (3-tier adaptive layout, split-view) |
+| `src/ui_watcher.py` | Leader background watcher (badge injection, fast-retry, notifications, DOM report) |
 | `src/update_check.py` | Daily anonymous GitHub release check, notify-once state cache |
 | `src/self_update.py` | Guarded `git pull --ff-only` behind the `update_server` MCP tool |
 | `src/notifier.py` | Cross-platform desktop alerts (Linux `notify-send`, Windows PowerShell Toast) |
-| `src/windows_setup.py` | Windows 11 MCP registration & CDP shortcut helper |
+| `src/scratch_cleaner.py` | Safe brain `scratch/` cleanup with symlink & Windows NTFS junction guards |
+| `src/logger.py` | Stderr-only logger with `pythonw.exe` safety and optional rotating `AGY_LOG_FILE` |
+| `src/windows_setup.py` | Windows 11 one-command installer (`--install-windows`), MCP config & CDP shortcut helper |
 | `install.sh` | Linux one-command installer, CDP opt-in/opt-out (`--with-cdp`, `--no-cdp`, `--disable-cdp`) |
-| `tests/test_windows_and_v234.py` | Unit tests (CDP, UI payload, notifier, Windows setup, `install.sh`, MCP validation) |
+| `scripts/install.ps1` | Windows 11 one-command installer (`-SkipCdp`, `-WithStartup`) |
+| `tests/test_*.py` | Unit test suite (101 tests: UI/CDP, update, Windows ergonomics, security hardening) |
 | `tests/verify_all.py` | 8-stage end-to-end verification suite |
 
 ### Verification Commands
@@ -56,8 +61,8 @@ If you are an AI agent **installing, configuring, testing, or using** this proje
 # Full verification (unit tests + 8-stage integration check)
 make verify
 
-# Unit tests only
-python3 -m unittest tests/test_windows_and_v234.py -v
+# All unit tests only (Linux & Windows)
+python3 -B -m unittest discover -s tests -p "test_*.py" -v
 
 # Strict live CDP verification (requires running Antigravity Desktop with CDP)
 python3 -B tests/verify_all.py --strict-cdp

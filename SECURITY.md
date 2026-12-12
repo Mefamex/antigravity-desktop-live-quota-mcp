@@ -15,10 +15,11 @@ In practice, on a single-user personal development machine, any malicious local 
 
 ```bash
 # Install without CDP launcher overrides
-./install.sh --no-cdp   # (alias: --no-cdp-launcher)
+./install.sh --no-cdp                     # Linux (alias: --no-cdp-launcher)
+python -B main.py --install-windows --skip-cdp   # Windows (or .\scripts\install.ps1 -SkipCdp)
 
 # Remove managed CDP launcher overrides later while keeping MCP registered
-make disable-cdp        # Linux
+make disable-cdp                          # Linux
 python -B main.py --disable-cdp-windows   # Windows
 ```
 
@@ -31,6 +32,11 @@ With `AGY_UI_INJECTION_ENABLED=false`, CDP UI badge injection is disabled while 
 The server sends no quota data, tokens or telemetry anywhere. Its only outbound request is an anonymous `GET https://api.github.com/repos/Mefamex/antigravity-desktop-live-quota-mcp/releases/latest`, at most once a day, from the leader process, with a generic `User-Agent` (`antigravity-desktop-live-quota-mcp/<version>`). Set `AGY_UPDATE_CHECK=false` to disable it.
 
 The `update_server` MCP tool runs `git pull --ff-only origin main` only when an agent calls it on the user's request. It refuses, changing nothing, when the install is not a git checkout, is not on `main`, or has local edits in tracked files.
+
+## Local Filesystem Safety
+
+- `clean_scratch_cache` defaults to `dry_run=true` and `older_than_hours=24` to protect active sessions. It walks only `scratch/` subdirectories with `followlinks=False`, checks `S_ISREG`, and skips POSIX symlinks as well as Windows NTFS directory junctions / reparse points.
+- `cdp_evaluate` validates strict `HTTP/... 101` WebSocket upgrades, verifies `Sec-WebSocket-Accept`, caps frames at `16 MiB`, and enforces a monotonic total read deadline.
 
 ## Reporting a Vulnerability
 

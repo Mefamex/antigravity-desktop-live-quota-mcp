@@ -30,7 +30,7 @@ make install   # then fully restart Antigravity Desktop once
 | **Author**   | [Mefamex (Mehmet Akif Akkoç)](https://github.com/Mefamex)    |
 | **Website**  | [https://www.mefamex.com](https://www.mefamex.com)           |
 | **License**  | MIT                                                          |
-| **Stack**    | Python ≥ 3.10, pure standard library (zero dependencies)     |
+| **Stack**    | Python 3.10–3.15, pure standard library (zero dependencies)  |
 | **Platform** | Linux (Arch, Ubuntu, Wayland/X11) & Windows 11               |
 | **Status**   | 🧪 Active / Beta (v1.9.0 — Linux & Windows 11)               |
 
@@ -45,11 +45,11 @@ make install   # then fully restart Antigravity Desktop once
          │
          ├── DevToolsActivePort ──> [ discovery.py ] ──> [ cdp_client.py (RFC-6455) ]
          │                                                      │
-         └── language_server   ──> [ quota_client.py ] ────────┴──> [ title-menu-bar ]
-              (ConnectRPC)           (forceRefresh=true)               (live badge)
+         └── language_server   ──> [ quota_client.py ] ────────┴──> [ title bar ]
+              (ConnectRPC)           (forceRefresh=true)            (live badge)
 ```
 
-The badge is injected into the title bar (`[data-testid="title-menu-bar"]`) over the Chrome DevTools Protocol. Quota data comes from Antigravity's own local `language_server` — nothing leaves your machine.
+The badge is injected into the Antigravity title bar (`@container/titlebar` on 2.39+, split-view drag spacer when open, or legacy `[data-testid="title-menu-bar"]`) over the Chrome DevTools Protocol. Quota data comes from Antigravity's own local `language_server` — nothing leaves your machine.
 
 ### Key Metrics
 
@@ -72,7 +72,8 @@ The badge is injected into the title bar (`[data-testid="title-menu-bar"]`) over
 | [`TODO.md`](./TODO.md) / [`TODO.DONE.md`](./TODO.DONE.md) | Roadmap and completed-work log (Turkish) |
 | [`config.py`](./config.py) | 3-layer settings engine (`ENV > config.py > defaults`) |
 | [`Makefile`](./Makefile) | Self-documenting lifecycle commands (`make help`) |
-| [`install.sh`](./install.sh) | One-command MCP registration and badge injection |
+| [`install.sh`](./install.sh) | Linux one-command MCP registration and CDP launcher setup |
+| [`scripts/install.ps1`](./scripts/install.ps1) | Windows 11 one-command MCP registration, CDP shortcuts & optional startup setup |
 
 ---
 
@@ -86,10 +87,10 @@ The badge is injected into the title bar (`[data-testid="title-menu-bar"]`) over
 * **Rate-limit friendly:** background polling is tuned to avoid cloud rate limits (`60 s` browser loop, `120 s` notification check, no double refresh while the badge is active), and the working `language_server` endpoint is cached for instant local calls.
 * **Full RFC-6455 WebSocket client, no dependencies:** reassembles fragmented frames and handles `Ping`/`Pong`/`Close` control frames. The in-page `MutationObserver` is debounced with `requestAnimationFrame` to avoid needless re-injection on React re-renders.
 * **Multi-window safe:** a cross-platform OS file lock (`fcntl.flock` on Linux, `msvcrt.locking` on Windows) elects a single `LEADER` when several windows or CLIs run. Others wait in `STANDBY` and take over automatically if the leader exits.
-* **Responsive styling:** `clamp(6px, 1vw, 12px)` and `flex-shrink: 0` keep the badge readable on HiDPI and fractional-scaling displays.
+* **Adaptive 3-tier layout & split-view aware:** `ResizeObserver` measures visible title-bar siblings (skipping `flex-grow` spacers) and automatically steps from `full` → `active_only` → `compact` on narrow windows so conversation titles are never crushed, while the tooltip always retains all models. In split view, the badge moves cleanly to the wider side-panel header when available; `clamp(6px, 1vw, 12px)` and `flex-shrink: 0` keep it sharp on HiDPI/fractional-scaling displays.
 * **Burn-rate analytics:** separate history buffers for the 5-hour Gemini (`g5h`) and Claude/GPT (`c5h`) buckets. The tooltip shows hourly usage and estimated time to depletion (`🔥 ~X%/hr (Est. depletion: ~Ym)`); a bucket's history resets automatically when its quota refills by more than 5%.
 * **Desktop notifications:** a native notification (`notify-send` on Linux, WinRT Toast / balloon via PowerShell on Windows 11) when a quota drops to a critical level (`≤ 15%`) or refills back to `90%+` (with a 30-minute anti-spam cooldown), plus a one-shot `🛑 AI Quota Exhausted` alert when a pool hits `0%` (muted until quota recovers, deduplicated when `weekly=0`).
-* **Portable install:** `install.sh` resolves the real `antigravity` binary from `$PATH` and standard locations (skipping the managed wrapper to avoid recursion).
+* **Portable one-command install:** `install.sh` on Linux resolves the real `antigravity` binary from `$PATH` and standard locations (skipping the managed wrapper to avoid recursion); `scripts/install.ps1` and `python -B main.py --install-windows` provide one-command parity on Windows 11 with fast-path CDP diagnostics.
 * **One-click scratch cleanup:** the `clean_scratch_cache` tool and `make clean-scratch` safely remove temporary session leftovers from Antigravity's brain directory.
 
 ---
@@ -97,7 +98,7 @@ The badge is injected into the title bar (`[data-testid="title-menu-bar"]`) over
 ## 4. Tech Stack & Prerequisites
 
 - **OS:** Linux (Arch, Ubuntu, Debian, Fedora, … — Wayland or X11) and Windows 11 (`v1.4.0+`).
-- **Interpreter:** Python ≥ 3.10 (system Python is fine, no virtualenv needed).
+- **Interpreter:** Python 3.10–3.15 (system Python is fine, no virtualenv needed).
 - **Target app:** Google Antigravity Desktop 2.x.
 - **External dependencies:** none (`dependencies = []`, no `pip` or `npm` packages).
 
@@ -183,6 +184,8 @@ Any setting can be overridden with an environment variable, without touching the
 | `AGY_NOTIFY_COOLDOWN_MIN` | `30` | Cooldown between repeated alerts for the same quota pool (min) |
 | `AGY_ENABLE_RESET_NOTIFY` | `true` | Sends a notification when a quota refills to `90%+` |
 | `AGY_UPDATE_CHECK` | `true` | Checks GitHub once a day for a new release (anonymous request, no data sent) |
+| `AGY_NETWORK_TIMEOUT_SEC` | `2` | Timeout for local HTTP and CDP WebSocket connections (s, min `1`) |
+| `AGY_LOG_LEVEL` | `INFO` | Logging verbosity (`DEBUG`, `INFO`, `WARNING`, `ERROR`) |
 | `AGY_LOG_FILE` | *(empty)* | Optional path to a UTF-8 rotating log file (1 MB × 2 backups); useful under `pythonw.exe` on Windows where `stderr` is `None` |
 
 ---
@@ -223,7 +226,7 @@ AI agents in Antigravity (or any MCP stdio client) can call these tools:
 - **No data leaves your machine:** neither the server nor the injected script sends quota data, tokens or analytics anywhere. The only outbound request is a once-a-day anonymous check of the public GitHub "latest release" endpoint (`AGY_UPDATE_CHECK=false` disables it).
 - **Localhost only:** all communication stays on `127.0.0.1` sockets and the local `language_server` process.
 - **The local CDP trade-off (`--remote-debugging-port=0`):** showing the live badge inside the Antigravity title bar requires launching Antigravity with `--remote-debugging-port=0` on `127.0.0.1` (without `--remote-allow-origins`, so it is inaccessible from the network or web pages). Other local processes running under the same OS user could attach via CDP (`Runtime.evaluate`), though on a personal dev machine a malicious local process running as your user already has broad local access without needing Antigravity — making this trade-off generally acceptable for the live badge. `make install` displays this notice and prompts `[Y/n]` (default `Y`) before configuring any CDP launcher override, while non-interactive runs skip CDP unless `--with-cdp` is passed. Skipping CDP (`./install.sh --no-cdp`) or running `make disable-cdp` automatically sets `AGY_UI_INJECTION_ENABLED=false` in `mcp_config.json` so MCP quota tools and background desktop notifications continue working independently (`make enable-cdp` re-enables it). Set `AGY_ENABLE_NOTIFICATIONS=false` as well to stop the background watcher completely. See [`SECURITY.md`](./SECURITY.md) for details.
-- **Clean stdout:** nothing is logged to `stdout`, so the JSON-RPC 2.0 stream stays intact; all logs go to `sys.stderr`.
+- **Clean stdout:** nothing is logged to `stdout`, so the JSON-RPC 2.0 stream stays intact; all logs go to `sys.stderr` (and optionally `AGY_LOG_FILE`).
 - **No binary patching:** Antigravity Desktop's binaries are never modified; the UI is changed only through the Chrome DevTools Protocol (`Runtime.evaluate`).
 
 ---

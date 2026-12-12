@@ -52,6 +52,16 @@
 2. **Ajan ile güncelleme (`src/self_update.py`, `update_server`):** Arkadaşlar elle `git pull` yapmıyor ama ajanlarına yaptırıyor; bu yüzden talimat döndüren bir araç yerine güncellemeyi kendisi yapan araç seçildi. Sadece `git pull --ff-only origin main`; git deposu değilse, dal `main` değilse veya izlenen dosyada yerel değişiklik varsa hiçbir şeye dokunmadan reddeder. Çalışan süreç eski kodla devam ettiği için sonuç "Antigravity Desktop'ı yeniden başlatın" der; Windows başlangıç `.vbs` dosyası varsa yenilenir.
 3. **Görünürlük:** Masaüstü bildirimi (mevcut `AGY_ENABLE_NOTIFICATIONS` anahtarına uyar), rozet ipucunda tek satır (`window.__AGY_UPDATE_NOTICE__`, rozet yüzü değişmez) ve `get_instance_status` alanları. Kullanıcıya gösterilen metin İngilizce ("update live-quota"); Türkçe istek araç açıklamasıyla eşleşir.
 
+### v1.8.0 Antigravity 2.39+ Başlık Barı, 3 Kademeli Adaptif Rozet ve Python 3.10–3.15 CI Kararları
+1. **Antigravity 2.39.0+ DOM Geçişi & Split View (`src/ui_payload.py`, Issue #6):** `[data-testid="title-menu-bar"]` kaldırıldığı için `[class*="@container/titlebar"]` ve `[class*="titlebar"]` yedek seçici zincirinin başına alındı; `attachBadgeToBar()` rozeti `pane-titlebar-toolbar` önüne yerleştirir. Split view açıkken `[data-testid="side-panel-drag-spacer"]` ekranda görünür (`isVisibleHeaderRect`), `>= 340px` ve `@container/titlebar`'dan genişse rozet sağ panel başlığına taşınır.
+2. **3 Kademeli Adaptif Rozet (`src/ui_payload.py`):** Dar pencerelerde sohbet başlığının ezilmemesi için `ResizeObserver` ile `full` (tüm modeller + süreler) → `active_only` (yalnızca aktif model + süreler) → `compact` (yalnızca aktif model yüzdeleri) geçişi eklendi; tooltip her zaman tüm modelleri korur.
+3. **Eksik Bar Koruması & Hızlı Başlangıç (`src/ui_watcher.py`, `main.py`, Issue #7):** Hedef bar yokken sahte `"OK"` ve 5 sn'lik zorlamalı bulut döngüsü yerine `NO_TARGET_BAR` / `WAITING_BAR` koruması ile `python -B main.py --dom-report` eklendi. `WATCHER_CHECK_INTERVAL_SEC` varsayılanı `20` → `5` saniyeye çekildi ve CDP başlangıçta henüz hazır değilken `2.0` sn hızlı yeniden deneme eklendi.
+
+### v1.9.0 Windows Ergonomisi, UI İnce Ayarları ve Çekirdek Sertleştirme Kararları (PR #10, #11, #12)
+1. **Çekirdek Güvenlik Sertleştirmesi (`src/scratch_cleaner.py`, `src/cdp_client.py`, `src/quota_client.py`):** `clean_scratch_cache()` POSIX symlink'lerini ve Windows NTFS directory junction / reparse point'lerini atlar (`os.walk(..., followlinks=False)`, `S_ISREG`). `cdp_evaluate()` WebSocket okuma döngüsüne toplam monotonik deadline ve sıkı `HTTP/... 101` durum satırı kontrolü eklendi; `_parse_quota_response()` `None`/non-dict/NaN/aralık dışı değerlere karşı korundu.
+2. **Word-Boundary Model Eşleme & Kardeş Duyarlı Genişlik (`src/ui_payload.py`, `config.py`):** Fallback buton taraması `.includes('pro')` yerine `\bpro\b`, `\bgpt\b`, `\bcarbon\b` kelime sınırlarına geçirildi (`"Open Project"` / `"Approve"` / `"Profile"` yanlış eşleşmesi giderildi). `getAvailableBarWidth()` `flex-grow` spacer'ları dışlayarak görünür sol/sağ kardeş elemanların genişliğini de düşer; `config._env_int()` ASCII rakam ve `min_value` koruması uygular.
+3. **Windows Tek Komutluk Kurulum & Fast-Path CDP (`src/discovery.py`, `src/logger.py`, `src/windows_setup.py`, `scripts/install.ps1`):** `diagnose_cdp_status()` sağlıklı `DevToolsActivePort` varken PowerShell CIM çağrısını atlayarak süreyi ~678 ms'den ~17 ms'ye düşürdü. `src/logger.py` `pythonw.exe` (`sys.stderr is None`) güvenliği ve döngüsel UTF-8 `AGY_LOG_FILE` (1 MB × 2) desteği kazandı; Linux `install.sh` ile eşdeğer `scripts/install.ps1` ve `--install-windows` eklendi.
+
 ---
 
 ## 2. Denenip Vazgeçilen Yollar (Discarded Approaches)
@@ -74,11 +84,11 @@
 ## 3. Doğrulanmış Sistem Sınırları ve Eşikler (Verified Constraints)
 
 - **Soğuk Başlangıç Gecikmesi:** `~55-70 ms` (Bizzat `make test` ile ölçüldü).
-- **Rozet Boyutları:** Genişlik `400.8 px`, Yükseklik `24.0 px` (Üst bar yüksekliği: `35.0 px`).
+- **Rozet Boyutları:** Tam modda `~325–400 px` genişlik, `24.0 px` yükseklik; daralan başlık barında kardeş eleman genişliğine göre otomatik `full` → `active_only` → `compact` geçişi yapar.
 - **Yoklama (Polling) Eşiği:**
-  - Ağdan kota çekme (`BROWSER_FETCH_INTERVAL_MS`): `60.000 ms` (Bulut hız sınırlarını korumak için).
+  - Ağdan kota çekme (`BROWSER_FETCH_INTERVAL_MS`): `60.000 ms` (alt sınır `1.000 ms`, `10 sn` `AbortController` zaman aşımı).
   - DOM geri sayım render döngüsü: `5.000 ms` (Ağ isteği yapmadan sadece yerel süreyi akıtır).
-  - Lider izleyici kontrol sıklığı (`WATCHER_CHECK_INTERVAL_SEC`): `20 saniye`.
+  - Lider izleyici kontrol sıklığı (`WATCHER_CHECK_INTERVAL_SEC`): `5 saniye` (CDP başlangıçta henüz hazır değilken `2.0 saniye` hızlı yeniden deneme).
   - Zorlamalı bulut yenileme bekleme süresi (`FORCE_REFRESH_COOLDOWN_SEC`): `5 saniye` (hem tarayıcı rozeti tıklamasında hem `fetch_live_quota(force_refresh=True)` çağrılarında rate-limit koruması).
   - Lider masaüstü bildirim yoklaması (`WATCHER_NOTIFY_INTERVAL_SEC`): `120 saniye` (`cdp_active=True` iken yerel önbellekten okur; `UI_Injection_Enabled=False` iken CDP'ye dokunmadan bağımsız çalışır).
 - **Zaman Aşımı (Timeout):** Yerel socket ve HTTP bağlantıları için `2.0 saniye`.
@@ -90,7 +100,7 @@
 1. **Stdout İzolasyonu (JSON-RPC 2.0 Kuralı):**
    - MCP `stdio` protokolünde `stdout` akışı yalnızca ve yalnızca geçerli JSON-RPC mesajlarına ayrılmıştır.
    - Eğer koddaki herhangi bir `print()` veya üçüncü parti kütüphane uyarısı `stdout`'a sızarsa MCP istemcisi (Antigravity) JSON parse hatası verir ve bağlantıyı koparır.
-   - **Emniyet:** `src/logger.py` modülü `%100` oranında `sys.stderr` akışına kilitlenmiştir.
+   - **Emniyet:** `src/logger.py` modülü yalnızca `sys.stderr` (ve isteğe bağlı döngüsel UTF-8 `AGY_LOG_FILE`) akışına yazar; Windows `pythonw.exe` altında `sys.stderr is None` olduğunda `NullHandler` kullanır, `stdout` akışına asla dokunmaz.
 2. **CSRF Token Zorunluluğu:**
    - `language_server` ConnectRPC isteklerinde `X-Codeium-Csrf-Token` başlığını zorunlu kılar.
    - Bu token süreç komut satırı argümanlarından (`--csrf_token=...`) veya tarayıcı içi `window.__APP_CONFIG__.csrfToken` nesnesinden okunmalıdır.
@@ -101,6 +111,10 @@
    - `2.31.0` ve `2.32.1` sürümlerindeki `app.asar` (`dist/main.js`), açılışta otomatik olarak `app.commandLine.appendSwitch('remote-debugging-port', '0')` ekliyordu.
    - `2.33.0` (2026-11-19) güncellemesiyle Google bu varsayılanı kaldırdı; bayrak verilmeden açıldığında `removeStaleActivePortFile()` ile `~/.config/Antigravity/DevToolsActivePort` dosyasını aktif olarak silmeye başladı (`dist/main.js`). Ayrıca bayrak verildiğinde `language_server` ortamına `AGY_BROWSER_ACTIVE_PORT_FILE` aktarıyor.
    - **Karar:** `sudo` gerektiren sistem dizinine (`/usr/share/applications/`) dokunmak veya paket güncellemelerinde ezilecek `app.asar` yaması yapmak yerine, XDG standardı `~/.local/share/applications/antigravity.desktop` + `~/.local/bin/antigravity` kullanıcı-seviyesi launcher override yaklaşımı seçildi. Böylece sonraki `pacman`/`yay` güncellemelerinde dahi CDP açık kalır.
+5. **Antigravity 2.39.0+ Off-Screen `side-panel-drag-spacer` Tuzağı:**
+   - Yan panel kapalı olsa bile `[data-testid="side-panel-drag-spacer"]` DOM içinde ekran dışında (`x > window.innerWidth`) kalmaya devam eder. `isVisibleHeaderRect()` ile görünürlük ve viewport sınırları (`rect.left >= 0 && rect.right <= vw + 2`) kontrol edilmeden split-view hedeflemesi yapılırsa rozet ekran dışına yerleşir.
+6. **Windows `pythonw.exe` ve NTFS Directory Junction Tuzağı:**
+   - `pythonw.exe` altında `sys.stderr` değeri `None` olduğu için standart `StreamHandler(sys.stderr)` sessizce hata verebilir veya logları yutabilir (`src/logger.py` koruması eklendi). Ayrıca Windows'ta `Path.is_symlink()` NTFS directory junction'lar için `False` döndürdüğünden `src/scratch_cleaner.py` içinde `os.path.isjunction` ve `st_reparse_tag` / `FILE_ATTRIBUTE_REPARSE_POINT` kontrolü zorunludur.
 
 ---
 

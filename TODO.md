@@ -1,7 +1,7 @@
 # TODO — antigravity-desktop-live-quota-mcp
 
 > **Bağlam ve Amaç (Context Anchor):**
-> Google Antigravity Desktop (2.0) uygulamasında menüler altında gizli kalan canlı AI model kotalarını, kalan geri sayım sürelerini ve aktif konuşulan modeli sıfır bağımlılıklı Python MCP sunucusuyla üst başlık çubuğuna (`[data-testid="title-menu-bar"]`) enjekte eden ve yapay zekâ ajanlarına anlık kota sorgulama araçları sağlayan sistemin geliştirme ve takip listesi.
+> Google Antigravity Desktop (2.x) uygulamasında menüler altında gizli kalan canlı AI model kotalarını, kalan geri sayım sürelerini ve aktif konuşulan modeli sıfır bağımlılıklı Python MCP sunucusuyla üst başlık çubuğuna (`@container/titlebar` / `[data-testid="title-menu-bar"]`) enjekte eden ve yapay zekâ ajanlarına anlık kota sorgulama araçları sağlayan sistemin geliştirme ve takip listesi.
 
 ---
 
@@ -11,7 +11,7 @@
 - **Tahmin Yasak:** Varsayımla koda girme; mimari kısıtları ve gerekçeleri [`NOTES.md`](./NOTES.md) dosyasına sabitle.
 - **Kırmızı Çizgiler:** `sudo`, veri silme (`rm`), kontrolsüz refaktör veya `git push` izinsiz çalıştırılamaz.
 - **Arşivleme Kuralı:** Biten madde `TODO.md`'den çıkarılır; zaman damgası ve doğrulama çıktısıyla [`TODO.DONE.md`](./TODO.DONE.md)'nin **en üstüne** eklenir.
-- **Doğrulama Şartı:** `make test` veya canlı çalışma kanıtı (Exit code: 0) sunulmadan görev tamamlanamaz.
+- **Doğrulama Şartı:** `make verify` (`unittest` + `verify_all.py`) veya canlı çalışma kanıtı (Exit code: 0) sunulmadan görev tamamlanamaz.
 
 ---
 
