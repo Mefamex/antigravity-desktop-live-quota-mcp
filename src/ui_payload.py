@@ -435,8 +435,7 @@ def build_injection_js() -> str:
                 "width: max-content",
                 "max-width: calc(100vw - 16px)",
                 "max-height: calc(100vh - 16px)",
-                "overflow-x: auto",
-                "overflow-y: auto",
+                "overflow: hidden",
                 "padding: 11px 14px 9px",
                 "border-radius: 10px",
                 "background: #1f2023",
@@ -1150,9 +1149,19 @@ def build_injection_js() -> str:
             : "<span>⚡ Quota: No Data</span>";
         if (typeof badge.setAttribute === "function") {{
             const summaryParts = [];
-            if (hasGemini) summaryParts.push(`Gemini ${{geminiWeekly}}% weekly / ${{gemini5h}}% 5h`);
+            if (hasGemini) {{
+                const gBits = [];
+                if (hasGeminiWeekly) gBits.push(`${{geminiWeekly}}% weekly`);
+                if (hasGemini5h) gBits.push(`${{gemini5h}}% 5h`);
+                summaryParts.push(`Gemini ${{gBits.join(' / ')}}`);
+            }}
             if (hasArgon) summaryParts.push(`Argon ${{argonWeekly}}% weekly`);
-            if (hasClaude) summaryParts.push(`Claude/GPT ${{claudeWeekly}}% weekly / ${{claude5h}}% 5h`);
+            if (hasClaude) {{
+                const cBits = [];
+                if (hasClaudeWeekly) cBits.push(`${{claudeWeekly}}% weekly`);
+                if (hasClaude5h) cBits.push(`${{claude5h}}% 5h`);
+                summaryParts.push(`Claude/GPT ${{cBits.join(' / ')}}`);
+            }}
             badge.setAttribute(
                 "aria-label",
                 summaryParts.length > 0 ? `Live AI Quota: ${{summaryParts.join(', ')}}` : "Live AI Quota: No Data"
