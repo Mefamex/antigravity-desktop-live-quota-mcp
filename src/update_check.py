@@ -26,6 +26,7 @@ from src.notifier import send_desktop_notification
 log = get_logger("update")
 
 _VERSION_RE = re.compile(r"^v?(\d+)\.(\d+)\.(\d+)$")
+_DISK_VERSION_RE = re.compile(r'^SERVER_VERSION\s*:\s*str\s*=\s*"([^"]+)"', re.MULTILINE)
 UPDATE_PHRASE = "update live-quota"
 
 # In-process copy of the last state this process wrote. Used together with the file
@@ -80,13 +81,31 @@ def _write_raw_state(data: dict[str, Any]) -> None:
             pass
 
 
+def _effective_installed_version() -> str:
+    """
+    Returns the newer of in-memory `config.SERVER_VERSION` and on-disk `config.py`
+    so a running MCP stdio process stops reporting `update_available=True` right
+    after an on-demand update finishes.
+    """
+    current = config.SERVER_VERSION
+    try:
+        text = (config.REPO_ROOT / "config.py").read_text(encoding="utf-8")
+        m = _DISK_VERSION_RE.search(text)
+        if m and is_newer(m.group(1), current):
+            return m.group(1)
+    except OSError:
+        pass
+    return current
+
+
 def _public_state(raw: dict[str, Any]) -> dict[str, Any]:
     latest = raw.get("latest_version")
     latest = latest if isinstance(latest, str) and parse_version(latest) else None
     ts = raw.get("last_check_ts")
+    installed = _effective_installed_version()
     return {
         "latest_version": latest,
-        "update_available": bool(latest and is_newer(latest, config.SERVER_VERSION)),
+        "update_available": bool(latest and is_newer(latest, installed)),
         "last_check_ts": float(ts) if isinstance(ts, (int, float)) else 0.0,
     }
 

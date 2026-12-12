@@ -144,5 +144,6 @@ RELEASES_API_URL: str = (
     "https://api.github.com/repos/Mefamex/antigravity-desktop-live-quota-mcp/releases/latest"
 )
 UPDATE_STATE_PATH: Path = Path(_runtime_dir) / "antigravity-desktop-live-quota.update.json"
+UPDATE_LOCK_PATH: Path = Path(_runtime_dir) / "antigravity-desktop-live-quota.update.lock"
 REPO_ROOT: Path = Path(__file__).resolve().parent
 

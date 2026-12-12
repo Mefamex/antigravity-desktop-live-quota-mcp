@@ -1499,11 +1499,15 @@ const window = {
 };
 const stalePill = makeEl(); stalePill.id = PILL; append(stalePill);
 const staleCard = makeEl(); staleCard.id = CARD; append(staleCard);
+const timeouts = new Map();
+let nextTimerId = 1;
 const sandbox = {
   window, document, Date, console,
   MutationObserver: class { constructor(cb) { observerCb = cb; } observe() {} disconnect() {} },
   requestAnimationFrame() { return 1; }, cancelAnimationFrame() {},
-  setInterval() { return 1; }, clearInterval() {}, setTimeout() { return 1; },
+  setInterval() { return 1; }, clearInterval() {},
+  setTimeout(fn, ms) { const id = nextTimerId++; timeouts.set(id, { fn, ms }); return id; },
+  clearTimeout(id) { timeouts.delete(id); },
   fetch: async () => ({ ok: true, json: async () => ({ response: quota }) }),
   Array, String, Math, Boolean, JSON, Promise, Number, Object, Error,
 };
@@ -1529,6 +1533,16 @@ const sandbox = {
   assert.equal(card.style.left, "852px", "card stays inside the window");
 
   pill.onmouseleave();
+  assert.equal(byId.has(CARD), true, "card stays open briefly after mouseleave");
+  const hideEntry = Array.from(timeouts.values()).find(t => t.ms >= 3000 && t.ms <= 5000);
+  assert.ok(hideEntry, "hide timer must be between 3s and 5s");
+  // Re-entering badge cancels hide timer so card stays open
+  pill.onmouseenter();
+  assert.equal(timeouts.size, 0, "re-entering badge must cancel pending hide timer");
+  assert.equal(byId.has(CARD), true);
+  // Leaving again and letting the timer expire closes the card
+  pill.onmouseleave();
+  for (const t of Array.from(timeouts.values())) t.fn();
   assert.equal(byId.has(CARD), false);
 
   vm.runInNewContext(JS_CODE, sandbox);
