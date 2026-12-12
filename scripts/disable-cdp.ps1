@@ -5,18 +5,36 @@ $ErrorActionPreference = "Stop"
 [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
 $OutputEncoding = [System.Text.Encoding]::UTF8
 
+function Join-OptionalPath([string]$base, [string]$child) {
+    if ([string]::IsNullOrWhiteSpace($base)) { return $null }
+    if ([string]::IsNullOrEmpty($child)) { return $base }
+    return (Join-Path $base $child)
+}
+
 $wsh = New-Object -ComObject WScript.Shell
+$desktopDir = [Environment]::GetFolderPath('Desktop')
+$commonDesktopDir = [Environment]::GetFolderPath('CommonDesktopDirectory')
+$startMenuPrograms = Join-OptionalPath ([Environment]::GetFolderPath('StartMenu')) 'Programs'
+$commonStartMenuPrograms = Join-OptionalPath ([Environment]::GetFolderPath('CommonStartMenu')) 'Programs'
+$taskBarDir = Join-OptionalPath ([Environment]::GetFolderPath('ApplicationData')) 'Microsoft\Internet Explorer\Quick Launch\User Pinned\TaskBar'
+
 $searchDirs = @(
-    [Environment]::GetFolderPath('Desktop'),
-    (Join-Path ([Environment]::GetFolderPath('CommonDesktopDirectory')) ''),
-    (Join-Path ([Environment]::GetFolderPath('StartMenu')) 'Programs'),
-    (Join-Path ([Environment]::GetFolderPath('ApplicationData')) 'Microsoft\Windows\Start Menu\Programs'),
-    (Join-Path ([Environment]::GetFolderPath('ApplicationData')) 'Microsoft\Internet Explorer\Quick Launch\User Pinned\TaskBar')
+    $desktopDir,
+    $commonDesktopDir,
+    $startMenuPrograms,
+    $commonStartMenuPrograms,
+    $taskBarDir
 ) | Where-Object { $_ -and (Test-Path $_) }
+
+$commonDirs = @(
+    $commonDesktopDir,
+    $commonStartMenuPrograms
+) | Where-Object { $_ } | ForEach-Object { $_.TrimEnd('\') + '\' }
 
 $cleaned = @()
 $unchanged = @()
 $errors = @()
+$userErrors = @()
 
 $shortcuts = @()
 foreach ($dir in $searchDirs) {
@@ -27,7 +45,8 @@ foreach ($item in ($shortcuts | Sort-Object -Property FullName -Unique)) {
     try {
         $sc = $wsh.CreateShortcut($item.FullName)
         $target = [string]$sc.TargetPath
-        if ($target -notmatch 'antigravity' -or $target -match 'antigravity-ide') {
+        $exeName = if ($target) { [System.IO.Path]::GetFileName($target) } else { '' }
+        if ($target -notmatch 'antigravity' -or $target -match 'antigravity-ide' -or $exeName -match '^unins') {
             continue
         }
         $scArgs = [string]$sc.Arguments
@@ -41,12 +60,23 @@ foreach ($item in ($shortcuts | Sort-Object -Property FullName -Unique)) {
         $sc.Save()
         $cleaned += $item.FullName
     } catch {
-        $errors += "$($item.FullName): $($_.Exception.Message)"
+        $msg = "$($item.FullName): $($_.Exception.Message)"
+        $errors += $msg
+        $isCommon = $false
+        foreach ($cd in $commonDirs) {
+            if ($item.FullName.StartsWith($cd, [System.StringComparison]::OrdinalIgnoreCase)) {
+                $isCommon = $true
+                break
+            }
+        }
+        if (-not $isCommon) {
+            $userErrors += $msg
+        }
     }
 }
 
 $result = [ordered]@{
-    ok = ($errors.Count -eq 0)
+    ok = ($userErrors.Count -eq 0) -and (($cleaned.Count -gt 0) -or ($errors.Count -eq 0))
     cleaned = $cleaned
     unchanged = $unchanged
     errors = $errors
