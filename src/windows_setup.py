@@ -71,6 +71,7 @@ def register_mcp_config(
     repo_dir: Path | None = None,
     mcp_config_path: Path | None = None,
     python_exe: str | None = None,
+    ui_injection_enabled: bool | None = None,
 ) -> dict[str, Any]:
     """
     Safely registers `antigravity-desktop-live-quota-mcp` in `~/.gemini/config/mcp_config.json`,
@@ -131,8 +132,18 @@ def register_mcp_config(
         "command": python_exe or sys.executable,
         "args": ["-B", str(main_py)],
     }
-    if existing_env:
-        new_entry["env"] = existing_env
+    env_map: dict[str, Any] = dict(existing_env) if existing_env else {}
+    if ui_injection_enabled is False:
+        env_map["AGY_UI_INJECTION_ENABLED"] = "false"
+    elif ui_injection_enabled is True and str(env_map.get("AGY_UI_INJECTION_ENABLED", "")).strip().lower() in (
+        "0",
+        "false",
+        "no",
+        "off",
+    ):
+        env_map["AGY_UI_INJECTION_ENABLED"] = "true"
+    if env_map:
+        new_entry["env"] = env_map
     servers[config.SERVER_NAME] = new_entry
 
     try:
@@ -185,13 +196,18 @@ def install_windows(
         }
 
     resolved_repo = (repo_dir or config.REPO_ROOT).resolve()
-    mcp_res = register_mcp_config(repo_dir=resolved_repo, mcp_config_path=mcp_config_path)
+    mcp_res = register_mcp_config(
+        repo_dir=resolved_repo,
+        mcp_config_path=mcp_config_path,
+        ui_injection_enabled=enable_cdp,
+    )
     if not mcp_res.get("ok"):
         return {"ok": False, "mcp_config": mcp_res}
 
     cdp_res: dict[str, Any] | None = None
     if enable_cdp:
-        cdp_res = enable_cdp_windows()
+        cdp_script = resolved_repo / "scripts" / "enable-cdp.ps1"
+        cdp_res = enable_cdp_windows(script_path=cdp_script if cdp_script.is_file() else None)
 
     startup_res: dict[str, Any] | None = None
     if install_startup:
@@ -200,9 +216,14 @@ def install_windows(
             startup_res = {"ok": False, "error": f"Startup script not found: {cmd_script}"}
         else:
             env = dict(os.environ)
-            pythonw = Path(sys.executable).resolve().with_name("pythonw.exe")
-            if pythonw.is_file():
-                env["PYTHONW_PATH"] = str(pythonw)
+            try:
+                pythonw = Path(sys.executable).with_name("pythonw.exe")
+                if not pythonw.is_file():
+                    pythonw = Path(sys.executable).resolve().with_name("pythonw.exe")
+                if pythonw.is_file():
+                    env["PYTHONW_PATH"] = str(pythonw)
+            except OSError:
+                pass
             try:
                 proc = subprocess.run(
                     ["cmd", "/c", str(cmd_script)],
@@ -214,9 +235,12 @@ def install_windows(
                     env=env,
                     creationflags=int(getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000)),
                 )
+                combined_out = "\n".join(
+                    part for part in ((proc.stdout or "").strip(), (proc.stderr or "").strip()) if part
+                )
                 startup_res = {
                     "ok": proc.returncode == 0,
-                    "output": (proc.stdout or proc.stderr or "").strip(),
+                    "output": combined_out,
                 }
             except (OSError, subprocess.SubprocessError) as exc:
                 startup_res = {"ok": False, "error": str(exc)}

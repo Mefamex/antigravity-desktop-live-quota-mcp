@@ -515,14 +515,19 @@ def diagnose_cdp_status() -> dict[str, Any]:
         "explicit_debug_port": None,
     }
     fast_port, fast_port_file, fast_port_exists = _resolve_cdp_port_and_file(proc_info=empty_proc)
-    if fast_port is not None or os.environ.get("AGY_BROWSER_WS_URL", "").strip().startswith("ws://"):
+    ws_env = os.environ.get("AGY_BROWSER_WS_URL", "").strip()
+    fast_probed_dead_port = False
+    if fast_port is not None or ws_env.startswith("ws://"):
         fast_pages = discover_cdp_page_targets(proc_info=empty_proc)
         if fast_pages:
+            resolved_port = fast_port
+            if resolved_port is None and ws_env.startswith("ws://"):
+                resolved_port = urlparse(ws_env).port
             return {
                 "cdp_available": True,
                 "port_file": str(fast_port_file),
                 "port_file_exists": fast_port_exists,
-                "cdp_port": fast_port,
+                "cdp_port": resolved_port,
                 "targets_count": len(fast_pages),
                 "antigravity_running": True,
                 "antigravity_pid": None,
@@ -530,10 +535,20 @@ def diagnose_cdp_status() -> dict[str, Any]:
                 "reason": "ok",
                 "fix_hint": "",
             }
+        fast_probed_dead_port = fast_port is not None
 
     proc_info = get_antigravity_desktop_process_info()
-    cdp_port, port_file, port_file_exists = _resolve_cdp_port_and_file(proc_info=proc_info)
-    pages = discover_cdp_page_targets(proc_info=proc_info)
+    if fast_probed_dead_port:
+        cdp_port, port_file, port_file_exists = fast_port, fast_port_file, fast_port_exists
+        explicit_port = proc_info.get("explicit_debug_port")
+        if isinstance(explicit_port, int) and explicit_port > 0 and explicit_port != fast_port:
+            cdp_port = explicit_port
+            pages = _fetch_cdp_targets_on_port(explicit_port)
+        else:
+            pages = []
+    else:
+        cdp_port, port_file, port_file_exists = _resolve_cdp_port_and_file(proc_info=proc_info)
+        pages = discover_cdp_page_targets(proc_info=proc_info)
 
     if pages:
         reason = "ok"

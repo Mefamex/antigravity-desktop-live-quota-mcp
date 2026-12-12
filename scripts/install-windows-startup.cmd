@@ -17,14 +17,16 @@ if not defined PYTHONW_EXE (
         )
     )
 )
-if not defined PYTHONW_EXE set "PYTHONW_EXE=pythonw.exe"
+if not defined PYTHONW_EXE (
+    echo [ERROR] Could not locate a real pythonw.exe on PATH (skipping WindowsApps stub).
+    echo Set PYTHONW_PATH to your Python installation's pythonw.exe and retry.
+    exit /b 1
+)
 
 if not exist "%STARTUP_DIR%" mkdir "%STARTUP_DIR%"
 
-> "%VBS_PATH%" (
-    echo Set WshShell = CreateObject("WScript.Shell"^)
-    echo WshShell.Run """%PYTHONW_EXE%"" -B ""%REPO_DIR%\main.py"" --watch-only", 0, False
-)
+> "%VBS_PATH%" echo Set WshShell = CreateObject("WScript.Shell"^)
+>> "%VBS_PATH%" echo WshShell.Run """%PYTHONW_EXE%"" -B ""%REPO_DIR%\main.py"" --watch-only", 0, False
 
 echo [SUCCESS] Created silent startup launcher: "%VBS_PATH%"
 echo Python launcher: "%PYTHONW_EXE%"

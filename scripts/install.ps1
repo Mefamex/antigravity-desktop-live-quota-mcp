@@ -23,7 +23,20 @@ foreach ($cmd in @("python", "python3")) {
     }
 }
 if (-not $pythonExe) {
-    Write-Error "Python 3 was not found on PATH (excluding WindowsApps stub). Install Python 3.10+ first."
+    $pyLauncher = Get-Command "py" -ErrorAction SilentlyContinue
+    if ($pyLauncher) {
+        try {
+            $resolved = (& $pyLauncher.Source -3 -c "import sys; print(sys.executable)" 2>$null | Select-Object -First 1)
+            if ($resolved -and (Test-Path $resolved)) {
+                $pythonExe = $resolved.Trim()
+            }
+        } catch {
+            $pythonExe = $null
+        }
+    }
+}
+if (-not $pythonExe) {
+    Write-Error "Python 3 was not found on PATH (checked python, python3, and py -3; skipped WindowsApps stub). Install Python 3.10+ first."
     exit 1
 }
 
@@ -37,6 +50,11 @@ if ($rc -ne 0) {
     exit $rc
 }
 
-# Best-effort immediate badge injection if Antigravity Desktop is already running with CDP
-& $pythonExe -B $mainPy --inject | Out-Null
+if (-not $SkipCdp) {
+    # Best-effort immediate badge injection if Antigravity Desktop is already running with CDP
+    & $pythonExe -B $mainPy --inject | Out-Null
+    if ($LASTEXITCODE -ne 0) {
+        Write-Host "[NOTE] Completely quit and reopen Antigravity Desktop so the new CDP shortcut flag takes effect."
+    }
+}
 exit 0
