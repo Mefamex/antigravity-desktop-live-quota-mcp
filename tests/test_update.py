@@ -347,8 +347,15 @@ class TestSelfUpdate(_StateDirMixin, unittest.TestCase):
         head_before = _git(self.clone, "rev-parse", "HEAD")
         result = self_update.run_self_update(repo_dir=self.clone)
         self.assertFalse(result["ok"])
-        self.assertEqual(result["status"], "error")
+        self.assertEqual(result["status"], "diverged")
+        self.assertIn("git reset --hard origin/main", result["message"])
         self.assertEqual(_git(self.clone, "rev-parse", "HEAD"), head_before)
+
+    def test_unreachable_origin_is_not_reported_as_diverged(self) -> None:
+        _git(self.clone, "remote", "set-url", "origin", str(self.origin) + "-missing")
+        result = self_update.run_self_update(repo_dir=self.clone)
+        self.assertEqual(result["status"], "error")
+        self.assertNotIn("reset --hard", result["message"])
 
     def test_check_only_changes_nothing(self) -> None:
         self._publish("1.1.0")

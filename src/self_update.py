@@ -67,6 +67,14 @@ def _git(repo_dir: Path, *args: str) -> str:
     return proc.stdout.strip()
 
 
+def _has_diverged(repo_dir: Path) -> bool:
+    """True if HEAD has commits that the just-fetched upstream `main` does not contain."""
+    try:
+        return int(_git(repo_dir, "rev-list", "--count", "FETCH_HEAD..HEAD")) > 0
+    except (_GitError, ValueError):
+        return False
+
+
 def read_version_from_disk(repo_dir: Path) -> str | None:
     """Reads `SERVER_VERSION` from `config.py` on disk (without importing it)."""
     try:
@@ -188,6 +196,16 @@ def run_self_update(repo_dir: Path = config.REPO_ROOT, check_only: bool = False)
         head_after = _git(repo_dir, "rev-parse", "HEAD")
     except _GitError as exc:
         log.warning(f"Self update failed: {exc}")
+        if _has_diverged(repo_dir):
+            return _result(
+                False, "diverged",
+                "Nothing was changed: this checkout contains commits that are not on origin/main, so it cannot "
+                "be fast-forwarded. The published history was rewritten once on 2026-12-11 (v1.8.0), so a "
+                "clone from the v1.7.0 period needs this one-time step. If you have no commits of your own, run "
+                f"'git fetch origin' and then 'git reset --hard origin/main' in {repo_dir}; "
+                "otherwise rebase your commits onto origin/main first.",
+                old_version,
+            )
         return _result(False, "error", f"Update failed, nothing was changed: {exc}", old_version)
 
     if head_after == head_before:
