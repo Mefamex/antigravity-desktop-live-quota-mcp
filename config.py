@@ -116,6 +116,7 @@ COLOR_LOW: str = "#f87171"    # Red
 # Note: In the MCP stdio protocol, stdout is ONLY for JSON-RPC messages.
 # All logs are strictly written to stderr.
 LOG_LEVEL: str = os.environ.get("AGY_LOG_LEVEL", "INFO").upper()
+LOG_FILE: str = os.environ.get("AGY_LOG_FILE", "").strip()
 
 # ============================================================================
 # 6. DESKTOP NOTIFICATION SETTINGS

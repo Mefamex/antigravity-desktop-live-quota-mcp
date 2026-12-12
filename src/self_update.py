@@ -20,6 +20,7 @@ from pathlib import Path
 from typing import Any
 
 import config
+from src.lock import LeaderLock
 from src.logger import get_logger
 from src.update_check import check_for_update
 
@@ -88,6 +89,19 @@ def _result(ok: bool, status: str, message: str, old: str | None, new: str | Non
     }
 
 
+def _resolve_pythonw_path() -> str | None:
+    """Returns `pythonw.exe` next to the active `sys.executable` when available on Windows."""
+    if sys.platform != "win32":
+        return None
+    try:
+        candidate = Path(sys.executable).resolve().with_name("pythonw.exe")
+        if candidate.is_file():
+            return str(candidate)
+    except OSError:
+        pass
+    return None
+
+
 def _refresh_windows_startup_launcher(repo_dir: Path) -> bool:
     """
     If the silent startup `.vbs` is installed, re-runs the freshly pulled
@@ -103,6 +117,10 @@ def _refresh_windows_startup_launcher(repo_dir: Path) -> bool:
     installer = repo_dir / "scripts" / "install-windows-startup.cmd"
     if not vbs.exists() or not installer.exists():
         return False
+    env = dict(os.environ)
+    pythonw = _resolve_pythonw_path()
+    if pythonw:
+        env["PYTHONW_PATH"] = pythonw
     try:
         proc = subprocess.run(
             ["cmd", "/c", str(installer)],
@@ -111,6 +129,7 @@ def _refresh_windows_startup_launcher(repo_dir: Path) -> bool:
             text=True,
             errors="replace",
             timeout=30.0,
+            env=env,
             creationflags=int(getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000)),
         )
     except (OSError, subprocess.TimeoutExpired) as exc:
@@ -183,5 +202,11 @@ def run_self_update(repo_dir: Path = config.REPO_ROOT, check_only: bool = False)
     msg = f"Updated v{old_version} -> v{new_version}. {_RESTART_HINT}"
     if launcher:
         msg += " The Windows startup launcher was refreshed too."
+        holder_pid = LeaderLock().read_holder_pid()
+        if holder_pid is not None and holder_pid != os.getpid():
+            msg += (
+                f" Note: an existing background watcher (PID {holder_pid}) still holds the UI leader lock; "
+                "restart it (or sign out and back in) so the updated watcher takes over."
+            )
     log.info(f"Self update complete: {old_version} -> {new_version}")
     return _result(True, "updated", msg, old_version, new_version, commits)

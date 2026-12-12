@@ -386,14 +386,8 @@ def get_antigravity_desktop_process_info() -> dict[str, Any]:
     }
 
 
-def _resolve_cdp_port_and_file(
-    proc_info: dict[str, Any] | None = None,
-) -> tuple[int | None, Path, bool]:
-    """
-    Resolves the active CDP port, the port file used, and whether the file exists.
-    Falls back to the explicit `--remote-debugging-port=N` flag if `DevToolsActivePort`
-    is unavailable.
-    """
+def _read_cdp_port_from_files() -> tuple[int | None, Path, bool]:
+    """Reads the CDP port from candidate `DevToolsActivePort` files without spawning a process scan."""
     candidates: list[Path] = [config.DEVTOOLS_PORT_FILE]
     env_active = os.environ.get("AGY_BROWSER_ACTIVE_PORT_FILE")
     if env_active:
@@ -419,12 +413,27 @@ def _resolve_cdp_port_and_file(
         except OSError:
             continue
 
+    return (None, first_existing or config.DEVTOOLS_PORT_FILE, any_exists)
+
+
+def _resolve_cdp_port_and_file(
+    proc_info: dict[str, Any] | None = None,
+) -> tuple[int | None, Path, bool]:
+    """
+    Resolves the active CDP port, the port file used, and whether the file exists.
+    Falls back to the explicit `--remote-debugging-port=N` flag if `DevToolsActivePort`
+    is unavailable.
+    """
+    port_val, port_file, any_exists = _read_cdp_port_from_files()
+    if port_val is not None:
+        return (port_val, port_file, any_exists)
+
     resolved_proc_info = proc_info if proc_info is not None else get_antigravity_desktop_process_info()
     explicit_port = resolved_proc_info.get("explicit_debug_port")
     if isinstance(explicit_port, int) and explicit_port > 0:
-        return (explicit_port, first_existing or config.DEVTOOLS_PORT_FILE, any_exists)
+        return (explicit_port, port_file, any_exists)
 
-    return (None, first_existing or config.DEVTOOLS_PORT_FILE, any_exists)
+    return (None, port_file, any_exists)
 
 
 def _fetch_cdp_targets_on_port(cdp_port: int) -> list[dict[str, Any]]:
@@ -497,6 +506,31 @@ def diagnose_cdp_status() -> dict[str, Any]:
     Returns CDP availability, Antigravity Desktop process status, and the exact
     reason + fix hint for any potential connection errors.
     """
+    # Fast-path: probe DevToolsActivePort (and optional AGY_BROWSER_WS_URL) without
+    # spawning a slow OS process query (e.g. PowerShell Get-CimInstance on Windows).
+    empty_proc: dict[str, Any] = {
+        "running": False,
+        "pid": None,
+        "has_remote_debugging_flag": False,
+        "explicit_debug_port": None,
+    }
+    fast_port, fast_port_file, fast_port_exists = _resolve_cdp_port_and_file(proc_info=empty_proc)
+    if fast_port is not None or os.environ.get("AGY_BROWSER_WS_URL", "").strip().startswith("ws://"):
+        fast_pages = discover_cdp_page_targets(proc_info=empty_proc)
+        if fast_pages:
+            return {
+                "cdp_available": True,
+                "port_file": str(fast_port_file),
+                "port_file_exists": fast_port_exists,
+                "cdp_port": fast_port,
+                "targets_count": len(fast_pages),
+                "antigravity_running": True,
+                "antigravity_pid": None,
+                "has_remote_debugging_flag": True,
+                "reason": "ok",
+                "fix_hint": "",
+            }
+
     proc_info = get_antigravity_desktop_process_info()
     cdp_port, port_file, port_file_exists = _resolve_cdp_port_and_file(proc_info=proc_info)
     pages = discover_cdp_page_targets(proc_info=proc_info)
