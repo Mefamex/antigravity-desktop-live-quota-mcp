@@ -877,7 +877,14 @@ def build_injection_js() -> str:
                 badge.style.background = "rgba(255, 255, 255, 0.07)";
                 hideCard();
             }};
+            // A mouse click must not move focus here: Space/Enter would then refresh instead of
+            // typing into the chat box.
+            badge.onmousedown = (ev) => {{
+                if (ev && typeof ev.preventDefault === "function") ev.preventDefault();
+            }};
             badge.onfocus = () => {{
+                // Keyboard focus only: returning to the window also restores focus and fires this
+                if (typeof badge.matches === "function" && !badge.matches(":focus-visible")) return;
                 badge.style.background = "rgba(255, 255, 255, 0.13)";
                 showCard(badge);
             }};

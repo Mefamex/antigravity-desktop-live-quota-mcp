@@ -228,6 +228,20 @@ const flush = async () => { for (let i = 0; i < 6; i++) await new Promise(r => s
   assert.ok(nodes["agy-live-quota-pill-card"]);
   listeners["blur"]();
   assert.equal(nodes["agy-live-quota-pill-card"], undefined);
+
+  // Focus that did not come from the keyboard (e.g. restored after Alt+Tab) keeps it closed
+  badge.matches = (sel) => sel !== ":focus-visible";
+  badge.onfocus();
+  assert.equal(nodes["agy-live-quota-pill-card"], undefined);
+  badge.matches = () => true;
+  badge.onfocus();
+  assert.ok(nodes["agy-live-quota-pill-card"]);
+  badge.onblur();
+
+  // A mouse press does not take focus away from the chat box
+  let prevented = false;
+  badge.onmousedown({ preventDefault() { prevented = true; } });
+  assert.ok(prevented);
 })().catch((e) => { console.error(e); process.exit(1); });
 """
         proc = _run_node(harness)
