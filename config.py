@@ -15,10 +15,13 @@ import tempfile
 from pathlib import Path
 
 
-def _env_int(key: str, default: int) -> int:
+def _env_int(key: str, default: int, min_value: int | None = None) -> int:
     val = os.environ.get(key)
     if val is not None and val.strip().isdigit():
-        return int(val.strip())
+        parsed = int(val.strip())
+        if min_value is not None and parsed < min_value:
+            return min_value
+        return parsed
     return default
 
 
@@ -73,19 +76,19 @@ LOCK_FILE_PATH: Path = Path(_runtime_dir) / "antigravity-desktop-live-quota.lock
 # 3. TIMING AND POLLING SETTINGS
 # ============================================================================
 # Interval (ms) for the in-window JS loop to fetch quota from the local language_server
-BROWSER_FETCH_INTERVAL_MS: int = _env_int("AGY_BROWSER_FETCH_MS", 60_000)
+BROWSER_FETCH_INTERVAL_MS: int = _env_int("AGY_BROWSER_FETCH_MS", 60_000, min_value=1000)
 
 # Interval (sec) for the leader MCP process to check windows (handles Ctrl+R or new windows)
-WATCHER_CHECK_INTERVAL_SEC: int = _env_int("AGY_WATCHER_CHECK_SEC", 5)
+WATCHER_CHECK_INTERVAL_SEC: int = _env_int("AGY_WATCHER_CHECK_SEC", 5, min_value=1)
 
 # Interval (sec) for the leader process to query cloud quota for desktop notifications
-WATCHER_NOTIFY_INTERVAL_SEC: int = _env_int("AGY_WATCHER_NOTIFY_SEC", 120)
+WATCHER_NOTIFY_INTERVAL_SEC: int = _env_int("AGY_WATCHER_NOTIFY_SEC", 120, min_value=1)
 
 # Minimum cooldown (sec) between forced cloud quota refreshes (click / force_refresh=True)
 FORCE_REFRESH_COOLDOWN_SEC: float = float(_env_int("AGY_FORCE_REFRESH_COOLDOWN_SEC", 5))
 
 # Timeout duration (sec) for local HTTP and WebSocket connections
-NETWORK_TIMEOUT_SEC: float = float(_env_int("AGY_NETWORK_TIMEOUT_SEC", 2))
+NETWORK_TIMEOUT_SEC: float = float(_env_int("AGY_NETWORK_TIMEOUT_SEC", 2, min_value=1))
 
 # ============================================================================
 # 4. VISUAL BADGE (UI BADGE) AND COLOR THRESHOLDS
@@ -132,7 +135,7 @@ NOTIFICATION_APP_NAME: str = "Antigravity Quota"
 # The only outbound request of this server: an anonymous GitHub "latest release"
 # lookup (no quota data, tokens or identifiers). Disable with AGY_UPDATE_CHECK=0.
 UPDATE_CHECK_ENABLED: bool = _env_bool("AGY_UPDATE_CHECK", True)
-UPDATE_CHECK_INTERVAL_SEC: int = _env_int("AGY_UPDATE_CHECK_SEC", 86_400)
+UPDATE_CHECK_INTERVAL_SEC: int = _env_int("AGY_UPDATE_CHECK_SEC", 86_400, min_value=1)
 UPDATE_CHECK_TIMEOUT_SEC: float = 5.0
 RELEASES_API_URL: str = (
     "https://api.github.com/repos/Mefamex/antigravity-desktop-live-quota-mcp/releases/latest"

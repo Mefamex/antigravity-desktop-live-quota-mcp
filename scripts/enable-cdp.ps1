@@ -10,7 +10,7 @@ $searchDirs = @(
     [Environment]::GetFolderPath('Desktop'),
     (Join-Path ([Environment]::GetFolderPath('CommonDesktopDirectory')) ''),
     (Join-Path ([Environment]::GetFolderPath('StartMenu')) 'Programs'),
-    (Join-Path ([Environment]::GetFolderPath('ApplicationData')) 'Microsoft\Windows\Start Menu\Programs'),
+    (Join-Path ([Environment]::GetFolderPath('CommonStartMenu')) 'Programs'),
     (Join-Path ([Environment]::GetFolderPath('ApplicationData')) 'Microsoft\Internet Explorer\Quick Launch\User Pinned\TaskBar')
 ) | Where-Object { $_ -and (Test-Path $_) }
 

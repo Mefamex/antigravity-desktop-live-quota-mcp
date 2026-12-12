@@ -380,20 +380,10 @@ def build_injection_js() -> str:
                         return descCandidates.some(c => t.includes(c.text));
                     }})
                     : null;
+                const fallbackBtnRe = /\\b(?:neon|hydrogen|orchestrator|flash|pro|argon|claude|gpt|sonnet|opus)\\b/;
                 const anyBtn = dynBtn || buttons.find(b => {{
                     const t = (b.innerText || '').toLowerCase();
-                    return (
-                        t.includes('neon') ||
-                        t.includes('hydrogen') ||
-                        t.includes('orchestrator') ||
-                        t.includes('flash') ||
-                        t.includes('pro') ||
-                        t.includes('argon') ||
-                        t.includes('claude') ||
-                        t.includes('gpt') ||
-                        t.includes('sonnet') ||
-                        t.includes('opus')
-                    );
+                    return fallbackBtnRe.test(t);
                 }});
                 if (anyBtn) label = anyBtn.innerText || '';
             }}
@@ -420,8 +410,8 @@ def build_injection_js() -> str:
             }}
 
             if (lower.includes('argon')) return 'argon';
-            if (lower.includes('claude') || lower.includes('gpt') || lower.includes('sonnet') || lower.includes('opus')) return 'claude';
-            if (lower.includes('flash') || lower.includes('gemini') || lower.includes('pro') || lower.includes('neon') || lower.includes('hydrogen') || lower.includes('orchestrator')) return 'gemini';
+            if (lower.includes('claude') || /\\bgpt\\b/.test(lower) || lower.includes('sonnet') || lower.includes('opus')) return 'claude';
+            if (lower.includes('flash') || lower.includes('gemini') || /\\bpro\\b/.test(lower) || lower.includes('neon') || lower.includes('hydrogen') || lower.includes('orchestrator')) return 'gemini';
         }} catch (_err) {{}}
         return '';
     }}
@@ -583,7 +573,24 @@ def build_injection_js() -> str:
         const barRect = bar.getBoundingClientRect();
         if (!barRect || typeof barRect.width !== "number" || barRect.width <= 0) return 0;
         let toolbarWidth = 0;
-        if (typeof bar.querySelector === "function") {{
+        let otherSiblingsWidth = 0;
+        let countedToolbar = false;
+        const children = bar.children ? Array.from(bar.children) : [];
+        for (const child of children) {{
+            if (!child || child.id === BADGE_ID) continue;
+            const testid = typeof child.getAttribute === "function" ? child.getAttribute("data-testid") : null;
+            if (testid === "side-panel-drag-spacer") continue;
+            if (typeof child.getBoundingClientRect !== "function") continue;
+            const cRect = child.getBoundingClientRect();
+            if (!cRect || typeof cRect.width !== "number" || cRect.width <= 0) continue;
+            if (testid === "pane-titlebar-toolbar") {{
+                toolbarWidth += cRect.width;
+                countedToolbar = true;
+            }} else {{
+                otherSiblingsWidth += cRect.width;
+            }}
+        }}
+        if (!countedToolbar && typeof bar.querySelector === "function") {{
             const toolbar = bar.querySelector(':scope > [data-testid="pane-titlebar-toolbar"]');
             if (toolbar && typeof toolbar.getBoundingClientRect === "function") {{
                 const tbRect = toolbar.getBoundingClientRect();
@@ -592,12 +599,27 @@ def build_injection_js() -> str:
                 }}
             }}
         }}
-        return Math.max(0, barRect.width - toolbarWidth);
+        return {{
+            barAvail: Math.max(0, barRect.width - toolbarWidth),
+            freeSpace: Math.max(0, barRect.width - toolbarWidth - otherSiblingsWidth),
+            hasOtherSiblings: otherSiblingsWidth > 0
+        }};
     }}
 
-    function resolveLayoutTier(availWidth) {{
-        if (!availWidth || availWidth <= 0 || availWidth >= 820) return "full";
-        if (availWidth >= 480) return "active_only";
+    function resolveLayoutTier(widthInfo) {{
+        if (typeof widthInfo === "number") {{
+            if (!widthInfo || widthInfo <= 0 || widthInfo >= 820) return "full";
+            if (widthInfo >= 480) return "active_only";
+            return "compact";
+        }}
+        if (!widthInfo || widthInfo.barAvail <= 0) return "full";
+        if (widthInfo.hasOtherSiblings) {{
+            if (widthInfo.freeSpace >= 400) return "full";
+            if (widthInfo.freeSpace >= 220) return "active_only";
+            return "compact";
+        }}
+        if (widthInfo.barAvail >= 820) return "full";
+        if (widthInfo.barAvail >= 480) return "active_only";
         return "compact";
     }}
 
@@ -695,7 +717,12 @@ def build_injection_js() -> str:
                         renderBadge(state.lastQuota);
                         badge.style.borderColor = "rgba(96, 165, 250, 0.8)";
                         setTimeout(() => {{
-                            if (badge) badge.style.borderColor = "rgba(255, 255, 255, 0.12)";
+                            if (!badge) return;
+                            if (state.lastQuota) {{
+                                renderBadge(state.lastQuota);
+                            }} else {{
+                                badge.style.borderColor = "rgba(255, 255, 255, 0.12)";
+                            }}
                         }}, 350);
                     }}
                 }} finally {{
