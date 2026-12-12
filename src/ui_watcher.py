@@ -24,6 +24,7 @@ from src.lock import LeaderLock
 from src.logger import get_logger
 from src.notifier import QuotaNotifier
 from src.quota_client import fetch_live_quota
+from src.self_update import get_update_operation_status, run_self_update
 from src.ui_payload import (
     BADGE_CHECK_ACTIVE,
     BADGE_CHECK_WAITING_BAR,
@@ -33,8 +34,9 @@ from src.ui_payload import (
     build_dom_probe_js,
     build_dom_report_js,
     build_injection_js,
+    build_poll_update_request_js,
 )
-from src.update_check import check_for_update, maybe_notify_update, update_notice_text
+from src.update_check import check_for_update, update_notice_text
 
 log = get_logger("watcher")
 
@@ -45,11 +47,17 @@ NO_TARGET_BAR_HINT = (
 )
 
 
-def inject_into_all_windows(force: bool = False, update_notice: str = "") -> dict[str, Any]:
+def inject_into_all_windows(
+    force: bool = False,
+    update_notice: str = "",
+    update_info: dict[str, Any] | None = None,
+    update_status: dict[str, Any] | None = None,
+) -> dict[str, Any]:
     """
     Scans all open Antigravity Desktop windows and injects the badge.
     When `force=False`, only injects into windows where the badge is missing.
-    `update_notice` is published to each window for the badge tooltip.
+    Publishes safe read-only update metadata and polls the parameterless
+    user-initiated update request sequence counter.
     """
     pages = discover_cdp_page_targets()
     if not pages:
@@ -60,26 +68,47 @@ def inject_into_all_windows(force: bool = False, update_notice: str = "") -> dic
             "injected_count": 0,
             "already_active_count": 0,
             "waiting_for_bar_count": 0,
+            "max_update_request_seq": 0,
             "message": msg,
             "diagnostics": diag,
         }
 
-    check_js = build_check_badge_js(update_notice)
+    check_js = build_check_badge_js(
+        update_notice,
+        update_info=update_info,
+        update_status=update_status,
+    )
+    poll_req_js = build_poll_update_request_js()
     inject_js = build_injection_js()
 
     injected = 0
     already_active = 0
     waiting_for_bar = 0
+    update_request_seqs: dict[str, int] = {}
     errors: list[str] = []
+
+    should_poll_update_req = bool(
+        (update_info and update_info.get("available"))
+        or (update_status and update_status.get("state") == "updating")
+    )
 
     for page in pages:
         ws_url = str(page.get("webSocketDebuggerUrl", ""))
+        page_key = str(page.get("id") or ws_url or "default")
         title = str(page.get("title", "Antigravity"))
         try:
             if not force:
                 chk = cdp_evaluate(ws_url, check_js)
                 chk_val = chk.get("result", {}).get("result", {}).get("value")
                 if chk_val == BADGE_CHECK_ACTIVE:
+                    if should_poll_update_req:
+                        try:
+                            req_res = cdp_evaluate(ws_url, poll_req_js)
+                            req_val = req_res.get("result", {}).get("result", {}).get("value")
+                            if isinstance(req_val, (int, float)):
+                                update_request_seqs[page_key] = int(req_val)
+                        except Exception:
+                            pass
                     already_active += 1
                     continue
                 if chk_val == BADGE_CHECK_WAITING_BAR:
@@ -89,7 +118,7 @@ def inject_into_all_windows(force: bool = False, update_notice: str = "") -> dic
                     continue
 
             if force:
-                cdp_evaluate(ws_url, check_js)  # publish the update notice before rendering
+                cdp_evaluate(ws_url, check_js)  # publish the update metadata before rendering
             res = cdp_evaluate(ws_url, inject_js)
             val = res.get("result", {}).get("result", {}).get("value")
             if val == INJECT_OK:
@@ -108,6 +137,7 @@ def inject_into_all_windows(force: bool = False, update_notice: str = "") -> dic
         "already_active_count": already_active,
         "waiting_for_bar_count": waiting_for_bar,
         "total_pages": len(pages),
+        "update_request_seqs": update_request_seqs,
         "errors": errors,
     }
     if waiting_for_bar and not result["ok"]:
@@ -176,15 +206,45 @@ class UIWatcherThread(threading.Thread):
     Runs with `daemon=True`; terminates immediately when the main MCP process exits.
     """
 
-    def __init__(self, lock: LeaderLock) -> None:
+    def __init__(self, lock: LeaderLock, watch_only: bool = False) -> None:
         super().__init__(name="agy-ui-watcher", daemon=True)
         self.lock = lock
+        self._watch_only = watch_only
         self._stop_event = threading.Event()
         self._was_leader = False
         self._cdp_warning_logged = False
         self._bar_warning_logged = False
         self._last_notify_check_ts = 0.0
+        self._window_update_seqs: dict[str, int] = {}
+        self.restart_requested = False
         self._notifier = QuotaNotifier()
+
+    def _detect_new_update_request(self, seq_map: dict[str, int]) -> bool:
+        """
+        Tracks request sequences per window target. On first sight of a window
+        (e.g. after watcher restart or standby->leader failover), records any
+        pre-existing non-zero seq as baseline without triggering an unrequested update.
+        """
+        triggered = False
+        for page_key, seq in seq_map.items():
+            if page_key not in self._window_update_seqs:
+                self._window_update_seqs[page_key] = seq
+                continue
+            if seq > self._window_update_seqs[page_key]:
+                self._window_update_seqs[page_key] = seq
+                triggered = True
+        return triggered
+
+    def _run_ui_triggered_update(self) -> None:
+        """Executes the shared Python self-update core in response to a UI click signal."""
+        res = run_self_update(
+            lock=self.lock,
+            watch_only=self._watch_only,
+            auto_reload=True,
+        )
+        if self._watch_only and res.get("status") == "updated" and res.get("restart_daemon"):
+            self.restart_requested = True
+            self._stop_event.set()
 
     def stop(self) -> None:
         """Stops the watcher loop and releases the lock."""
@@ -208,18 +268,35 @@ class UIWatcherThread(threading.Thread):
                 cdp_reason = ""
                 waiting_for_bar = False
                 update_notice = ""
+                update_info: dict[str, Any] = {"available": False, "version": ""}
+                update_status = get_update_operation_status()
                 try:
                     update_state = check_for_update()
-                    maybe_notify_update(update_state)
                     update_notice = update_notice_text(update_state)
+                    update_info = {
+                        "available": bool(update_state.get("update_available")),
+                        "version": str(update_state.get("latest_version") or ""),
+                    }
                 except Exception as exc:
                     log.debug(f"Update check error: {exc}")
                 if config.UI_Injection_Enabled:
                     try:
-                        res = inject_into_all_windows(force=False, update_notice=update_notice)
+                        res = inject_into_all_windows(
+                            force=False,
+                            update_notice=update_notice,
+                            update_info=update_info,
+                            update_status=update_status,
+                        )
                         cdp_active = bool(res.get("ok"))
                         cdp_reason = str(res.get("diagnostics", {}).get("reason") or "")
                         waiting_for_bar = int(res.get("waiting_for_bar_count") or 0) > 0
+                        seq_map = res.get("update_request_seqs") or {}
+                        if isinstance(seq_map, dict) and self._detect_new_update_request(seq_map):
+                            threading.Thread(
+                                target=self._run_ui_triggered_update,
+                                name="agy-ui-update-worker",
+                                daemon=True,
+                            ).start()
                         if cdp_active:
                             self._cdp_warning_logged = False
                             self._bar_warning_logged = False
@@ -251,6 +328,8 @@ class UIWatcherThread(threading.Thread):
                             log.debug(f"Notification check error: {exc}")
 
                 wait_sec = float(config.WATCHER_CHECK_INTERVAL_SEC)
+                if update_info.get("available") or update_status.get("state") == "updating":
+                    wait_sec = min(wait_sec, 1.5)
                 if (
                     config.UI_Injection_Enabled
                     and not cdp_active

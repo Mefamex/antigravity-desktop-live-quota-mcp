@@ -28,7 +28,7 @@ from src.lock import LeaderLock
 from src.logger import get_logger
 from src.quota_client import fetch_live_quota
 from src.scratch_cleaner import clean_scratch_cache
-from src.self_update import run_self_update
+from src.self_update import get_update_operation_status, run_self_update
 from src.update_check import get_update_state, update_notice_text
 from src.ui_watcher import inject_into_all_windows, probe_badge_status
 
@@ -163,13 +163,13 @@ TOOLS_SCHEMA: list[dict[str, Any]] = [
     {
         "name": "update_server",
         "description": (
-            "Updates this Live Quota MCP server (antigravity-desktop-live-quota-mcp) to the latest release "
-            "with a safe fast-forward git pull of 'main'. "
+            "Updates this Live Quota MCP server (antigravity-desktop-live-quota-mcp) to the latest GitHub release "
+            "on explicit user request and reloads the Live Quota UI without restarting Antigravity Desktop. "
             "When to use: the user asks to update live-quota, the live quota badge, or this MCP server, in any "
-            "language (e.g. \"update live-quota\", \"live-quota güncelle\"). "
-            "Safety: refuses without changing anything when the install is not a git checkout, is not on 'main', "
-            "or has local edits in tracked files. Set check_only=true to only report installed and latest versions. "
-            "After a successful update, tell the user to restart Antigravity Desktop to load the new version. "
+            "language (e.g. \"update live-quota\", \"agy-live-quota'yı güncelle\", \"live-quota güncelle\"). "
+            "Safety: refuses without overwriting files when the installation is a local Git repository (advising "
+            "'git pull'), locks against concurrent updates, and never restarts Antigravity Desktop. "
+            "Set check_only=true to only report installed and latest versions. "
             "Only call when the user explicitly asks for an update; never on your own initiative, even if "
             "get_instance_status reports update_available (mention it to the user instead)."
         ),
@@ -274,8 +274,15 @@ def _handle_tool_call(
 
     if name == "reinject_badge":
         force = _get_bool_arg(arguments, "force", True)
+        u_state = get_update_state()
         result = inject_into_all_windows(
-            force=force, update_notice=update_notice_text(get_update_state())
+            force=force,
+            update_notice=update_notice_text(u_state),
+            update_info={
+                "available": bool(u_state.get("update_available")),
+                "version": str(u_state.get("latest_version") or ""),
+            },
+            update_status=get_update_operation_status(),
         )
         return (not result.get("ok", False), result)
 
@@ -312,7 +319,7 @@ def _handle_tool_call(
 
     if name == "update_server":
         check_only = _get_bool_arg(arguments, "check_only", False)
-        result = run_self_update(check_only=check_only)
+        result = run_self_update(check_only=check_only, lock=lock, watch_only=False, auto_reload=True)
         return (not result.get("ok", False), result)
 
     raise ToolInputError(f"Unknown tool: {name}")

@@ -33,7 +33,9 @@ from src.mcp_stdio import configure_utf8_stdio, run_stdio_server
 from src.notifier import is_notification_backend_available, send_desktop_notification
 from src.quota_client import fetch_live_quota
 from src.scratch_cleaner import clean_scratch_cache
+from src.self_update import get_update_operation_status, respawn_watch_only_daemon
 from src.ui_watcher import UIWatcherThread, collect_dom_report, inject_into_all_windows, probe_badge_status
+from src.update_check import get_update_state, update_notice_text
 from src.windows_setup import disable_cdp_windows, enable_cdp_windows, install_windows
 
 log = get_logger("main")
@@ -67,7 +69,16 @@ def _run_cli_status() -> int:
 
 def _run_cli_inject() -> int:
     """Injects the badge into open windows when invoked from the terminal with `--inject`."""
-    res = inject_into_all_windows(force=True)
+    u_state = get_update_state()
+    res = inject_into_all_windows(
+        force=True,
+        update_notice=update_notice_text(u_state),
+        update_info={
+            "available": bool(u_state.get("update_available")),
+            "version": str(u_state.get("latest_version") or ""),
+        },
+        update_status=get_update_operation_status(),
+    )
     sys.stdout.write(json.dumps(res, ensure_ascii=False, indent=2) + "\n")
     return 0 if res.get("ok") else 1
 
@@ -230,6 +241,8 @@ def main() -> int:
     # Default: MCP Stdio Server + Background UI Watcher with Leader Election
     leader_lock = LeaderLock()
     watcher = UIWatcherThread(lock=leader_lock)
+    if args.watch_only:
+        watcher._watch_only = True
     stop_event = threading.Event()
 
     def _graceful_shutdown(signum: int, _frame: Any) -> None:
@@ -253,6 +266,8 @@ def main() -> int:
     finally:
         stop_event.set()
         watcher.stop()
+        if args.watch_only and getattr(watcher, "restart_requested", False):
+            respawn_watch_only_daemon(lock=leader_lock)
 
     return 0
 

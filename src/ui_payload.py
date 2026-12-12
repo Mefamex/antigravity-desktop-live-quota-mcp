@@ -33,20 +33,43 @@ BADGE_CHECK_WAITING_BAR = "WAITING_BAR"  # payload running, waiting for a title 
 BADGE_CHECK_MISSING = "MISSING"          # payload absent (fresh window or page reload)
 
 
-def build_check_badge_js(update_notice: str = "") -> str:
+def build_check_badge_js(
+    update_notice: str = "",
+    update_info: dict[str, object] | None = None,
+    update_status: dict[str, object] | None = None,
+) -> str:
     """
     Returns the JS expression checking whether the badge is active in the DOM.
-    It also publishes the current update notice (`""` when none) to
-    `window.__AGY_UPDATE_NOTICE__`, which the hover card reads on each render.
+    Also publishes safe, read-only update metadata (`available`, `version`, status)
+    to `window` — never any URL, command, or executable payload.
     """
     badge_id = json.dumps(config.BADGE_ELEMENT_ID)
+    safe_info = {
+        "available": bool((update_info or {}).get("available", False)),
+        "version": str((update_info or {}).get("version") or ""),
+    }
+    safe_status = {
+        "state": str((update_status or {}).get("state") or "idle"),
+        "message": str((update_status or {}).get("message") or ""),
+    }
     return (
         f"(window.__AGY_UPDATE_NOTICE__ = {json.dumps(update_notice)}, "
+        f"window.__AGY_UPDATE_INFO__ = {json.dumps(safe_info)}, "
+        f"window.__AGY_UPDATE_STATUS__ = {json.dumps(safe_status)}, "
         f"(() => {{ const s = window.__AGY_QUOTA_STATE__; "
         f"if (!s || !s.active) return {json.dumps(BADGE_CHECK_MISSING)}; "
+        f"if (typeof s.onUpdateMeta === 'function') {{ try {{ s.onUpdateMeta(); }} catch (_e) {{}} }} "
         f"if (document.getElementById({badge_id})) return {json.dumps(BADGE_CHECK_ACTIVE)}; "
         f"return s.barMissing ? {json.dumps(BADGE_CHECK_WAITING_BAR)} : {json.dumps(BADGE_CHECK_MISSING)}; }})())"
     )
+
+
+def build_poll_update_request_js() -> str:
+    """
+    Returns a read-only JS expression that reads the parameterless update request
+    sequence counter incremented when the user clicks 'Click to Update'.
+    """
+    return "Number(window.__AGY_UPDATE_REQUEST_SEQ__ || 0)"
 
 
 def build_dom_probe_js() -> str:
@@ -149,6 +172,8 @@ def build_injection_js() -> str:
 (() => {{
     const BADGE_ID = {json.dumps(config.BADGE_ELEMENT_ID)};
     const CARD_ID = BADGE_ID + "-card";
+    const BUBBLE_ID = BADGE_ID + "-bubble";
+    const UPDATE_BTN_ID = BADGE_ID + "-update-btn";
     const STYLE_ID = "agy-quota-pulse-style";
     const BAR_SELECTOR = {json.dumps(config.TARGET_BAR_SELECTOR)};
     const FALLBACK_BAR_SELECTORS = [
@@ -207,6 +232,12 @@ def build_injection_js() -> str:
         if (window.__AGY_QUOTA_STATE__.flashTimerId && typeof clearTimeout === "function") {{
             clearTimeout(window.__AGY_QUOTA_STATE__.flashTimerId);
         }}
+        if (window.__AGY_QUOTA_STATE__.bubbleTimerId && typeof clearTimeout === "function") {{
+            clearTimeout(window.__AGY_QUOTA_STATE__.bubbleTimerId);
+        }}
+        if (window.__AGY_QUOTA_STATE__.hideCardTimerId && typeof clearTimeout === "function") {{
+            clearTimeout(window.__AGY_QUOTA_STATE__.hideCardTimerId);
+        }}
         if (window.__AGY_QUOTA_STATE__.reattachFrameId !== null && window.__AGY_QUOTA_STATE__.reattachFrameId !== undefined) {{
             cancelAnimationFrame(window.__AGY_QUOTA_STATE__.reattachFrameId);
         }}
@@ -225,7 +256,7 @@ def build_injection_js() -> str:
     }}
     // Always rebuild any leftover badge/card (even if __AGY_QUOTA_STATE__ was cleared)
     // so stale event handlers bound to a previous state can never fire.
-    for (const id of [BADGE_ID, CARD_ID]) {{
+    for (const id of [BADGE_ID, CARD_ID, BUBBLE_ID]) {{
         const stale = document.getElementById(id);
         if (stale && typeof stale.remove === "function") stale.remove();
     }}
@@ -238,6 +269,12 @@ def build_injection_js() -> str:
         fetchTimerId: null,
         renderTimerId: null,
         flashTimerId: null,
+        bubbleTimerId: null,
+        hideCardTimerId: null,
+        cardHovered: false,
+        localUpdatePending: false,
+        lastRenderedCardHtml: "",
+        onUpdateMeta: null,
         isPolling: false,
         reattachFrameId: null,
         resizeFrameId: null,
@@ -350,6 +387,77 @@ def build_injection_js() -> str:
     }}
 
     // Hover card: one block per model group (active group first), one aligned row per limit.
+    function getUpdateMeta() {{
+        const info = window.__AGY_UPDATE_INFO__;
+        const status = window.__AGY_UPDATE_STATUS__;
+        const available = Boolean(info && info.available);
+        const version = String((info && info.version) || "");
+        let stState = String((status && status.state) || "idle");
+        let stMsg = String((status && status.message) || "");
+        if (state.localUpdatePending && stState === "idle") {{
+            stState = "updating";
+            if (!stMsg) stMsg = "Starting update...";
+        }} else if (stState !== "updating" && stState !== "idle") {{
+            state.localUpdatePending = false;
+        }}
+        return {{
+            available,
+            version,
+            statusState: stState,
+            statusMessage: stMsg,
+        }};
+    }}
+
+    function hideBubble() {{
+        if (state.bubbleTimerId && typeof clearTimeout === "function") {{
+            clearTimeout(state.bubbleTimerId);
+            state.bubbleTimerId = null;
+        }}
+        const bubble = document.getElementById(BUBBLE_ID);
+        if (bubble && typeof bubble.remove === "function") bubble.remove();
+    }}
+
+    function maybeShowUpdateBubble(badge) {{
+        if (!state.active || !badge || !document.body) return;
+        const meta = getUpdateMeta();
+        if (!meta.available) return;
+        const bubbleKey = meta.version || window.__AGY_UPDATE_NOTICE__ || "update";
+        if (window.__AGY_UPDATE_BUBBLE_SHOWN_VERSION__ === bubbleKey) return;
+        window.__AGY_UPDATE_BUBBLE_SHOWN_VERSION__ = bubbleKey;
+        hideBubble();
+        const bubble = document.createElement("div");
+        bubble.id = BUBBLE_ID;
+        bubble.style.cssText = [
+            "position: fixed",
+            "z-index: 2147483647",
+            "pointer-events: none",
+            "box-sizing: border-box",
+            "padding: 6px 10px",
+            "border-radius: 8px",
+            "background: #1f2023",
+            "border: 1px solid rgba(147, 197, 253, 0.45)",
+            "box-shadow: 0 6px 20px rgba(0, 0, 0, 0.45)",
+            "color: #dbeafe",
+            "font: 11px/1.35 ui-sans-serif, system-ui, -apple-system, sans-serif",
+            "white-space: nowrap"
+        ].join(";");
+        const label = meta.version ? `↑ Update available: v${{escapeHtml(meta.version)}}` : "↑ Update available";
+        bubble.innerHTML = label;
+        document.body.appendChild(bubble);
+        const anchor = badge.getBoundingClientRect();
+        const vw = window.innerWidth || 0;
+        const bw = bubble.offsetWidth || 160;
+        const maxLeft = vw > 0 ? Math.max(8, vw - bw - 8) : anchor.left;
+        bubble.style.top = `${{Math.round(anchor.bottom + 6)}}px`;
+        bubble.style.left = `${{Math.round(Math.max(8, Math.min(anchor.left, maxLeft)))}}px`;
+        if (typeof setTimeout === "function") {{
+            state.bubbleTimerId = setTimeout(() => {{
+                state.bubbleTimerId = null;
+                hideBubble();
+            }}, 5000);
+        }}
+    }}
+
     function buildCardHtml(quota, activeGroup) {{
         const NAMES = {{ gemini: "Gemini", argon: "Gemini Argon", claude: "Claude / GPT" }};
         const WINDOWS = {{ "5h": "5 hour", weekly: "Weekly" }};
@@ -409,20 +517,75 @@ def build_injection_js() -> str:
 
         const head = `<tr style="font-size:10px; color:#6b7280;"><td colspan="3"></td>`
             + `<td style="${{CELL}} padding-top:0;">Resets in</td><td style="${{CELL}} padding-top:0;">At</td></tr>`;
+        const meta = getUpdateMeta();
         const notice = window.__AGY_UPDATE_NOTICE__
             ? `<div style="margin-top:8px; color:#93c5fd; width:0; min-width:100%; white-space:normal; word-break:break-word;">${{escapeHtml(window.__AGY_UPDATE_NOTICE__)}}</div>`
             : "";
+        let updateActionHtml = "";
+        if (meta.available || (meta.statusState && meta.statusState !== "idle")) {{
+            const isUpdating = meta.statusState === "updating" || state.localUpdatePending;
+            const showButton = meta.available && meta.statusState !== "updated";
+            const btnLabel = isUpdating ? "Updating..." : "Click to Update";
+            const btnHtml = showButton
+                ? `<button id="${{UPDATE_BTN_ID}}" type="button"${{isUpdating ? " disabled" : ""}} style="margin-top:6px; width:100%; padding:5px 10px; border-radius:6px; border:1px solid rgba(147,197,253,0.45); background:${{isUpdating ? "rgba(96,165,250,0.10)" : "rgba(96,165,250,0.22)"}}; color:#dbeafe; font:600 11px/1.2 ui-sans-serif, system-ui, sans-serif; cursor:${{isUpdating ? "wait" : "pointer"}}; opacity:${{isUpdating ? "0.65" : "1"}};">${{btnLabel}}</button>`
+                : "";
+            const helperHtml = showButton
+                ? `<div style="margin-top:4px; font-size:9.5px; color:#6b7280; opacity:0.85; width:0; min-width:100%; white-space:normal; word-break:break-word;">Or ask your AI agent: &quot;agy-live-quota&#39;y&#305; g&#252;ncelle&quot;</div>`
+                : "";
+            const statusColors = {{
+                updating: "#93c5fd",
+                updated: "#4ade80",
+                up_to_date: "#9ca3af",
+                git_repo: "#fbbf24",
+                in_progress: "#93c5fd",
+                error: "#f87171",
+            }};
+            const stColor = statusColors[meta.statusState] || "#9ca3af";
+            const statusHtml = meta.statusMessage
+                ? `<div data-agy-update-status="${{escapeHtml(meta.statusState)}}" style="margin-top:5px; font-size:10px; color:${{stColor}}; width:0; min-width:100%; white-space:normal; word-break:break-word;">${{escapeHtml(meta.statusMessage)}}</div>`
+                : "";
+            updateActionHtml = btnHtml + helperHtml + statusHtml;
+        }}
         return `<table style="border-collapse:collapse; border-spacing:0; width:100%;">${{head}}${{rows}}</table>${{notice}}`
-            + `<div style="margin-top:8px; padding-top:7px; border-top:1px solid rgba(255,255,255,0.09); font-size:10px; color:#6b7280;">Click to refresh</div>`;
+            + `<div style="margin-top:8px; padding-top:7px; border-top:1px solid rgba(255,255,255,0.09); font-size:10px; color:#6b7280;">Click to refresh</div>`
+            + updateActionHtml;
+    }}
+
+    function cancelScheduledHideCard() {{
+        if (state.hideCardTimerId && typeof clearTimeout === "function") {{
+            clearTimeout(state.hideCardTimerId);
+            state.hideCardTimerId = null;
+        }}
     }}
 
     function hideCard() {{
+        cancelScheduledHideCard();
+        state.cardHovered = false;
+        state.lastRenderedCardHtml = "";
         const card = document.getElementById(CARD_ID);
         if (card && typeof card.remove === "function") card.remove();
     }}
 
+    function scheduleHideCard() {{
+        const meta = getUpdateMeta();
+        const interactive = meta.available || (meta.statusState && meta.statusState !== "idle");
+        if (!interactive || typeof setTimeout !== "function") {{
+            hideCard();
+            return;
+        }}
+        cancelScheduledHideCard();
+        state.hideCardTimerId = setTimeout(() => {{
+            state.hideCardTimerId = null;
+            if (!state.cardHovered) hideCard();
+        }}, 180);
+    }}
+
     function showCard(badge) {{
         if (!state.active || !state.cardHtml || !document.body) return;
+        cancelScheduledHideCard();
+        hideBubble();
+        const meta = getUpdateMeta();
+        const interactive = meta.available || (meta.statusState && meta.statusState !== "idle");
         let card = document.getElementById(CARD_ID);
         if (!card) {{
             card = document.createElement("div");
@@ -445,9 +608,43 @@ def build_injection_js() -> str:
                 "font: 12px/1.35 ui-sans-serif, system-ui, -apple-system, sans-serif",
                 "font-variant-numeric: tabular-nums"
             ].join(";");
+            card.onmouseenter = () => {{
+                state.cardHovered = true;
+                cancelScheduledHideCard();
+            }};
+            card.onmouseleave = () => {{
+                state.cardHovered = false;
+                scheduleHideCard();
+            }};
+            card.onkeydown = (ev) => {{
+                if (ev && ev.key === "Escape") hideCard();
+            }};
             document.body.appendChild(card);
         }}
-        card.innerHTML = state.cardHtml;
+        card.style.pointerEvents = interactive ? "auto" : "none";
+        if (state.lastRenderedCardHtml !== state.cardHtml) {{
+            card.innerHTML = state.cardHtml;
+            state.lastRenderedCardHtml = state.cardHtml;
+            if (typeof card.querySelector === "function") {{
+                const btn = card.querySelector(`#${{UPDATE_BTN_ID}}`);
+                if (btn) {{
+                    btn.onclick = (ev) => {{
+                        if (ev && typeof ev.stopPropagation === "function") ev.stopPropagation();
+                        if (!state.active || state.localUpdatePending) return;
+                        const curStatus = window.__AGY_UPDATE_STATUS__;
+                        if (curStatus && curStatus.state === "updating") return;
+                        state.localUpdatePending = true;
+                        window.__AGY_UPDATE_STATUS__ = {{ state: "updating", message: "Starting update..." }};
+                        // Parameterless user-intent signal only; Python core owns URL/version validation.
+                        window.__AGY_UPDATE_REQUEST_SEQ__ = Number(window.__AGY_UPDATE_REQUEST_SEQ__ || 0) + 1;
+                        if (state.lastQuota) {{
+                            state.cardHtml = buildCardHtml(state.lastQuota, state.activeGroup);
+                            showCard(badge);
+                        }}
+                    }};
+                }}
+            }}
+        }}
         const anchor = badge.getBoundingClientRect();
         const vw = window.innerWidth || 0;
         const vh = window.innerHeight || 0;
@@ -875,7 +1072,7 @@ def build_injection_js() -> str:
             }};
             badge.onmouseleave = () => {{
                 badge.style.background = "rgba(255, 255, 255, 0.07)";
-                hideCard();
+                scheduleHideCard();
             }};
             // A mouse click must not move focus here: Space/Enter would then refresh instead of
             // typing into the chat box.
@@ -888,9 +1085,14 @@ def build_injection_js() -> str:
                 badge.style.background = "rgba(255, 255, 255, 0.13)";
                 showCard(badge);
             }};
-            badge.onblur = () => {{
+            badge.onblur = (ev) => {{
                 badge.style.background = "rgba(255, 255, 255, 0.07)";
-                hideCard();
+                const card = document.getElementById(CARD_ID);
+                const nextFocus = ev && ev.relatedTarget;
+                if (card && nextFocus && typeof card.contains === "function" && card.contains(nextFocus)) {{
+                    return;
+                }}
+                scheduleHideCard();
             }};
             badge.onkeydown = (ev) => {{
                 const key = ev && ev.key;
@@ -1151,9 +1353,16 @@ def build_injection_js() -> str:
             `);
         }}
 
-        badge.innerHTML = segments.length > 0
+        const updateMeta = getUpdateMeta();
+        const updateIndicatorHtml = updateMeta.available
+            ? '<span data-agy-update-indicator="1" style="color:#93c5fd; font-weight:700; font-size:11px; background:rgba(96,165,250,0.18); padding:0 4px; border-radius:4px; line-height:1.2;">↑</span>'
+            : "";
+        const baseBadgeHtml = segments.length > 0
             ? segments.join('<span style="color:#6b7280; margin:0 1px;">|</span>')
             : "<span>⚡ Quota: No Data</span>";
+        badge.innerHTML = updateIndicatorHtml
+            ? `${{baseBadgeHtml}}${{updateIndicatorHtml}}`
+            : baseBadgeHtml;
         if (typeof badge.setAttribute === "function") {{
             const summaryParts = [];
             if (hasGemini) {{
@@ -1176,8 +1385,17 @@ def build_injection_js() -> str:
         }}
         state.cardHtml = buildCardHtml(quota, activeGroup);
         if (document.getElementById(CARD_ID)) showCard(badge);
+        maybeShowUpdateBubble(badge);
         return true;
     }}
+
+    state.onUpdateMeta = () => {{
+        if (!state.active) return;
+        const badge = document.getElementById(BADGE_ID);
+        if (badge && state.lastQuota) {{
+            renderBadge(state.lastQuota);
+        }}
+    }};
 
     async function updateCycle() {{
         if (!state.active || state.isRefreshing || state.isPolling) return;
