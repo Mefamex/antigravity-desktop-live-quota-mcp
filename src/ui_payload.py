@@ -583,7 +583,6 @@ def build_injection_js() -> str:
 
     function showCard(badge) {{
         if (!state.active || !state.cardHtml || !document.body) return;
-        cancelScheduledHideCard();
         hideBubble();
         let card = document.getElementById(CARD_ID);
         if (!card) {{
@@ -1084,6 +1083,7 @@ def build_injection_js() -> str:
             badge.onfocus = () => {{
                 // Keyboard focus only: returning to the window also restores focus and fires this
                 if (typeof badge.matches === "function" && !badge.matches(":focus-visible")) return;
+                cancelScheduledHideCard();
                 badge.style.background = "rgba(255, 255, 255, 0.13)";
                 showCard(badge);
             }};

@@ -51,6 +51,8 @@ const assert = require("node:assert/strict");
 
 const nodes = {};
 const timers = [];
+const intervals = [];
+const clearedTimers = new Set();
 const barEl = {
   children: [],
   getBoundingClientRect() { return { top: 0, bottom: 32, left: 0, width: 1200, height: 32 }; },
@@ -90,10 +92,10 @@ const sandbox = {
   ResizeObserver: class { observe() {} disconnect() {} },
   requestAnimationFrame(fn) { fn(); return 1; },
   cancelAnimationFrame() {},
-  setInterval() { return 1; },
+  setInterval(fn, ms) { intervals.push({ fn, ms }); return intervals.length; },
   clearInterval() {},
-  setTimeout(fn, ms) { timers.push({ fn, ms }); return timers.length; },
-  clearTimeout() {},
+  setTimeout(fn, ms) { const entry = { id: timers.length + 1, fn, ms }; timers.push(entry); return entry.id; },
+  clearTimeout(id) { clearedTimers.add(id); },
   fetch: async () => ({
     ok: true,
     json: async () => ({
@@ -161,11 +163,15 @@ const flush = async () => { for (let i = 0; i < 6; i++) await new Promise(r => s
   card.onmouseenter();
   hideTimer.fn();
   assert.ok(nodes["agy-live-quota-pill-card"], "card must remain open while hovered");
-  // Leaving card and firing timer closes it
+  // Leaving card starts hide timer; a 5s background render tick must NOT cancel it
   const beforeCardLeave = timers.length;
   card.onmouseleave();
   const cardHideTimer = timers.slice(beforeCardLeave).find(t => t.ms >= 3000 && t.ms <= 5000);
   assert.ok(cardHideTimer);
+  const renderInterval = intervals.find(i => i.ms === 5000);
+  assert.ok(renderInterval, "expected 5s render loop interval");
+  renderInterval.fn();
+  assert.ok(!clearedTimers.has(cardHideTimer.id), "background render tick must not cancel pending hide timer");
   cardHideTimer.fn();
   assert.equal(nodes["agy-live-quota-pill-card"], undefined, "card must close after delay when not hovered");
 })().catch((e) => { console.error(e); process.exit(1); });
