@@ -357,6 +357,18 @@ class TestSelfUpdate(_StateDirMixin, unittest.TestCase):
         self.assertEqual(result["status"], "error")
         self.assertNotIn("reset --hard", result["message"])
 
+    def test_unreachable_origin_with_stale_fetch_head_is_not_reported_as_diverged(self) -> None:
+        # Populate FETCH_HEAD first, then add a local commit so FETCH_HEAD..HEAD > 0,
+        # then break origin: an offline fetch failure must report "error", not "diverged".
+        _git(self.clone, "fetch", "origin", "main")
+        (self.clone / "local.txt").write_text("ahead of stale FETCH_HEAD\n", encoding="utf-8")
+        _git(self.clone, "add", "local.txt")
+        _git(self.clone, "commit", "-q", "-m", "local ahead")
+        _git(self.clone, "remote", "set-url", "origin", str(self.origin) + "-missing")
+        result = self_update.run_self_update(repo_dir=self.clone)
+        self.assertEqual(result["status"], "error")
+        self.assertNotIn("reset --hard", result["message"])
+
     def test_check_only_changes_nothing(self) -> None:
         self._publish("1.1.0")
         head_before = _git(self.clone, "rev-parse", "HEAD")
