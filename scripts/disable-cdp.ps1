@@ -14,9 +14,15 @@ $searchDirs = @(
     (Join-Path ([Environment]::GetFolderPath('ApplicationData')) 'Microsoft\Internet Explorer\Quick Launch\User Pinned\TaskBar')
 ) | Where-Object { $_ -and (Test-Path $_) }
 
+$commonDirs = @(
+    (Join-Path ([Environment]::GetFolderPath('CommonDesktopDirectory')) ''),
+    (Join-Path ([Environment]::GetFolderPath('CommonStartMenu')) 'Programs')
+) | Where-Object { $_ }
+
 $cleaned = @()
 $unchanged = @()
 $errors = @()
+$userErrors = @()
 
 $shortcuts = @()
 foreach ($dir in $searchDirs) {
@@ -41,12 +47,23 @@ foreach ($item in ($shortcuts | Sort-Object -Property FullName -Unique)) {
         $sc.Save()
         $cleaned += $item.FullName
     } catch {
-        $errors += "$($item.FullName): $($_.Exception.Message)"
+        $msg = "$($item.FullName): $($_.Exception.Message)"
+        $errors += $msg
+        $isCommon = $false
+        foreach ($cd in $commonDirs) {
+            if ($item.FullName.StartsWith($cd, [System.StringComparison]::OrdinalIgnoreCase)) {
+                $isCommon = $true
+                break
+            }
+        }
+        if (-not $isCommon) {
+            $userErrors += $msg
+        }
     }
 }
 
 $result = [ordered]@{
-    ok = ($errors.Count -eq 0)
+    ok = ($userErrors.Count -eq 0) -and (($cleaned.Count -gt 0 -or $unchanged.Count -gt 0) -or ($errors.Count -eq 0))
     cleaned = $cleaned
     unchanged = $unchanged
     errors = $errors

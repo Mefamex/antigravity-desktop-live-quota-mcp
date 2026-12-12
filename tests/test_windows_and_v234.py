@@ -1586,6 +1586,75 @@ vm.runInNewContext({json.dumps(js_code)}, ctx);
         proc = _run_node(harness)
         self.assertEqual(proc.returncode, 0, proc.stderr + proc.stdout)
 
+    @unittest.skipUnless(shutil.which("node"), "node is required for the headless DOM test")
+    def test_adaptive_layout_ignores_flex_grow_announcement_slot(self) -> None:
+        js_code = ui_payload.build_injection_js()
+        harness = f"""
+const vm = require("vm");
+const badgeEl = {{
+    id: "agy-live-quota-pill",
+    style: {{}},
+    innerHTML: "",
+    title: "",
+    parentElement: null,
+}};
+const leftEl = {{ className: "flex items-center", getAttribute: () => null, getBoundingClientRect: () => ({{ width: 8, height: 28, top: 11 }}) }};
+const announcementEl = {{ className: "flex-1 min-w-0 py-0.5", getAttribute: (n) => (n === "data-testid" ? "titlebar-service-announcement-slot" : null), getBoundingClientRect: () => ({{ width: 1005, height: 28, top: 11 }}) }};
+const genericFlexEl = {{ className: "grow", getAttribute: () => null, getBoundingClientRect: () => ({{ width: 200, height: 28, top: 11 }}) }};
+const toolbarEl = {{ className: "shrink-0", getAttribute: (n) => (n === "data-testid" ? "pane-titlebar-toolbar" : null), getBoundingClientRect: () => ({{ width: 136, height: 28, top: 11 }}) }};
+const barEl = {{
+    children: [leftEl, badgeEl, announcementEl, genericFlexEl, toolbarEl],
+    getBoundingClientRect: () => ({{ width: 1482, height: 42, top: 4 }}),
+    querySelector: (sel) => (sel.includes("pane-titlebar-toolbar") ? toolbarEl : null),
+    insertBefore: (el) => {{ el.parentElement = barEl; }},
+    appendChild: (el) => {{ el.parentElement = barEl; }},
+}};
+let created = null;
+const ctx = {{
+    window: {{
+        innerWidth: 1920,
+        __APP_CONFIG__: {{ csrfToken: "t" }},
+        getComputedStyle: (el) => ({{ flexGrow: (el === announcementEl || el === genericFlexEl) ? "1" : "0" }}),
+    }},
+    document: {{
+        body: {{}},
+        head: {{ appendChild: () => {{}} }},
+        getElementById: (id) => (id === "agy-live-quota-pill" ? created : null),
+        createElement: () => {{ created = badgeEl; return badgeEl; }},
+        querySelector: (sel) => (sel === '[data-testid="title-menu-bar"]' ? barEl : null),
+        querySelectorAll: () => [],
+    }},
+    MutationObserver: class {{ observe() {{}} disconnect() {{}} }},
+    ResizeObserver: class {{ observe() {{}} disconnect() {{}} }},
+    requestAnimationFrame: (fn) => {{ fn(); return 1; }},
+    cancelAnimationFrame: () => {{}},
+    setInterval: () => 1,
+    clearInterval: () => {{}},
+    setTimeout: () => 1,
+    Date, Math, JSON,
+    fetch: async () => ({{
+        ok: true,
+        json: async () => ({{
+            response: {{
+                groups: [
+                    {{ displayName: "Gemini Models", description: "Gemini 4 Neon", buckets: [{{ window: "weekly", remainingFraction: 0.8, resetTime: "" }}] }},
+                    {{ displayName: "Claude and GPT models", description: "Claude Sonnet 5.5", buckets: [{{ window: "weekly", remainingFraction: 0.9, resetTime: "" }}] }},
+                ],
+            }},
+        }}),
+    }}),
+}};
+vm.runInNewContext({json.dumps(js_code)}, ctx);
+(async () => {{
+    await new Promise(r => setTimeout(r, 20));
+    if (ctx.window.__AGY_QUOTA_STATE__.layoutTier !== "full") {{
+        throw new Error("Expected full on 1482px bar with flex-1 announcement slot, got: " + ctx.window.__AGY_QUOTA_STATE__.layoutTier);
+    }}
+}})().catch(err => {{ console.error(err); process.exit(1); }});
+"""
+        proc = _run_node(harness)
+        self.assertEqual(proc.returncode, 0, proc.stderr + proc.stdout)
+
 
 if __name__ == "__main__":
     unittest.main()

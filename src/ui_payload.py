@@ -380,7 +380,7 @@ def build_injection_js() -> str:
                         return descCandidates.some(c => t.includes(c.text));
                     }})
                     : null;
-                const fallbackBtnRe = /\\b(?:neon|hydrogen|orchestrator|flash|pro|argon|claude|gpt|sonnet|opus)\\b/;
+                const fallbackBtnRe = /\\b(?:neon|carbon|hydrogen|orchestrator|flash|pro|argon|claude|gpt|sonnet|opus)\\b/;
                 const anyBtn = dynBtn || buttons.find(b => {{
                     const t = (b.innerText || '').toLowerCase();
                     return fallbackBtnRe.test(t);
@@ -411,7 +411,7 @@ def build_injection_js() -> str:
 
             if (lower.includes('argon')) return 'argon';
             if (lower.includes('claude') || /\\bgpt\\b/.test(lower) || lower.includes('sonnet') || lower.includes('opus')) return 'claude';
-            if (lower.includes('flash') || lower.includes('gemini') || /\\bpro\\b/.test(lower) || lower.includes('neon') || lower.includes('hydrogen') || lower.includes('orchestrator')) return 'gemini';
+            if (lower.includes('flash') || lower.includes('gemini') || /\\bpro\\b/.test(lower) || lower.includes('neon') || /\\bcarbon\\b/.test(lower) || lower.includes('hydrogen') || lower.includes('orchestrator')) return 'gemini';
         }} catch (_err) {{}}
         return '';
     }}
@@ -579,7 +579,15 @@ def build_injection_js() -> str:
         for (const child of children) {{
             if (!child || child.id === BADGE_ID) continue;
             const testid = typeof child.getAttribute === "function" ? child.getAttribute("data-testid") : null;
-            if (testid === "side-panel-drag-spacer") continue;
+            if (testid === "side-panel-drag-spacer" || testid === "titlebar-service-announcement-slot") continue;
+            if (typeof window !== "undefined" && typeof window.getComputedStyle === "function") {{
+                try {{
+                    const cs = window.getComputedStyle(child);
+                    if (cs && parseFloat(cs.flexGrow) > 0) continue;
+                }} catch (_err) {{}}
+            }} else if (typeof child.className === "string" && /\\bflex-1\\b|\\bgrow\\b/.test(child.className)) {{
+                continue;
+            }}
             if (typeof child.getBoundingClientRect !== "function") continue;
             const cRect = child.getBoundingClientRect();
             if (!cRect || typeof cRect.width !== "number" || cRect.width <= 0) continue;
