@@ -34,7 +34,7 @@ from src.notifier import is_notification_backend_available, send_desktop_notific
 from src.quota_client import fetch_live_quota
 from src.scratch_cleaner import clean_scratch_cache
 from src.ui_watcher import UIWatcherThread, collect_dom_report, inject_into_all_windows, probe_badge_status
-from src.windows_setup import disable_cdp_windows, enable_cdp_windows
+from src.windows_setup import disable_cdp_windows, enable_cdp_windows, install_windows
 
 log = get_logger("main")
 
@@ -120,6 +120,13 @@ def _run_cli_disable_cdp_windows() -> int:
     return 0 if res.get("ok") else 1
 
 
+def _run_cli_install_windows(enable_cdp: bool = True, install_startup: bool = False) -> int:
+    """Registers the MCP server in `mcp_config.json` and optionally configures CDP/startup on Windows."""
+    res = install_windows(enable_cdp=enable_cdp, install_startup=install_startup)
+    sys.stdout.write(json.dumps(res, ensure_ascii=False, indent=2) + "\n")
+    return 0 if res.get("ok") else 1
+
+
 def main() -> int:
     configure_utf8_stdio()
     parser = argparse.ArgumentParser(
@@ -161,6 +168,21 @@ def main() -> int:
         help="Remove --remote-debugging-port from Windows Antigravity Desktop shortcuts (.lnk).",
     )
     parser.add_argument(
+        "--install-windows",
+        action="store_true",
+        help="Register the MCP server in mcp_config.json and enable CDP shortcuts on Windows.",
+    )
+    parser.add_argument(
+        "--skip-cdp",
+        action="store_true",
+        help="With --install-windows: register mcp_config.json only without patching .lnk shortcuts.",
+    )
+    parser.add_argument(
+        "--with-startup",
+        action="store_true",
+        help="With --install-windows: also install the silent Windows login watcher (.vbs).",
+    )
+    parser.add_argument(
         "--dry-run",
         action="store_true",
         help="Report files and sizes to be cleaned without deleting anything.",
@@ -198,6 +220,12 @@ def main() -> int:
 
     if args.disable_cdp_windows:
         return _run_cli_disable_cdp_windows()
+
+    if args.install_windows:
+        return _run_cli_install_windows(
+            enable_cdp=not args.skip_cdp,
+            install_startup=args.with_startup,
+        )
 
     # Default: MCP Stdio Server + Background UI Watcher with Leader Election
     leader_lock = LeaderLock()
