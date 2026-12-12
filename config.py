@@ -17,11 +17,13 @@ from pathlib import Path
 
 def _env_int(key: str, default: int, min_value: int | None = None) -> int:
     val = os.environ.get(key)
-    if val is not None and val.strip().isdigit():
-        parsed = int(val.strip())
-        if min_value is not None and parsed < min_value:
-            return min_value
-        return parsed
+    if val is not None:
+        stripped = val.strip()
+        if stripped.isascii() and stripped.isdigit():
+            parsed = int(stripped)
+            if min_value is not None and parsed < min_value:
+                return min_value
+            return parsed
     return default
 
 

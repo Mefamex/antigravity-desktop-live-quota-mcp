@@ -1438,6 +1438,8 @@ vm.runInNewContext({json.dumps(js_code)}, ctx);
         with patch.dict(os.environ, {"AGY_TEST_MIN_INT": "0"}):
             self.assertEqual(config._env_int("AGY_TEST_MIN_INT", 5, min_value=1), 1)
             self.assertEqual(config._env_int("AGY_TEST_MIN_INT", 5), 0)
+        with patch.dict(os.environ, {"AGY_TEST_MIN_INT": "²"}):
+            self.assertEqual(config._env_int("AGY_TEST_MIN_INT", 5, min_value=1), 5)
 
     def test_windows_cdp_scripts_include_common_start_menu(self) -> None:
         for script_name in ("enable-cdp.ps1", "disable-cdp.ps1"):

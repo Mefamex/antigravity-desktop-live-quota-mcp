@@ -192,11 +192,15 @@ def build_injection_js() -> str:
     }}
     const prevInstalledAt = window.__AGY_QUOTA_STATE__?.installedAt || Date.now();
     if (window.__AGY_QUOTA_STATE__) {{
+        window.__AGY_QUOTA_STATE__.active = false;
         if (window.__AGY_QUOTA_STATE__.fetchTimerId) {{
             clearInterval(window.__AGY_QUOTA_STATE__.fetchTimerId);
         }}
         if (window.__AGY_QUOTA_STATE__.renderTimerId) {{
             clearInterval(window.__AGY_QUOTA_STATE__.renderTimerId);
+        }}
+        if (window.__AGY_QUOTA_STATE__.flashTimerId && typeof clearTimeout === "function") {{
+            clearTimeout(window.__AGY_QUOTA_STATE__.flashTimerId);
         }}
         if (window.__AGY_QUOTA_STATE__.reattachFrameId !== null && window.__AGY_QUOTA_STATE__.reattachFrameId !== undefined) {{
             cancelAnimationFrame(window.__AGY_QUOTA_STATE__.reattachFrameId);
@@ -219,6 +223,8 @@ def build_injection_js() -> str:
         lastAppliedSeq: 0,
         fetchTimerId: null,
         renderTimerId: null,
+        flashTimerId: null,
+        isPolling: false,
         reattachFrameId: null,
         resizeFrameId: null,
         observer: null,
@@ -298,6 +304,9 @@ def build_injection_js() -> str:
         try {{
             const resetDate = new Date(resetTimeStr);
             const diffMs = resetDate.getTime() - Date.now();
+            if (!Number.isFinite(diffMs)) {{
+                return windowType === "5h" ? "5h" : "w";
+            }}
             if (diffMs <= 0) {{
                 return windowType === "5h" ? "0m" : "0d";
             }}
@@ -329,9 +338,9 @@ def build_injection_js() -> str:
             .replace(/\\s+/g, ' ')
             .trim()
             .replace(/^select model,\\s*current:\\s*/i, '')
-            // Antigravity 2.39+ appends sentences such as ". Applies to /btw and ...";
-            // requiring whitespace after the dot keeps version dots like "2.5" intact.
-            .replace(/\\.\\s+.*$/, '')
+            // Antigravity 2.39+ appends sentences such as ". Applies to /btw and ..." or a trailing ".";
+            // requiring whitespace or end-of-string after the dot keeps version dots like "2.5" intact.
+            .replace(/\\.(?:\\s+.*)?$/, '')
             .trim();
         const effortRe = /(?:\\s*\\((?:low|medium|high|minimal)\\)|\\s+(?:low|medium|high|minimal))\\s*$/i;
         while (effortRe.test(normalized)) {{
@@ -472,25 +481,37 @@ def build_injection_js() -> str:
     }}
 
     async function fetchQuotaFromLocalServer(forceRefresh = false) {{
+        let controller = null;
+        let timeoutId = null;
         try {{
             const token = window.__APP_CONFIG__?.csrfToken || "";
             const bodyStr = forceRefresh ? JSON.stringify({{ forceRefresh: true }}) : "{{}}";
+            const fetchOpts = {{
+                method: "POST",
+                headers: {{
+                    "Content-Type": "application/json",
+                    "X-Codeium-Csrf-Token": token
+                }},
+                body: bodyStr
+            }};
+            if (typeof AbortController === "function" && typeof setTimeout === "function") {{
+                controller = new AbortController();
+                fetchOpts.signal = controller.signal;
+                timeoutId = setTimeout(() => controller.abort(), 10000);
+            }}
             const resp = await fetch(
                 "/exa.language_server_pb.LanguageServerService/RetrieveUserQuotaSummary",
-                {{
-                    method: "POST",
-                    headers: {{
-                        "Content-Type": "application/json",
-                        "X-Codeium-Csrf-Token": token
-                    }},
-                    body: bodyStr
-                }}
+                fetchOpts
             );
             if (!resp.ok) return null;
             const data = await resp.json();
             return data?.response || null;
         }} catch (_err) {{
             return null;
+        }} finally {{
+            if (timeoutId !== null && typeof clearTimeout === "function") {{
+                clearTimeout(timeoutId);
+            }}
         }}
     }}
 
@@ -583,7 +604,10 @@ def build_injection_js() -> str:
             if (typeof window !== "undefined" && typeof window.getComputedStyle === "function") {{
                 try {{
                     const cs = window.getComputedStyle(child);
-                    if (cs && parseFloat(cs.flexGrow) > 0) continue;
+                    if (cs) {{
+                        if (cs.display === "none" || cs.position === "absolute" || cs.position === "fixed") continue;
+                        if (parseFloat(cs.flexGrow) > 0) continue;
+                    }}
                 }} catch (_err) {{}}
             }} else if (typeof child.className === "string" && /\\bflex-1\\b|\\bgrow\\b/.test(child.className)) {{
                 continue;
@@ -622,8 +646,8 @@ def build_injection_js() -> str:
         }}
         if (!widthInfo || widthInfo.barAvail <= 0) return "full";
         if (widthInfo.hasOtherSiblings) {{
-            if (widthInfo.freeSpace >= 400) return "full";
-            if (widthInfo.freeSpace >= 220) return "active_only";
+            if (widthInfo.freeSpace >= 440 && widthInfo.barAvail >= 480) return "full";
+            if (widthInfo.freeSpace >= 240) return "active_only";
             return "compact";
         }}
         if (widthInfo.barAvail >= 820) return "full";
@@ -724,8 +748,12 @@ def build_injection_js() -> str:
                         state.fetchTimerId = setInterval(updateCycle, POLL_MS);
                         renderBadge(state.lastQuota);
                         badge.style.borderColor = "rgba(96, 165, 250, 0.8)";
-                        setTimeout(() => {{
-                            if (!badge) return;
+                        if (state.flashTimerId && typeof clearTimeout === "function") {{
+                            clearTimeout(state.flashTimerId);
+                        }}
+                        state.flashTimerId = setTimeout(() => {{
+                            state.flashTimerId = null;
+                            if (!state.active || badge.isConnected === false) return;
                             if (state.lastQuota) {{
                                 renderBadge(state.lastQuota);
                             }} else {{
@@ -974,20 +1002,26 @@ def build_injection_js() -> str:
     }}
 
     async function updateCycle() {{
-        if (state.isRefreshing) return;
+        if (state.isRefreshing || state.isPolling) return;
         // No title bar to render into: skip the (forced) quota fetch entirely.
         // The MutationObserver below resumes the cycle once a bar mounts.
         if (!findTargetBar()) return;
-        const seq = ++state.fetchSeq;
-        const q = await fetchQuotaFromLocalServer(true);
-        if (q) {{
-            applyQuotaResponse(q, seq);
+        state.isPolling = true;
+        try {{
+            const seq = ++state.fetchSeq;
+            const q = await fetchQuotaFromLocalServer(true);
+            if (q) {{
+                applyQuotaResponse(q, seq);
+            }}
+            renderBadge(state.lastQuota);
+        }} finally {{
+            state.isPolling = false;
         }}
-        renderBadge(state.lastQuota);
     }}
 
     // Reattach badge on the next animation frame if removed by React DOM mutations
     const observer = new MutationObserver(() => {{
+        if (document.getElementById(BADGE_ID)) return;
         if (state.reattachFrameId !== null) return;
         state.reattachFrameId = requestAnimationFrame(() => {{
             state.reattachFrameId = null;
@@ -1002,7 +1036,9 @@ def build_injection_js() -> str:
             }}
         }});
     }});
-    observer.observe(document.body, {{ childList: true, subtree: true }});
+    if (document.body) {{
+        observer.observe(document.body, {{ childList: true, subtree: true }});
+    }}
     state.observer = observer;
 
     // Initial load and periodic loops
