@@ -277,6 +277,19 @@ class TestTokenUnavailableWithoutWindow(unittest.TestCase):
                 self.assertIn(text, report.error)
                 self.assertEqual(quota_client._CACHED_ENDPOINT, kept)
 
+    def test_is_language_server_running_reuses_recent_discovery_scan(self) -> None:
+        from src import discovery
+        with patch.object(
+            discovery,
+            "_discover_server_processes_and_ports",
+            return_value=([(4321, "language_server --read_host_bridge_token_from_stdin")], {}),
+        ) as scan_mock, \
+                patch.object(discovery, "_extract_token_from_cdp", return_value=""), \
+                patch.object(discovery, "_extract_from_logs", return_value=([], "")):
+            self.assertEqual(discovery.discover_language_servers(), [])
+            self.assertTrue(discovery.is_language_server_running())
+            self.assertEqual(scan_mock.call_count, 1)
+
 
 if __name__ == "__main__":
     unittest.main()

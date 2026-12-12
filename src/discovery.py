@@ -15,6 +15,8 @@ import os
 import re
 import subprocess
 import sys
+import threading
+import time
 import urllib.request
 from pathlib import Path
 from typing import Any
@@ -235,9 +237,24 @@ def _discover_server_processes_and_ports() -> tuple[list[tuple[int, str]], dict[
     return (processes, _parse_ss_listening_ports(ss_out))
 
 
-def is_language_server_running() -> bool:
-    """True if a `language_server` process exists, even if its access token is unavailable."""
-    return bool(_discover_server_processes_and_ports()[0])
+_LAST_LS_SCAN_LOCK = threading.Lock()
+_LAST_LS_SCAN_TS: float = 0.0
+_LAST_LS_SCAN_PIDS: frozenset[int] = frozenset()
+_LAST_LS_SCAN_TTL_SEC: float = 2.0
+
+
+def is_language_server_running(max_cache_age_sec: float = _LAST_LS_SCAN_TTL_SEC) -> bool:
+    """
+    True if a `language_server` process exists, even if its access token is unavailable.
+    Reuses a very recent scan from `discover_language_servers()` when available to avoid
+    spawning a duplicate PowerShell/netstat (or pgrep/ss) call on failed quota lookups.
+    """
+    if max_cache_age_sec > 0:
+        with _LAST_LS_SCAN_LOCK:
+            if _LAST_LS_SCAN_TS > 0.0 and (time.monotonic() - _LAST_LS_SCAN_TS) <= max_cache_age_sec:
+                return bool(_LAST_LS_SCAN_PIDS)
+    processes, _ = _discover_server_processes_and_ports()
+    return bool(processes)
 
 
 def discover_language_servers() -> list[LanguageServerEndpoint]:
@@ -246,8 +263,12 @@ def discover_language_servers() -> list[LanguageServerEndpoint]:
     token, and port list. Supports both legacy `--csrf_token` CLI flags and
     Antigravity v2.34.0+ `--read_host_bridge_token_from_stdin` via CDP/log fallback.
     """
+    global _LAST_LS_SCAN_TS, _LAST_LS_SCAN_PIDS
     endpoints: list[LanguageServerEndpoint] = []
     processes, ports_by_pid = _discover_server_processes_and_ports()
+    with _LAST_LS_SCAN_LOCK:
+        _LAST_LS_SCAN_TS = time.monotonic()
+        _LAST_LS_SCAN_PIDS = frozenset(pid for pid, _ in processes)
     if not processes:
         return endpoints
 
