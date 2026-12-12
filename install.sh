@@ -247,6 +247,9 @@ try:
 except Exception:
     sys.exit(0)
 
+if not isinstance(data, dict):
+    sys.exit(0)
+
 servers = data.get("mcpServers")
 if not isinstance(servers, dict) or server_key not in servers or not isinstance(servers[server_key], dict):
     sys.exit(0)
@@ -359,7 +362,6 @@ server_key = sys.argv[3]
 data = {"mcpServers": {}}
 if os.path.exists(config_file):
     try:
-        shutil.copyfile(config_file, config_file + ".bak")
         with open(config_file, "r", encoding="utf-8-sig") as f:
             raw = f.read()
         data = json.loads(raw) if raw.strip() else {}
@@ -367,6 +369,7 @@ if os.path.exists(config_file):
         sys.exit(f"[ERROR] Refusing to overwrite unreadable {config_file}: {e}")
     if not isinstance(data, dict) or not isinstance(data.get("mcpServers", {}), dict):
         sys.exit(f"[ERROR] Refusing to overwrite {config_file}: 'mcpServers' must be a JSON object.")
+    shutil.copyfile(config_file, config_file + ".bak")
 
 servers = data.setdefault("mcpServers", {})
 # Remove legacy short name if present

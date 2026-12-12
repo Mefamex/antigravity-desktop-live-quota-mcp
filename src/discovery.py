@@ -176,7 +176,7 @@ def _extract_from_logs(logs_dir: Path | None = None) -> tuple[list[int], str]:
             if port not in ports:
                 ports.append(port)
             # Antigravity 2.39+ masks the token in its logs ("#t=REDACTED")
-            if not token and m.group(2) and m.group(2) != "REDACTED":
+            if not token and m.group(2) and m.group(2).upper() != "REDACTED":
                 token = m.group(2)
     return (ports, token)
 

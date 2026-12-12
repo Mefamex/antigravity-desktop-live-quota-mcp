@@ -174,6 +174,7 @@ def run_self_update(repo_dir: Path = config.REPO_ROOT, check_only: bool = False)
             "automatically. Re-install with: git clone https://github.com/Mefamex/antigravity-desktop-live-quota-mcp.git",
             old_version,
         )
+    fetched = False
     try:
         branch = _git(repo_dir, "rev-parse", "--abbrev-ref", "HEAD")
         if branch != "main":
@@ -192,11 +193,13 @@ def run_self_update(repo_dir: Path = config.REPO_ROOT, check_only: bool = False)
                 old_version,
             )
         head_before = _git(repo_dir, "rev-parse", "HEAD")
-        _git(repo_dir, "pull", "--ff-only", "origin", "main")
+        _git(repo_dir, "fetch", "origin", "main")
+        fetched = True
+        _git(repo_dir, "merge", "--ff-only", "FETCH_HEAD")
         head_after = _git(repo_dir, "rev-parse", "HEAD")
     except _GitError as exc:
         log.warning(f"Self update failed: {exc}")
-        if _has_diverged(repo_dir):
+        if fetched and _has_diverged(repo_dir):
             return _result(
                 False, "diverged",
                 "Nothing was changed: this checkout contains commits that are not on origin/main, so it cannot "
