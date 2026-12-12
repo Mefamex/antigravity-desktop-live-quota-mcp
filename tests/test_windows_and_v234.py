@@ -1531,10 +1531,21 @@ const sandbox = {
   assert.ok(!/upgrade|Runs out|NaN|undefined|<b>/.test(html), html);
   assert.equal(html.match(/opacity:0\.4/g).length, 1, "only the 5h row of the exhausted week is dimmed");
   assert.equal(card.style.left, "852px", "card stays inside the window");
-  assert.equal(card.style.pointerEvents, "none", "non-interactive card does not block clicks");
+  assert.equal(card.style.pointerEvents, "auto", "card is interactive so text can be selected/copied");
+  assert.ok(card.style.cssText.includes("user-select: text"), "card text must be selectable");
 
   pill.onmouseleave();
-  assert.equal(byId.has(CARD), false, "non-interactive card closes immediately on mouseleave");
+  assert.equal(byId.has(CARD), true, "card stays open for 1s after mouseleave");
+  const hideEntry = Array.from(timeouts.values()).find(t => t.ms === 1000);
+  assert.ok(hideEntry, "hide timer must be 1 second");
+  // Re-entering badge cancels hide timer so card stays open
+  pill.onmouseenter();
+  assert.equal(timeouts.size, 0, "re-entering badge must cancel pending hide timer");
+  assert.equal(byId.has(CARD), true);
+  // Leaving again and letting the timer expire closes the card
+  pill.onmouseleave();
+  for (const t of Array.from(timeouts.values())) t.fn();
+  assert.equal(byId.has(CARD), false);
 
   vm.runInNewContext(JS_CODE, sandbox);
   assert.ok(byId.get(PILL).innerHTML.includes("3:39h"), "re-injection must not blank the badge while fetching");

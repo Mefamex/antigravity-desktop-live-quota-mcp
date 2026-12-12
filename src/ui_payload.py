@@ -175,7 +175,7 @@ def build_injection_js() -> str:
     const CARD_ID = BADGE_ID + "-card";
     const BUBBLE_ID = BADGE_ID + "-bubble";
     const UPDATE_BTN_ID = BADGE_ID + "-update-btn";
-    const CARD_HIDE_DELAY_MS = 320;
+    const CARD_HIDE_DELAY_MS = 1000;
     const STYLE_ID = "agy-quota-pulse-style";
     const BAR_SELECTOR = {json.dumps(config.TARGET_BAR_SELECTOR)};
     const FALLBACK_BAR_SELECTORS = [
@@ -255,6 +255,12 @@ def build_injection_js() -> str:
         if (window.__AGY_QUOTA_STATE__.onBlur && typeof window.removeEventListener === "function") {{
             window.removeEventListener("blur", window.__AGY_QUOTA_STATE__.onBlur);
         }}
+        if (window.__AGY_QUOTA_STATE__.onOutsideClick && typeof document.removeEventListener === "function") {{
+            document.removeEventListener("mousedown", window.__AGY_QUOTA_STATE__.onOutsideClick);
+        }}
+        if (window.__AGY_QUOTA_STATE__.onDocKeyDown && typeof document.removeEventListener === "function") {{
+            document.removeEventListener("keydown", window.__AGY_QUOTA_STATE__.onDocKeyDown);
+        }}
     }}
     // Always rebuild any leftover badge/card (even if __AGY_QUOTA_STATE__ was cleared)
     // so stale event handlers bound to a previous state can never fire.
@@ -285,6 +291,8 @@ def build_injection_js() -> str:
         observer: null,
         resizeObserver: null,
         onBlur: null,
+        onOutsideClick: null,
+        onDocKeyDown: null,
         observedBar: null,
         layoutTier: "full",
         activeGroup: "",
@@ -600,16 +608,8 @@ def build_injection_js() -> str:
         if (card && typeof card.remove === "function") card.remove();
     }}
 
-    function isCardInteractive() {{
-        const meta = getUpdateMeta();
-        if (meta.available && !meta.updatedForCurrent) return true;
-        // Keep the card readable while hovered right after transitioning updating -> updated.
-        if (state.cardHovered && meta.statusState === "updated") return true;
-        return false;
-    }}
-
     function scheduleHideCard() {{
-        if (!isCardInteractive() || typeof setTimeout !== "function") {{
+        if (typeof setTimeout !== "function") {{
             hideCard();
             return;
         }}
@@ -630,7 +630,9 @@ def build_injection_js() -> str:
             card.style.cssText = [
                 "position: fixed",
                 "z-index: 2147483647",
-                "pointer-events: none",
+                "pointer-events: auto",
+                "user-select: text",
+                "-webkit-user-select: text",
                 "box-sizing: border-box",
                 "width: max-content",
                 "max-width: calc(100vw - 16px)",
@@ -666,7 +668,7 @@ def build_injection_js() -> str:
             }};
             document.body.appendChild(card);
         }}
-        card.style.pointerEvents = isCardInteractive() ? "auto" : "none";
+        card.style.pointerEvents = "auto";
         if (state.lastRenderedCardHtml !== state.cardHtml) {{
             card.innerHTML = state.cardHtml;
             state.lastRenderedCardHtml = state.cardHtml;
@@ -1493,6 +1495,24 @@ def build_injection_js() -> str:
     if (typeof window.addEventListener === "function") {{
         state.onBlur = () => hideCard();
         window.addEventListener("blur", state.onBlur);
+    }}
+    if (typeof document.addEventListener === "function") {{
+        state.onOutsideClick = (ev) => {{
+            const card = document.getElementById(CARD_ID);
+            if (!card) return;
+            const target = ev && ev.target;
+            const badgeEl = document.getElementById(BADGE_ID);
+            if (target) {{
+                if (target === card || (typeof card.contains === "function" && card.contains(target))) return;
+                if (badgeEl && (target === badgeEl || (typeof badgeEl.contains === "function" && badgeEl.contains(target)))) return;
+            }}
+            hideCard();
+        }};
+        state.onDocKeyDown = (ev) => {{
+            if (ev && ev.key === "Escape" && document.getElementById(CARD_ID)) hideCard();
+        }};
+        document.addEventListener("mousedown", state.onOutsideClick);
+        document.addEventListener("keydown", state.onDocKeyDown);
     }}
 
     // Initial load and periodic loops; show the previous quota while the first fetch runs

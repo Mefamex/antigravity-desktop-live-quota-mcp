@@ -153,12 +153,12 @@ const flush = async () => { for (let i = 0; i < 6; i++) await new Promise(r => s
   updateBtn.onclick({ stopPropagation() {} });
   assert.equal(vm.runInNewContext(POLL_JS, sandbox), 1);
 
-  // Short hover bridge delay (~320ms) and cancel on re-entering card or pill
+  // Delayed hide (1s) and cancel on re-entering card or pill
   const beforeLeaveCount = timers.length;
   pill.onmouseleave();
-  assert.ok(nodes["agy-live-quota-pill-card"], "card must stay visible briefly for hover bridge");
-  const hideTimer = timers.slice(beforeLeaveCount).find(t => t.ms >= 150 && t.ms <= 600);
-  assert.ok(hideTimer, "card hover bridge delay must be short (150-600ms)");
+  assert.ok(nodes["agy-live-quota-pill-card"], "card must stay visible right after mouseleave");
+  const hideTimer = timers.slice(beforeLeaveCount).find(t => t.ms === 1000);
+  assert.ok(hideTimer, "card hide delay must be 1 second");
   // Hovering the card cancels closing
   card.onmouseenter();
   hideTimer.fn();
@@ -166,7 +166,7 @@ const flush = async () => { for (let i = 0; i < 6; i++) await new Promise(r => s
   // Leaving card starts hide timer; a 5s background render tick must NOT cancel it
   const beforeCardLeave = timers.length;
   card.onmouseleave();
-  const cardHideTimer = timers.slice(beforeCardLeave).find(t => t.ms >= 150 && t.ms <= 600);
+  const cardHideTimer = timers.slice(beforeCardLeave).find(t => t.ms === 1000);
   assert.ok(cardHideTimer);
   const renderInterval = intervals.find(i => i.ms === 5000);
   assert.ok(renderInterval, "expected 5s render loop interval");
