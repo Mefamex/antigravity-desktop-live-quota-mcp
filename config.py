@@ -4,7 +4,7 @@ antigravity-quota-mcp — Central Configuration Module (config.py)
 3-Tier Configuration Precedence:
 1. Safe in-code defaults (constants in this file)
 2. External/user configuration
-3. Environment variable overrides (e.g., AGY_QUOTA_POLL_SEC=15)
+3. Environment variable overrides (e.g., AGY_WATCHER_CHECK_SEC=15)
 """
 
 from __future__ import annotations
@@ -38,7 +38,7 @@ def _env_bool(key: str, default: bool) -> bool:
 # 1. SERVER IDENTITY
 # ============================================================================
 SERVER_NAME: str = "antigravity-desktop-live-quota-mcp"
-SERVER_VERSION: str = "1.9.0"
+SERVER_VERSION: str = "1.9.1"
 PROTOCOL_VERSION: str = "2025-11-25"
 
 # ============================================================================
