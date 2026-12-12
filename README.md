@@ -9,7 +9,7 @@
 [![Platform](https://img.shields.io/badge/platform-Linux%20%7C%20Windows%2011-lightgrey.svg)](#4-tech-stack--prerequisites)
 [![M8ven Score](https://m8ven.ai/badge/mcp/mefamex-antigravity-desktop-live-quota-mcp-x4iar3?v=a81c4f72c2b6e121537554a860f6ce40)](https://m8ven.ai/mcp/mefamex-antigravity-desktop-live-quota-mcp-x4iar3?s=readme)
 
-**See your AI model quotas at a glance — right in the Antigravity title bar.**
+**See your AI model quotas at a glance - right in the Antigravity title bar.**
 
 Google Antigravity Desktop hides your Gemini, Claude and GPT quotas behind menus. This tool puts them where you can always see them: a live badge in the window's title bar with remaining percentages, reset countdowns and the model you're using right now. It is also a zero-dependency MCP server, so your AI agents can query the same quota data.
 
@@ -32,7 +32,7 @@ make install   # then fully restart Antigravity Desktop once
 | **License**  | MIT                                                          |
 | **Stack**    | Python 3.10–3.15, pure standard library (zero dependencies)  |
 | **Platform** | Linux (Arch, Ubuntu, Wayland/X11) & Windows 11               |
-| **Status**   | 🧪 Active / Beta (v1.9.0 — Linux & Windows 11)               |
+| **Status**   | 🧪 Active / Beta (v1.9.1 - Linux & Windows 11)               |
 
 ---
 
@@ -49,14 +49,14 @@ make install   # then fully restart Antigravity Desktop once
               (ConnectRPC)           (forceRefresh=true)            (live badge)
 ```
 
-The badge is injected into the Antigravity title bar (`@container/titlebar` on 2.39+, split-view drag spacer when open, or legacy `[data-testid="title-menu-bar"]`) over the Chrome DevTools Protocol. Quota data comes from Antigravity's own local `language_server` — nothing leaves your machine.
+The badge is injected into the Antigravity title bar (`@container/titlebar` on 2.39+, split-view drag spacer when open, or legacy `[data-testid="title-menu-bar"]`) over the Chrome DevTools Protocol. Quota data comes from Antigravity's own local `language_server` - nothing leaves your machine.
 
 ### Key Metrics
 
 - **Cold start:** `~56–68 ms` (about 6× faster than the official Python MCP SDK).
 - **Memory:** `~9–12 MB RAM` (no extra runtime or virtualenv).
 - **External dependencies:** `0` (standard library only: `socket`, `fcntl`/`msvcrt`, `struct`, `urllib`).
-- **UI footprint:** `~400 px` wide, `24 px` tall — does not squeeze the title bar controls.
+- **UI footprint:** `~400 px` wide, `24 px` tall - does not squeeze the title bar controls.
 
 ---
 
@@ -68,8 +68,9 @@ The badge is injected into the Antigravity title bar (`@container/titlebar` on 2
 | [`README.tr.md`](./README.tr.md) | Turkish version of this README |
 | [`SECURITY.md`](./SECURITY.md) | Security model and the local CDP trade-off |
 | [`AGENTS.md`](./AGENTS.md) | AI agent instructions, conventions and GitHub issue reporting guide |
-| [`NOTES.md`](./NOTES.md) | Internal technical memory, rejected approaches, constraints (Turkish) |
-| [`TODO.md`](./TODO.md) / [`TODO.DONE.md`](./TODO.DONE.md) | Roadmap and completed-work log (Turkish) |
+| [`docs/NOTES.md`](./docs/NOTES.md) | Internal technical memory, rejected approaches, constraints (Turkish) |
+| [`docs/TODO.md`](./docs/TODO.md) / [`docs/TODO.DONE.md`](./docs/TODO.DONE.md) | Roadmap and completed-work log (Turkish) |
+| [`docs/STRUCTURE.md`](./docs/STRUCTURE.md) | Folder layout and key entry points (Turkish) |
 | [`config.py`](./config.py) | 3-layer settings engine (`ENV > config.py > defaults`) |
 | [`Makefile`](./Makefile) | Self-documenting lifecycle commands (`make help`) |
 | [`install.sh`](./install.sh) | Linux one-command MCP registration and CDP launcher setup |
@@ -80,15 +81,16 @@ The badge is injected into the Antigravity title bar (`@container/titlebar` on 2
 ## 3. Key Features
 
 * **All active quota groups in one place:** tracks `⚡G` (Gemini Models, 5-hour and weekly) and `C` (Claude/GPT, 5-hour and weekly) simultaneously, and dynamically adds `Ar` whenever a separate Argon quota group is reported by the backend.
-* **Live reset countdowns:** computed from `resetTime` instead of static labels (`0:50h`, `6.8d`, `7.0d`). A local DOM loop (every 5 s) ticks the timers without any network traffic.
+* **Live reset countdowns:** computed from `resetTime` instead of static labels (`0:50h`, `6.8d`; a weekly limit switches to `3:39h` in its last 24 hours). A local DOM loop (every 5 s) ticks the timers without any network traffic.
+* **Hover card:** hovering the badge opens a small aligned table with every model group (active one first): percentage left, time until reset and the local clock time it resets. A 5-hour row is dimmed while the weekly limit is used up, because it does not apply then.
 * **Active model highlight:** the model used in the current chat is matched against the API's `quota.groups[].description` / `displayName` (with keyword fallback so new models are picked up automatically), and its label (`⚡G:`, `Ar:`, `C:`) is highlighted with a bright pill and soft glow.
 * **Smart active-group pulse & exhausted-quota display:** the critical pulse animation only triggers when the currently active model group is running low (`0 < pct <= 15%`). Weekly-exhausted (`0%`) groups render dimmed and compact (hiding the redundant `5h` window), and an exhausted active group shows a calm steady red border instead of blinking.
 * **Click to force refresh:** clicking the badge sends `{ forceRefresh: true }` to refresh the language server's cache. A monotonic sequence (`fetchSeq`) stops stale responses from overwriting fresh data.
 * **Rate-limit friendly:** background polling is tuned to avoid cloud rate limits (`60 s` browser loop, `120 s` notification check, no double refresh while the badge is active), and the working `language_server` endpoint is cached for instant local calls.
 * **Full RFC-6455 WebSocket client, no dependencies:** reassembles fragmented frames and handles `Ping`/`Pong`/`Close` control frames. The in-page `MutationObserver` is debounced with `requestAnimationFrame` to avoid needless re-injection on React re-renders.
 * **Multi-window safe:** a cross-platform OS file lock (`fcntl.flock` on Linux, `msvcrt.locking` on Windows) elects a single `LEADER` when several windows or CLIs run. Others wait in `STANDBY` and take over automatically if the leader exits.
-* **Adaptive 3-tier layout & split-view aware:** `ResizeObserver` measures visible title-bar siblings (skipping `flex-grow` spacers) and automatically steps from `full` → `active_only` → `compact` on narrow windows so conversation titles are never crushed, while the tooltip always retains all models. In split view, the badge moves cleanly to the wider side-panel header when available; `clamp(6px, 1vw, 12px)` and `flex-shrink: 0` keep it sharp on HiDPI/fractional-scaling displays.
-* **Burn-rate analytics:** separate history buffers for the 5-hour Gemini (`g5h`) and Claude/GPT (`c5h`) buckets. The tooltip shows hourly usage and estimated time to depletion (`🔥 ~X%/hr (Est. depletion: ~Ym)`); a bucket's history resets automatically when its quota refills by more than 5%.
+* **Adaptive 3-tier layout & split-view aware:** `ResizeObserver` measures visible title-bar siblings (skipping `flex-grow` spacers) and automatically steps from `full` → `active_only` → `compact` on narrow windows so conversation titles are never crushed, while the hover card always retains all models. In split view, the badge moves cleanly to the wider side-panel header when available; `clamp(6px, 1vw, 12px)` and `flex-shrink: 0` keep it sharp on HiDPI/fractional-scaling displays.
+* **Pace warning:** the hover card shows `Runs out in ~48m at this pace` only when a 5-hour quota (Gemini or Claude/GPT) would run out before it resets. It needs at least 5 minutes of history, and a quota's history resets automatically when it refills by more than 5%.
 * **Desktop notifications:** a native notification (`notify-send` on Linux, WinRT Toast / balloon via PowerShell on Windows 11) when a quota drops to a critical level (`≤ 15%`) or refills back to `90%+` (with a 30-minute anti-spam cooldown), plus a one-shot `🛑 AI Quota Exhausted` alert when a pool hits `0%` (muted until quota recovers, deduplicated when `weekly=0`).
 * **Portable one-command install:** `install.sh` on Linux resolves the real `antigravity` binary from `$PATH` and standard locations (skipping the managed wrapper to avoid recursion); `scripts/install.ps1` and `python -B main.py --install-windows` provide one-command parity on Windows 11 with fast-path CDP diagnostics.
 * **One-click scratch cleanup:** the `clean_scratch_cache` tool and `make clean-scratch` safely remove temporary session leftovers from Antigravity's brain directory.
@@ -97,7 +99,7 @@ The badge is injected into the Antigravity title bar (`@container/titlebar` on 2
 
 ## 4. Tech Stack & Prerequisites
 
-- **OS:** Linux (Arch, Ubuntu, Debian, Fedora, … — Wayland or X11) and Windows 11 (`v1.4.0+`).
+- **OS:** Linux (Arch, Ubuntu, Debian, Fedora, … - Wayland or X11) and Windows 11 (`v1.4.0+`).
 - **Interpreter:** Python 3.10–3.15 (system Python is fine, no virtualenv needed).
 - **Target app:** Google Antigravity Desktop 2.x.
 - **External dependencies:** none (`dependencies = []`, no `pip` or `npm` packages).
@@ -118,7 +120,7 @@ cd antigravity-desktop-live-quota-mcp
 make install
 ```
 
-> **Note for Antigravity Desktop ≥ 2.33.0:** starting with `2.33.0`, Google turned off the default `--remote-debugging-port=0` switch. During interactive installation, `make install` explains the local `127.0.0.1` CDP trade-off and asks `[Y/n]` (default `Y` on Enter) before configuring `~/.local/share/applications/antigravity.desktop` and `~/.local/bin/antigravity` — no `sudo` needed. Non-interactive shells skip CDP overrides unless `--with-cdp` is passed. After enabling CDP, fully close and reopen Antigravity Desktop once. You can skip CDP with `./install.sh --no-cdp` (alias: `--no-cdp-launcher`), or remove the CDP launcher anytime without touching MCP via `make disable-cdp` (see [Section 8](#8-security--privacy)).
+> **Note for Antigravity Desktop ≥ 2.33.0:** starting with `2.33.0`, Google turned off the default `--remote-debugging-port=0` switch. During interactive installation, `make install` explains the local `127.0.0.1` CDP trade-off and asks `[Y/n]` (default `Y` on Enter) before configuring `~/.local/share/applications/antigravity.desktop` and `~/.local/bin/antigravity` - no `sudo` needed. Non-interactive shells skip CDP overrides unless `--with-cdp` is passed. After enabling CDP, fully close and reopen Antigravity Desktop once. You can skip CDP with `./install.sh --no-cdp` (alias: `--no-cdp-launcher`), or remove the CDP launcher anytime without touching MCP via `make disable-cdp` (see [Section 8](#8-security--privacy)).
 
 #### Windows 11 quick start (`v1.9.0+`)
 ```powershell
@@ -135,13 +137,6 @@ python -B main.py --disable-cdp-windows
 ```
 To start it automatically in the background (runs `pythonw.exe -B main.py --watch-only`), pass `-WithStartup` to `.\scripts\install.ps1` or run `scripts\install-windows-startup.cmd`.
 
-### Updating
-The server checks GitHub once a day for a new release. When one exists, you get a desktop notification and an extra line in the badge tooltip. To update, just ask your AI agent:
-
-> update live-quota
-
-The agent calls the `update_server` tool, which runs a safe `git pull --ff-only` (it refuses and changes nothing if the folder is not a git checkout, is not on `main`, or has local edits). Then restart Antigravity Desktop. Manual alternative: `git pull` in the repo folder, then restart Antigravity Desktop. Turn the check off with `AGY_UPDATE_CHECK=false`.
-
 ### 3. Manual setup (alternative)
 Add this entry to the `"mcpServers"` block in `~/.gemini/config/mcp_config.json`:
 
@@ -155,6 +150,19 @@ Add this entry to the `"mcpServers"` block in `~/.gemini/config/mcp_config.json`
   "disabled": false
 }
 ```
+
+### Updating
+The server checks GitHub once a day for a new release. When one exists, you get a desktop notification and an extra line in the hover card. To update, just ask your AI agent:
+
+> update live-quota
+
+The agent calls the `update_server` tool, which runs a safe `git pull --ff-only` (it refuses and changes nothing if the folder is not a git checkout, is not on `main`, or has local edits). Then restart Antigravity Desktop. Manual alternative: `git pull` in the repo folder, then restart Antigravity Desktop. Turn the check off with `AGY_UPDATE_CHECK=false`.
+
+> **Updating from v1.7.0 fails?** The published history was rewritten once on 2026-12-11 (v1.8.0), so clones from the v1.7.0 period cannot fast-forward. If you have no commits of your own, run this once in the repo folder (it discards local changes), then restart Antigravity Desktop:
+> ```bash
+> git fetch origin
+> git reset --hard origin/main
+> ```
 
 ---
 
@@ -207,6 +215,8 @@ make clean          # Remove bytecode and cache leftovers
 make clean-scratch  # Remove Antigravity brain scratch/ temporary session files
 ```
 
+Without `make` (Windows), use the same actions as flags of `python -B main.py`: `--status`, `--inject`, `--test-notify`, `--clean-scratch` (add `--dry-run` to only list, `--older-than-hours N` to keep recent files), `--enable-cdp-windows` and `--disable-cdp-windows`. `python -B main.py --help` lists them all.
+
 ### 7.2. MCP tools
 
 AI agents in Antigravity (or any MCP stdio client) can call these tools:
@@ -225,7 +235,7 @@ AI agents in Antigravity (or any MCP stdio client) can call these tools:
 
 - **No data leaves your machine:** neither the server nor the injected script sends quota data, tokens or analytics anywhere. The only outbound request is a once-a-day anonymous check of the public GitHub "latest release" endpoint (`AGY_UPDATE_CHECK=false` disables it).
 - **Localhost only:** all communication stays on `127.0.0.1` sockets and the local `language_server` process.
-- **The local CDP trade-off (`--remote-debugging-port=0`):** showing the live badge inside the Antigravity title bar requires launching Antigravity with `--remote-debugging-port=0` on `127.0.0.1` (without `--remote-allow-origins`, so it is inaccessible from the network or web pages). Other local processes running under the same OS user could attach via CDP (`Runtime.evaluate`), though on a personal dev machine a malicious local process running as your user already has broad local access without needing Antigravity — making this trade-off generally acceptable for the live badge. `make install` displays this notice and prompts `[Y/n]` (default `Y`) before configuring any CDP launcher override, while non-interactive runs skip CDP unless `--with-cdp` is passed. Skipping CDP (`./install.sh --no-cdp`) or running `make disable-cdp` automatically sets `AGY_UI_INJECTION_ENABLED=false` in `mcp_config.json` so MCP quota tools and background desktop notifications continue working independently (`make enable-cdp` re-enables it). Set `AGY_ENABLE_NOTIFICATIONS=false` as well to stop the background watcher completely. See [`SECURITY.md`](./SECURITY.md) for details.
+- **The local CDP trade-off (`--remote-debugging-port=0`):** showing the live badge inside the Antigravity title bar requires launching Antigravity with `--remote-debugging-port=0` on `127.0.0.1` (without `--remote-allow-origins`, so it is inaccessible from the network or web pages). Other local processes running under the same OS user could attach via CDP (`Runtime.evaluate`), though on a personal dev machine a malicious local process running as your user already has broad local access without needing Antigravity - making this trade-off generally acceptable for the live badge. `make install` displays this notice and prompts `[Y/n]` (default `Y`) before configuring any CDP launcher override, while non-interactive runs skip CDP unless `--with-cdp` is passed. Skipping CDP (`./install.sh --no-cdp`) or running `make disable-cdp` automatically sets `AGY_UI_INJECTION_ENABLED=false` in `mcp_config.json` so MCP quota tools and background desktop notifications continue working independently (`make enable-cdp` re-enables it). Set `AGY_ENABLE_NOTIFICATIONS=false` as well to stop the background watcher completely. See [`SECURITY.md`](./SECURITY.md) for details.
 - **Clean stdout:** nothing is logged to `stdout`, so the JSON-RPC 2.0 stream stays intact; all logs go to `sys.stderr` (and optionally `AGY_LOG_FILE`).
 - **No binary patching:** Antigravity Desktop's binaries are never modified; the UI is changed only through the Chrome DevTools Protocol (`Runtime.evaluate`).
 
@@ -233,7 +243,7 @@ AI agents in Antigravity (or any MCP stdio client) can call these tools:
 
 ## 9. License & Contributing
 
-Released under the **MIT License** — see [`LICENSE`](./LICENSE).
+Released under the **MIT License** - see [`LICENSE`](./LICENSE).
 Issues and pull requests are welcome. If this saves you a few clicks, a ⭐ helps others find it.
 
 © 2026 [Mefamex](https://www.mefamex.com)

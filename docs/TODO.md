@@ -1,4 +1,4 @@
-# TODO — antigravity-desktop-live-quota-mcp
+# TODO - antigravity-desktop-live-quota-mcp
 
 > **Bağlam ve Amaç (Context Anchor):**
 > Google Antigravity Desktop (2.x) uygulamasında menüler altında gizli kalan canlı AI model kotalarını, kalan geri sayım sürelerini ve aktif konuşulan modeli sıfır bağımlılıklı Python MCP sunucusuyla üst başlık çubuğuna (`@container/titlebar` / `[data-testid="title-menu-bar"]`) enjekte eden ve yapay zekâ ajanlarına anlık kota sorgulama araçları sağlayan sistemin geliştirme ve takip listesi.

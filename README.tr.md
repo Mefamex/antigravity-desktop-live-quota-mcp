@@ -18,7 +18,7 @@
 | **Updated**  | 2026-12-12                                                    |
 | **Stack**    | Python 3.10–3.15 (Sıfır Harici Bağımlılık / Pure Python Stdlib) |
 | **Platform** | Linux (Arch, Ubuntu, Wayland/X11) & Windows 11                |
-| **Status**   | 🧪 Aktif / Beta (v1.9.0 — Linux & Windows 11)                 |
+| **Status**   | 🧪 Aktif / Beta (v1.9.1 - Linux & Windows 11)                 |
 
 Google Antigravity Desktop (2.x) uygulamasında menüler altında gizli kalan canlı yapay zekâ model kotalarını, sıfırlanma geri sayımlarını ve aktif seçili modeli doğrudan pencerenin üst başlık çubuğuna (`@container/titlebar` / `[data-testid="title-menu-bar"]`) enjekte eden, sıfır bağımlılıklı hafif bir Model Context Protocol (MCP) sunucusudur. Harici bir sistem servisi veya paket yöneticisi yükü getirmeden yapay zekâ ajanlarına anlık kota telemetrisi sağlar.
 
@@ -45,8 +45,8 @@ Google Antigravity Desktop (2.x) uygulamasında menüler altında gizli kalan ca
 
 ### Kritik Mimari Metrikleri
 
-- **Soğuk Başlangıç Gecikmesi:** `~56 ms — 68 ms` (Resmi Python MCP SDK'sına göre ~6 kat daha hızlı).
-- **Bellek Tüketimi:** `~9 — 12 MB RAM` (Ekstra runtime veya sanal ortam yükü yoktur).
+- **Soğuk Başlangıç Gecikmesi:** `~56 ms - 68 ms` (Resmi Python MCP SDK'sına göre ~6 kat daha hızlı).
+- **Bellek Tüketimi:** `~9 - 12 MB RAM` (Ekstra runtime veya sanal ortam yükü yoktur).
 - **Harici Bağımlılık:** `0` (Yalnızca Python standart kütüphanesi: `socket`, `fcntl`/`msvcrt`, `struct`, `urllib`).
 - **Arayüz Etki Alanı:** `~400 px` genişlik, `24 px` yükseklik (Başlık çubuğu kontrollerini sıkıştırmaz).
 
@@ -60,9 +60,10 @@ Google Antigravity Desktop (2.x) uygulamasında menüler altında gizli kalan ca
 | [`README.tr.md`](./README.tr.md) | Proje vitrini, mimari detaylar ve operasyonel kullanım kılavuzu (bu dosya) |
 | [`SECURITY.md`](./SECURITY.md) | Güvenlik modeli ve yerel CDP dengesi |
 | [`AGENTS.md`](./AGENTS.md) | Yapay zekâ ajanları için proje kuralları ve GitHub issue bildirim rehberi |
-| [`NOTES.md`](./NOTES.md) | Dahili teknik bellek, elenen yöntemler, sistem kısıtları ve Git referansı |
-| [`TODO.md`](./TODO.md) | 5 seviyeli görev takibi, aktif sprint ve gelecek yol haritası |
-| [`TODO.DONE.md`](./TODO.DONE.md) | Tamamlanan ve doğrulanan adımların ters kronolojik teknik günlüğü |
+| [`docs/NOTES.md`](./docs/NOTES.md) | Dahili teknik bellek, elenen yöntemler, sistem kısıtları ve Git referansı |
+| [`docs/TODO.md`](./docs/TODO.md) | 5 seviyeli görev takibi, aktif sprint ve gelecek yol haritası |
+| [`docs/TODO.DONE.md`](./docs/TODO.DONE.md) | Tamamlanan ve doğrulanan adımların ters kronolojik teknik günlüğü |
+| [`docs/STRUCTURE.md`](./docs/STRUCTURE.md) | Klasör düzeni ve temel giriş noktaları |
 | [`config.py`](./config.py) | 3 katmanlı ayar motoru (`Ortam Değişkeni > config.py > Varsayılanlar`) |
 | [`Makefile`](./Makefile) | Marmelab self-documenting yaşam döngüsü yöneticisi (`make help`) |
 | [`install.sh`](./install.sh) | Linux tek komutla `mcp_config.json` kaydı ve CDP kurulum betiği |
@@ -73,14 +74,15 @@ Google Antigravity Desktop (2.x) uygulamasında menüler altında gizli kalan ca
 ## 3. Temel Yetenekler ve Özellikler (Key Features)
 
 * **Tüm Aktif Kota Gruplarının Entegrasyonu:** `⚡G` (Gemini Models 5h ve haftalık) ve `C` (Claude/GPT 5h ve haftalık) kotalarını eşzamanlı izler; backend ayrı bir `Argon` grubu döndürdüğünde `Ar` segmentini dinamik olarak ekler.
-* **Dinamik Kalan Süre Sayacı:** Statik etiketler yerine `resetTime` verisinden canlı hesaplanan geri sayımları gösterir (`0:50h`, `6.8d`, `7.0d`). Yerel DOM döngüsü (5 sn) ağ trafiği üretmeden süreyi akıtır.
+* **Dinamik Kalan Süre Sayacı:** Statik etiketler yerine `resetTime` verisinden canlı hesaplanan geri sayımları gösterir (`0:50h`, `6.8d`; haftalık limit son 24 saatte `3:39h` biçimine geçer). Yerel DOM döngüsü (5 sn) ağ trafiği üretmeden süreyi akıtır.
+* **Üzerine Gelince Açılan Kota Kartı:** Rozetin üzerine gelince tüm model gruplarını (aktif olan üstte) hizalı küçük bir tabloda gösterir: kalan yüzde, sıfırlanmaya kalan süre ve sıfırlanacağı yerel saat. Haftalık limit bittiğinde 5 saatlik satır soluk görünür, çünkü o sırada geçerli değildir.
 * **Dinamik Aktif Model Vurgusu:** Sohbet oturumunda kullanılan modeli API'nin `quota.groups[].description` ve `displayName` alanlarına karşı dinamik olarak eşleştirir (yeni çıkacak modellerin otomatik tanınması için anahtar kelime yedeklemesiyle birlikte) ve ilgili etiketi (`⚡G:`, `Ar:`, `C:`) parlak arka plan kapsülü ve hafif ışıltı ile görsel olarak öne çıkarır.
 * **Akıllı Aktif Grup Nabzı & Tükenen Kota Görünümü:** Kritik nabız animasyonu yalnızca aktif seçili model grubunun kotası düşükken (`0 < pct <= %15`) çalışır. Haftalık kotası `0%` olan gruplar soluk ve kompakt (anlamsız `5h` gizli) görünür; seçili model `0%` ise yanıp sönmek yerine sabit kırmızı kenarlık gösterir.
 * **Anında Zorlamalı Yenileme, Bulut RPC Kısıtlaması ve Uç Nokta Önbelleği:** Rozete tıklandığında `{ forceRefresh: true }` parametresi gönderilerek yerel dil sunucusunun önbelleği tazelenir; monoton sıralama (`fetchSeq`) eski yanıtların taze veriyi ezmesini önler. Arka plan sorguları bulut hız sınırlarına (rate-limit) karşı optimize edilmiştir (`60000 ms` tarayıcı döngüsü, `120 sn` bildirim denetimi ve arayüz rozeti aktifken çift bulut yenilemesinden kaçınma) ve çalışan `language_server` uç noktası (`_CACHED_ENDPOINT`) önbelleklenerek sonraki yerel çağrılar gecikmesiz yanıtlanır.
 * **Tam RFC-6455 WebSocket & Debounce Edilmiş DOM Gözlemcisi:** Harici bağımlılık olmadan parçalı (fragmented) WebSocket çerçevelerini (`0x01`/`0x00`) yeniden birleştirir ve sunucu `Ping`/`Pong` (`0x09`/`0x0A`) ile `Close` (`0x08`) kontrol çerçevelerini tam uyumlu işler. Pencere içi `MutationObserver`, `requestAnimationFrame` ile debounce edilerek React DOM mutasyonlarında gereksiz yeniden enjeksiyon yükünü ortadan kaldırır.
 * **Çift Katmanlı Çakışma Koruması:** Çapraz platform dosya kilidi (Linux'ta `fcntl.flock`, Windows'ta `msvcrt.locking`) ile birden fazla pencere/CLI açıldığında tek bir `LEADER` belirlenir. Diğer süreçler `STANDBY` modunda bekler; lider kapanırsa otomatik devir (failover) gerçekleşir.
-* **3 Kademeli Adaptif Rozet & Split View Desteği:** `ResizeObserver` başlık çubuğundaki görünür kardeş elemanların genişliğini ölçerek (`flex-grow` boşluklarını dışlayarak) dar pencerelerde sohbet başlığını ezmeden `full` → `active_only` → `compact` modlarına otomatik geçer; tooltip her zaman tüm modelleri korur. Split view açıkken uygun olduğunda geniş yan panel başlığına taşınır; `clamp(6px, 1vw, 12px)` ve `flex-shrink: 0` ile HiDPI/kesirli ölçeklemede net kalır.
-* **Kova Bazlı Tüketim Hızı & Sıfırlama İzolasyonu (Burn-Rate Analytics):** 5 saatlik Gemini (`g5h`) ve Claude/GPT (`c5h`) kotaları için ayrı geçmiş tamponları tutar; kota `> +%5` oranında dolduğunda ilgili kovanın geçmişini otomatik sıfırlar ve rozet ipucunda saatlik tüketim hızı ile tahmini tükenme süresini (`🔥 ~X%/hr (Est. depletion: ~Ym)`) gösterir.
+* **3 Kademeli Adaptif Rozet & Split View Desteği:** `ResizeObserver` başlık çubuğundaki görünür kardeş elemanların genişliğini ölçerek (`flex-grow` boşluklarını dışlayarak) dar pencerelerde sohbet başlığını ezmeden `full` → `active_only` → `compact` modlarına otomatik geçer; kota kartı her zaman tüm modelleri gösterir. Split view açıkken uygun olduğunda geniş yan panel başlığına taşınır; `clamp(6px, 1vw, 12px)` ve `flex-shrink: 0` ile HiDPI/kesirli ölçeklemede net kalır.
+* **Tüketim Hızı Uyarısı:** 5 saatlik Gemini veya Claude/GPT kotası sıfırlanmadan önce bitecekse kota kartında `Runs out in ~48m at this pace` satırı çıkar. En az 5 dakikalık geçmiş gerekir; kota `> +%5` dolduğunda o kotanın geçmişi otomatik sıfırlanır.
 * **Kritik Kota & Yenilenme Masaüstü Bildirimleri:** Kota kritik eşiğe (`<= %15`) düştüğünde veya sayaç sıfırlanıp `%90+` seviyesine yenilendiğinde 30 dk anti-spam korumalı yerel masaüstü bildirimi gönderir (Linux'ta `notify-send`, Windows 11'de PowerShell üzerinden WinRT Toast / balon fallback); havuz `0%` olduğunda ise yenilenene kadar susturulan tek seferlik `🛑 AI Quota Exhausted` uyarısı verir (`weekly=0` iken tekrarlayan `5h` bildirimini bastırır).
 * **Taşınabilir Tek Komutluk Kurulum & İngilizce Çekirdek:** Linux'ta `install.sh` gerçek `antigravity` ikilisini `$PATH` üzerinden dinamik olarak çözer; Windows 11'de `scripts/install.ps1` ve `python -B main.py --install-windows` tek komutluk kurulum + fast-path CDP tanısı sunar. Tüm kaynak kod, loglar, testler ve arayüz rozet metinleri İngilizce olarak standartlaştırılmıştır.
 * **Tek Tıkla Scratch Temizliği:** Antigravity brain dizininde biriken geçici oturum kalıntılarını güvenle temizleyen `clean_scratch_cache` aracı ve `make clean-scratch` komutu.
@@ -89,7 +91,7 @@ Google Antigravity Desktop (2.x) uygulamasında menüler altında gizli kalan ca
 
 ## 4. Teknoloji Yığını ve Gereksinimler (Tech Stack & Prerequisites)
 
-- **Çalışma Ortamı:** Linux (Arch Linux, Ubuntu, Debian, Fedora vb. — Wayland veya X11) ve Windows 11 (`v1.4.0+`).
+- **Çalışma Ortamı:** Linux (Arch Linux, Ubuntu, Debian, Fedora vb. - Wayland veya X11) ve Windows 11 (`v1.4.0+`).
 - **Yorumlayıcı:** Python 3.10–3.15 (Sanal ortam gerektirmez, sistem Python'u ile çalışır).
 - **Hedef Uygulama:** Google Antigravity Desktop 2.x.
 - **Harici Bağımlılıklar:** `dependencies = []` (Harici hiçbir `pip` veya `npm` paketi gerekmez).
@@ -127,13 +129,6 @@ python -B main.py --disable-cdp-windows
 ```
 İsteğe bağlı arka plan otomatik başlatma için `.\scripts\install.ps1 -WithStartup` veya `scripts\install-windows-startup.cmd` çalıştırılabilir (`pythonw.exe -B main.py --watch-only` ile arka planda çalışır).
 
-### Güncelleme
-Sunucu günde bir kez GitHub'da yeni sürüm olup olmadığına bakar. Yeni sürüm varsa masaüstü bildirimi gelir ve rozetin ipucuna bir satır eklenir. Güncellemek için yapay zekâ ajanınıza yazmanız yeterli:
-
-> live-quota güncelle
-
-Ajan `update_server` aracını çağırır; araç güvenli bir `git pull --ff-only` yapar (klasör bir git deposu değilse, `main` dalında değilse veya yerel değişiklik varsa hiçbir şeye dokunmadan reddeder). Ardından Antigravity Desktop'ı yeniden başlatın. Elle güncellemek için depo klasöründe `git pull` yapıp Antigravity Desktop'ı yeniden başlatabilirsiniz. Kontrolü kapatmak için `AGY_UPDATE_CHECK=false` ayarlayın.
-
 ### 3. Manuel Kurulum Alternatifi
 Dilerseniz `~/.gemini/config/mcp_config.json` dosyası içerisindeki `"mcpServers"` bloğuna doğrudan şu girdiyi ekleyebilirsiniz:
 
@@ -147,6 +142,19 @@ Dilerseniz `~/.gemini/config/mcp_config.json` dosyası içerisindeki `"mcpServer
   "disabled": false
 }
 ```
+
+### Güncelleme
+Sunucu günde bir kez GitHub'da yeni sürüm olup olmadığına bakar. Yeni sürüm varsa masaüstü bildirimi gelir ve kota kartına bir satır eklenir. Güncellemek için yapay zekâ ajanınıza yazmanız yeterli:
+
+> live-quota güncelle
+
+Ajan `update_server` aracını çağırır; araç güvenli bir `git pull --ff-only` yapar (klasör bir git deposu değilse, `main` dalında değilse veya yerel değişiklik varsa hiçbir şeye dokunmadan reddeder). Ardından Antigravity Desktop'ı yeniden başlatın. Elle güncellemek için depo klasöründe `git pull` yapıp Antigravity Desktop'ı yeniden başlatabilirsiniz. Kontrolü kapatmak için `AGY_UPDATE_CHECK=false` ayarlayın.
+
+> **v1.7.0'dan güncelleme başarısız mı?** Yayınlanan git geçmişi 2026-12-11'de (v1.8.0) bir kez yeniden yazıldı; bu yüzden v1.7.0 döneminden kalma klonlar ileri sarılamaz. Kendi commit'iniz yoksa depo klasöründe bir kez şunu çalıştırın (yerel değişiklikleri siler), sonra Antigravity Desktop'ı yeniden başlatın:
+> ```bash
+> git fetch origin
+> git reset --hard origin/main
+> ```
 
 ---
 
@@ -217,6 +225,8 @@ make clean
 # Antigravity brain scratch/ geçici oturum dosyalarını temizler
 make clean-scratch
 ```
+
+`make` olmayan ortamlarda (Windows) aynı işlemler `python -B main.py` bayraklarıyla yapılır: `--status`, `--inject`, `--test-notify`, `--clean-scratch` (yalnızca listelemek için `--dry-run`, yeni dosyaları korumak için `--older-than-hours N`), `--enable-cdp-windows` ve `--disable-cdp-windows`. Tam liste: `python -B main.py --help`.
 
 ### 7.2. Sunulan Model Context Protocol (MCP) Araçları
 

@@ -9,9 +9,9 @@
 
 ## Local CDP Security Trade-off
 
-To inject the live quota badge into the Antigravity Desktop title bar, the optional CDP launcher configuration passes `--remote-debugging-port=0` (without `--remote-allow-origins`). This binds a Chrome DevTools Protocol (CDP) socket to the `127.0.0.1` loopback interface — inaccessible from the network or web pages, though other local processes running under the same OS user account could attach via CDP (e.g., `Runtime.evaluate`). This local attack surface is why Antigravity Desktop `2.33.0+` made remote debugging opt-in by default.
+To inject the live quota badge into the Antigravity Desktop title bar, the optional CDP launcher configuration passes `--remote-debugging-port=0` (without `--remote-allow-origins`). This binds a Chrome DevTools Protocol (CDP) socket to the `127.0.0.1` loopback interface - inaccessible from the network or web pages, though other local processes running under the same OS user account could attach via CDP (e.g., `Runtime.evaluate`). This local attack surface is why Antigravity Desktop `2.33.0+` made remote debugging opt-in by default.
 
-In practice, on a single-user personal development machine, any malicious local process already running under your OS user account can access your local files, configs, and credentials without needing Antigravity or CDP — making this trade-off generally acceptable for the live title-bar badge. On shared or strictly isolated environments where you prefer not to open any CDP debug port, you can skip or undo the CDP launcher overrides anytime (this also automatically sets `AGY_UI_INJECTION_ENABLED=false` in `mcp_config.json`):
+In practice, on a single-user personal development machine, any malicious local process already running under your OS user account can access your local files, configs, and credentials without needing Antigravity or CDP - making this trade-off generally acceptable for the live title-bar badge. On shared or strictly isolated environments where you prefer not to open any CDP debug port, you can skip or undo the CDP launcher overrides anytime (this also automatically sets `AGY_UI_INJECTION_ENABLED=false` in `mcp_config.json`):
 
 ```bash
 # Install without CDP launcher overrides
@@ -31,7 +31,7 @@ With `AGY_UI_INJECTION_ENABLED=false`, CDP UI badge injection is disabled while 
 
 The server sends no quota data, tokens or telemetry anywhere. Its only outbound request is an anonymous `GET https://api.github.com/repos/Mefamex/antigravity-desktop-live-quota-mcp/releases/latest`, at most once a day, from the leader process, with a generic `User-Agent` (`antigravity-desktop-live-quota-mcp/<version>`). Set `AGY_UPDATE_CHECK=false` to disable it.
 
-The `update_server` MCP tool runs `git pull --ff-only origin main` only when an agent calls it on the user's request. It refuses, changing nothing, when the install is not a git checkout, is not on `main`, or has local edits in tracked files.
+The `update_server` MCP tool runs `git pull --ff-only origin main` only when an agent calls it on the user's request. It refuses, changing nothing, when the install is not a git checkout, is not on `main`, has local edits in tracked files, or contains commits that are not on `origin/main`.
 
 ## Local Filesystem Safety
 

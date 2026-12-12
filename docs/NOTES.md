@@ -1,4 +1,4 @@
-# NOTES — Dahili Teknik Bellek ve Mühendislik Notları
+# NOTES - Dahili Teknik Bellek ve Mühendislik Notları
 
 > **Temel Felsefe:**  
 > Kod dosyaları bir işin **"nasıl"** yapıldığını anlatır; git geçmişi **"ne zaman"** yapıldığını gösterir; `NOTES.md` ise o kodun **"neden"** o şekilde yazıldığını ve **"hangi alternatiflerin neden elendiğini"** açıklar.  
@@ -62,6 +62,12 @@
 2. **Word-Boundary Model Eşleme & Kardeş Duyarlı Genişlik (`src/ui_payload.py`, `config.py`):** Fallback buton taraması `.includes('pro')` yerine `\bpro\b`, `\bgpt\b`, `\bcarbon\b` kelime sınırlarına geçirildi (`"Open Project"` / `"Approve"` / `"Profile"` yanlış eşleşmesi giderildi). `getAvailableBarWidth()` `flex-grow` spacer'ları dışlayarak görünür sol/sağ kardeş elemanların genişliğini de düşer; `config._env_int()` ASCII rakam ve `min_value` koruması uygular.
 3. **Windows Tek Komutluk Kurulum & Fast-Path CDP (`src/discovery.py`, `src/logger.py`, `src/windows_setup.py`, `scripts/install.ps1`):** `diagnose_cdp_status()` sağlıklı `DevToolsActivePort` varken PowerShell CIM çağrısını atlayarak süreyi ~678 ms'den ~17 ms'ye düşürdü. `src/logger.py` `pythonw.exe` (`sys.stderr is None`) güvenliği ve döngüsel UTF-8 `AGY_LOG_FILE` (1 MB × 2) desteği kazandı; Linux `install.sh` ile eşdeğer `scripts/install.ps1` ve `--install-windows` eklendi.
 
+### v1.9.1 Kota Kartı ve Yeniden Enjeksiyon Kararları
+1. **Yerel `title` ipucu yerine kart (`src/ui_payload.py`):** Yerel ipucu orantılı yazı tipiyle düz metin gösterir, sütun hizalanamaz. Kart yalnızca üzerine gelince `document.body`'ye eklenir, `pointer-events: none` olduğu için tıklamayı engellemez. API'nin `description` cümleleri bilerek gösterilmez (tekrar ve ücretli plan yönlendirmesi).
+2. **Tüketim uyarısı eşiği:** Kısa geçmişten yapılan tahmin gürültülüydü (`%222/sa`, `~0 dk`); en az 5 dakikalık geçmiş ve "sıfırlanmadan önce bitecek" koşulu aranır.
+3. **Yeniden enjeksiyonda rozet baştan kurulur:** Eski rozetin `onclick` kapanışı önceki `state`'e bağlı kalıp temizlenemeyen ikinci bir `updateCycle` döngüsü başlatıyordu. Eski sürümden kalmış bir döngü ancak Antigravity yeniden başlatılınca ölür.
+4. **Git geçmişi yeniden yazılmamalı:** 2026-12-11'de `docs/` geçmişten silinince v1.7.0 döneminden kalma klonlarda `update_server` (`--ff-only`) çalışmaz oldu. Kurulumlar `main`'i takip ettiği için yayınlanmış geçmişe dokunulmaz.
+
 ---
 
 ## 2. Denenip Vazgeçilen Yollar (Discarded Approaches)
@@ -115,13 +121,15 @@
    - Yan panel kapalı olsa bile `[data-testid="side-panel-drag-spacer"]` DOM içinde ekran dışında (`x > window.innerWidth`) kalmaya devam eder. `isVisibleHeaderRect()` ile görünürlük ve viewport sınırları (`rect.left >= 0 && rect.right <= vw + 2`) kontrol edilmeden split-view hedeflemesi yapılırsa rozet ekran dışına yerleşir.
 6. **Windows `pythonw.exe` ve NTFS Directory Junction Tuzağı:**
    - `pythonw.exe` altında `sys.stderr` değeri `None` olduğu için standart `StreamHandler(sys.stderr)` sessizce hata verebilir veya logları yutabilir (`src/logger.py` koruması eklendi). Ayrıca Windows'ta `Path.is_symlink()` NTFS directory junction'lar için `False` döndürdüğünden `src/scratch_cleaner.py` içinde `os.path.isjunction` ve `st_reparse_tag` / `FILE_ATTRIBUTE_REPARSE_POINT` kontrolü zorunludur.
+7. **Antigravity 2.39+ Log'larda Token Maskeleme:**
+   - `main.log` içindeki Hub URL'si artık `#t=REDACTED` yazar; log yedeği yalnızca port verir. Uygulama açık ama penceresi kapalıyken yeni bir süreç token okuyamaz (CDP sayfası yok), kota ancak pencere açılınca alınır. Daha önce bağlanmış süreç önbellekteki uç noktayla çalışmaya devam eder.
 
 ---
 
 ## 5. Sahadan Süzülen İlkeler (Lessons Learned & Heuristics)
 
 - **Tahminle Koda Girme:** Emin olmadığın API parametrelerini tahmin etmek yerine doğrudan ikili dosyayı veya protokolü incele (`strings /opt/Antigravity/resources/bin/language_server`).
-- **Idempotency Şarttır:** Tarayıcıya enjekte edilen her script, kendisinden önce çalışan zamanlayıcıları (`clearInterval`), bekleyen `requestAnimationFrame` yeniden bağlama isteklerini (`reattachFrameId` üzerinden `cancelAnimationFrame`) ve gözlemcileri (`disconnect`) temizlemelidir. `MutationObserver` yalnızca `requestAnimationFrame` ile debounce edilerek çalışmalı; asla çift döngü veya hafıza sızıntısı bırakılamaz.
+- **Idempotency Şarttır:** Tarayıcıya enjekte edilen her script, kendisinden önce çalışan zamanlayıcıları (`clearInterval`), bekleyen `requestAnimationFrame` yeniden bağlama isteklerini (`reattachFrameId` üzerinden `cancelAnimationFrame`) ve gözlemcileri (`disconnect`) temizlemelidir. `MutationObserver` yalnızca `requestAnimationFrame` ile debounce edilerek çalışmalı; asla çift döngü veya hafıza sızıntısı bırakılamaz. Olay işleyicileri de eski `state`'e bağlı kalır; önceki rozet elemanı yeniden kullanılmaz, kaldırılır.
 - **Her Değişiklik Canlı Kanıtla Kapanır:** Kod yazıldıktan sonra mutlaka `make test` koşturulmalı ve açık Antigravity penceresindeki DOM durumu CDP ile kontrol edilmelidir.
 
 ---
@@ -142,4 +150,4 @@
 
 ## 7. Git & Commit Standartları
 
-Commit kuralları: https://github.com/Mefamex/mfmx-project-conventions/blob/main/GIT_STANDARDS.md adresinden okunabilir.
+Commit kuralları: https://github.com/Mefamex/mfmx-project-conventions/blob/main/docs/standards/GIT_STANDARDS.md adresinden okunabilir.
