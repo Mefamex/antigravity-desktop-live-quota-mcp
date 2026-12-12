@@ -68,6 +68,9 @@
 3. **Yeniden enjeksiyonda rozet baştan kurulur:** Eski rozetin `onclick` kapanışı önceki `state`'e bağlı kalıp temizlenemeyen ikinci bir `updateCycle` döngüsü başlatıyordu. Eski sürümden kalmış bir döngü ancak Antigravity yeniden başlatılınca ölür.
 4. **Git geçmişi yeniden yazılmamalı:** 2026-12-11'de `docs/` geçmişten silinince v1.7.0 döneminden kalma klonlarda `update_server` (`--ff-only`) çalışmaz oldu. Kurulumlar `main`'i takip ettiği için yayınlanmış geçmişe dokunulmaz.
 
+### v1.9.2 Odak Kararı (PR #13)
+1. **Kart `onfocus` ile değil `:focus-visible` ile açılır (`src/ui_payload.py`):** Rozet `tabIndex=0` olunca fare tıklaması odağı rozete taşır; pencereye dönüldüğünde tarayıcı `focus` olayını yeniden tetikler ve kart fare üzerinde değilken açılır. `onmousedown` içindeki `preventDefault()` odağı sohbet kutusunda tutar; kaldırılırsa tıklamadan sonra Space/Enter yazmak yerine kotayı yeniler.
+
 ---
 
 ## 2. Denenip Vazgeçilen Yollar (Discarded Approaches)

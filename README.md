@@ -32,7 +32,7 @@ make install   # then fully restart Antigravity Desktop once
 | **License**  | MIT                                                          |
 | **Stack**    | Python 3.10–3.15, pure standard library (zero dependencies)  |
 | **Platform** | Linux (Arch, Ubuntu, Wayland/X11) & Windows 11               |
-| **Status**   | 🧪 Active / Beta (v1.9.1 - Linux & Windows 11)               |
+| **Status**   | 🧪 Active / Beta (v1.9.2 - Linux & Windows 11)               |
 
 ---
 
@@ -82,7 +82,7 @@ The badge is injected into the Antigravity title bar (`@container/titlebar` on 2
 
 * **All active quota groups in one place:** tracks `⚡G` (Gemini Models, 5-hour and weekly) and `C` (Claude/GPT, 5-hour and weekly) simultaneously, and dynamically adds `Ar` whenever a separate Argon quota group is reported by the backend.
 * **Live reset countdowns:** computed from `resetTime` instead of static labels (`0:50h`, `6.8d`; a weekly limit switches to `3:39h` in its last 24 hours). A local DOM loop (every 5 s) ticks the timers without any network traffic.
-* **Hover card:** hovering the badge opens a small aligned table with every model group (active one first): percentage left, time until reset and the local clock time it resets. A 5-hour row is dimmed while the weekly limit is used up, because it does not apply then.
+* **Hover card:** hovering the badge opens a small aligned table with every model group (active one first): percentage left, time until reset and the local clock time it resets. A 5-hour row is dimmed while the weekly limit is used up, because it does not apply then. With the keyboard, Tab to the badge opens the card, Enter or Space refreshes and Escape closes it.
 * **Active model highlight:** the model used in the current chat is matched against the API's `quota.groups[].description` / `displayName` (with keyword fallback so new models are picked up automatically), and its label (`⚡G:`, `Ar:`, `C:`) is highlighted with a bright pill and soft glow.
 * **Smart active-group pulse & exhausted-quota display:** the critical pulse animation only triggers when the currently active model group is running low (`0 < pct <= 15%`). Weekly-exhausted (`0%`) groups render dimmed and compact (hiding the redundant `5h` window), and an exhausted active group shows a calm steady red border instead of blinking.
 * **Click to force refresh:** clicking the badge sends `{ forceRefresh: true }` to refresh the language server's cache. A monotonic sequence (`fetchSeq`) stops stale responses from overwriting fresh data.
