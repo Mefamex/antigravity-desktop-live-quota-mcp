@@ -1,0 +1,13 @@
+# Cross-platform line endings, binary protection and merge=union for the done log.
+# Based on https://github.com/Mefamex/mfmx-project-conventions
+
+* text=auto eol=lf
+
+# Windows-native scripts
+*.cmd          text eol=crlf
+*.ps1          text eol=crlf
+
+*.png          binary
+
+# Append-only log: fewer conflicts in local merge/rebase (check order afterwards)
+docs/TODO.DONE.md merge=union
