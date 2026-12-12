@@ -11,10 +11,9 @@ severity labels to 4 characters (`INFO`, `WARN`, `ERR `, `DBG `).
 from __future__ import annotations
 
 import logging
-from logging.handlers import RotatingFileHandler
 import os
 import sys
-
+from logging.handlers import RotatingFileHandler
 from pathlib import Path
 
 import config
@@ -38,6 +37,47 @@ class AlignedStderrFormatter(logging.Formatter):
         return f"[{ts}] [{lvl}] [pid:{pid}] [{record.name}] {record.getMessage()}"
 
 
+class _TolerantRotatingFileHandler(RotatingFileHandler):
+    """
+    Rotating handler that keeps logging when the rollover itself fails. On Windows a
+    file that another process (second MCP instance, login watcher) still has open
+    cannot be renamed, and the stock handler would drop every record from then on.
+    """
+
+    def doRollover(self) -> None:  # noqa: N802 (stdlib name)
+        try:
+            super().doRollover()
+        except OSError:
+            if self.stream is None:
+                self.stream = self._open()
+
+
+# One handler per log file: separate handlers on the same path rotate independently
+# and would rename the file away from each other.
+_FILE_HANDLERS: dict[str, logging.Handler] = {}
+
+
+def _get_file_handler(log_file: str) -> logging.Handler | None:
+    """Returns the process-wide handler for `log_file`, or None if it cannot be opened."""
+    try:
+        log_path = Path(log_file).expanduser().absolute()
+        key = str(log_path)
+        handler = _FILE_HANDLERS.get(key)
+        if handler is None:
+            log_path.parent.mkdir(parents=True, exist_ok=True)
+            handler = _TolerantRotatingFileHandler(
+                key,
+                maxBytes=1_048_576,
+                backupCount=2,
+                encoding="utf-8",
+            )
+            handler.setFormatter(AlignedStderrFormatter())
+            _FILE_HANDLERS[key] = handler
+        return handler
+    except (OSError, RuntimeError):
+        return None
+
+
 def get_logger(name: str) -> logging.Logger:
     """
     Returns a stderr-based logger (with optional `AGY_LOG_FILE` file output).
@@ -53,19 +93,9 @@ def get_logger(name: str) -> logging.Logger:
 
         log_file = (os.environ.get("AGY_LOG_FILE") or getattr(config, "LOG_FILE", "") or "").strip()
         if log_file:
-            try:
-                log_path = Path(log_file).expanduser()
-                log_path.parent.mkdir(parents=True, exist_ok=True)
-                file_handler = RotatingFileHandler(
-                    str(log_path),
-                    maxBytes=1_048_576,
-                    backupCount=2,
-                    encoding="utf-8",
-                )
-                file_handler.setFormatter(formatter)
+            file_handler = _get_file_handler(log_file)
+            if file_handler is not None:
                 logger.addHandler(file_handler)
-            except (OSError, RuntimeError):
-                pass
 
         if not logger.handlers:
             logger.addHandler(logging.NullHandler())

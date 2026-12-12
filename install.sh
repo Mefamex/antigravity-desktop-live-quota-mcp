@@ -242,7 +242,7 @@ import sys
 config_file, server_key, enabled_flag = sys.argv[1:4]
 enabled = enabled_flag == "1"
 try:
-    with open(config_file, "r", encoding="utf-8") as f:
+    with open(config_file, "r", encoding="utf-8-sig") as f:
         data = json.load(f)
 except Exception:
     sys.exit(0)
@@ -360,10 +360,13 @@ data = {"mcpServers": {}}
 if os.path.exists(config_file):
     try:
         shutil.copyfile(config_file, config_file + ".bak")
-        with open(config_file, "r", encoding="utf-8") as f:
-            data = json.load(f)
-    except Exception as e:
-        print(f"[WARN] Could not read existing mcp_config.json, creating a new one: {e}", file=sys.stderr)
+        with open(config_file, "r", encoding="utf-8-sig") as f:
+            raw = f.read()
+        data = json.loads(raw) if raw.strip() else {}
+    except (OSError, ValueError) as e:
+        sys.exit(f"[ERROR] Refusing to overwrite unreadable {config_file}: {e}")
+    if not isinstance(data, dict) or not isinstance(data.get("mcpServers", {}), dict):
+        sys.exit(f"[ERROR] Refusing to overwrite {config_file}: 'mcpServers' must be a JSON object.")
 
 servers = data.setdefault("mcpServers", {})
 # Remove legacy short name if present

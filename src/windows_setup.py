@@ -89,9 +89,10 @@ def register_mcp_config(
 
     if target_path.exists():
         try:
-            raw_text = target_path.read_text(encoding="utf-8")
+            # utf-8-sig: Notepad and Windows PowerShell often save JSON with a BOM
+            raw_text = target_path.read_text(encoding="utf-8-sig")
             parsed = json.loads(raw_text) if raw_text.strip() else {}
-        except (OSError, json.JSONDecodeError) as exc:
+        except (OSError, ValueError) as exc:  # ValueError: bad JSON or non-UTF-8 bytes
             return {
                 "ok": False,
                 "config_path": str(target_path),

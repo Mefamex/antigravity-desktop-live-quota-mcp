@@ -88,6 +88,36 @@ class TestLoggerWindowsSafety(unittest.TestCase):
                     h.close()
                 existing.handlers.clear()
 
+    def test_log_file_handler_is_shared_and_survives_failed_rollover(self) -> None:
+        names = ("test_shared_file_a", "test_shared_file_b")
+        with tempfile.TemporaryDirectory() as tmp:
+            log_path = Path(tmp) / "shared.log"
+            handler = None
+            try:
+                with patch.object(agy_logger.sys, "stderr", None), \
+                        patch.dict(os.environ, {"AGY_LOG_FILE": str(log_path)}, clear=False):
+                    log_a, log_b = (agy_logger.get_logger(n) for n in names)
+                self.assertEqual(len(log_a.handlers), 1)
+                handler = log_a.handlers[0]
+                self.assertIs(handler, log_b.handlers[0])
+
+                handler.maxBytes = 10  # every record now asks for a rollover
+                log_a.warning("first")
+                # Windows: renaming a file another process has open raises PermissionError
+                with patch("logging.handlers.os.rename", side_effect=PermissionError("in use")):
+                    log_a.warning("second")
+                    log_b.warning("third")
+                handler.flush()
+                content = log_path.read_text(encoding="utf-8")
+                for word in ("first", "second", "third"):
+                    self.assertIn(word, content)
+            finally:
+                for n in names:
+                    logging.getLogger(n).handlers.clear()
+                if handler is not None:
+                    handler.close()
+                    agy_logger._FILE_HANDLERS.clear()
+
     def test_logger_uses_null_handler_when_stderr_none_and_no_log_file(self) -> None:
         logger_name = "test_pythonw_null_logger"
         existing = logging.getLogger(logger_name)
@@ -148,6 +178,20 @@ class TestWindowsInstallerAndConfig(unittest.TestCase):
             res = windows_setup.register_mcp_config(repo_dir=ROOT, mcp_config_path=cfg_path)
             self.assertFalse(res["ok"])
             self.assertEqual(cfg_path.read_text(encoding="utf-8"), "{not valid json")
+
+    def test_register_mcp_config_accepts_bom_and_refuses_non_utf8(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            cfg_path = Path(tmp) / "mcp_config.json"
+            cfg_path.write_text('{"mcpServers": {"other": {"command": "x"}}}', encoding="utf-8-sig")
+            res = windows_setup.register_mcp_config(repo_dir=ROOT, mcp_config_path=cfg_path)
+            self.assertTrue(res["ok"], res)
+            self.assertIn("other", json.loads(cfg_path.read_text(encoding="utf-8"))["mcpServers"])
+
+            legacy = '{"mcpServers": {"ş": {}}}'.encode("cp1254")
+            cfg_path.write_bytes(legacy)
+            res = windows_setup.register_mcp_config(repo_dir=ROOT, mcp_config_path=cfg_path)
+            self.assertFalse(res["ok"])
+            self.assertEqual(cfg_path.read_bytes(), legacy)
 
     def test_install_windows_rejects_non_win32(self) -> None:
         with patch.object(windows_setup.sys, "platform", "linux"):
