@@ -14,6 +14,7 @@ Red Lines & Safety Constraints:
 from __future__ import annotations
 
 import os
+import stat as stat_mod
 import time
 from pathlib import Path
 from typing import Any
@@ -23,6 +24,35 @@ from src.logger import get_logger
 log = get_logger("scratch_cleaner")
 
 DEFAULT_BRAIN_DIR = Path.home() / ".gemini" / "antigravity" / "brain"
+_FILE_ATTRIBUTE_REPARSE_POINT = getattr(stat_mod, "FILE_ATTRIBUTE_REPARSE_POINT", 0x400)
+
+
+def _is_link_or_reparse(path: Path) -> bool:
+    """
+    Returns True for POSIX/Windows symlinks AND Windows NTFS directory junctions /
+    reparse points (for which `Path.is_symlink()` returns False on Windows).
+    """
+    try:
+        if path.is_symlink():
+            return True
+    except OSError:
+        return True
+    is_junction = getattr(os.path, "isjunction", None)
+    if callable(is_junction):
+        try:
+            if is_junction(path):
+                return True
+        except OSError:
+            return True
+    try:
+        st = path.lstat()
+        if getattr(st, "st_reparse_tag", 0):
+            return True
+        if getattr(st, "st_file_attributes", 0) & _FILE_ATTRIBUTE_REPARSE_POINT:
+            return True
+    except OSError:
+        return True
+    return False
 
 
 def _format_bytes(bytes_count: int) -> str:
@@ -71,29 +101,29 @@ def clean_scratch_cache(
     try:
         # Scan UUID directories under brain (never follow symlinks/junctions)
         for session_dir in root.iterdir():
-            if session_dir.is_symlink() or not session_dir.is_dir():
+            if _is_link_or_reparse(session_dir) or not session_dir.is_dir():
                 continue
 
             scratch_dir = session_dir / "scratch"
-            if scratch_dir.is_symlink() or not scratch_dir.is_dir():
+            if _is_link_or_reparse(scratch_dir) or not scratch_dir.is_dir():
                 continue
 
-            # Safely scan only real files inside the scratch folder without following symlinks
+            # Safely scan only real files inside the scratch folder without following symlinks/junctions
             dir_matched_files = False
             empty_dir_candidates: list[Path] = []
             for walk_root, dirnames, filenames in os.walk(scratch_dir, topdown=True, followlinks=False):
                 walk_root_path = Path(walk_root)
-                # Prune symlinked subdirectories so os.walk never escapes scratch/
+                # Prune symlinked/junction subdirectories so os.walk never escapes scratch/
                 dirnames[:] = [
                     d for d in dirnames
-                    if not (walk_root_path / d).is_symlink()
+                    if not _is_link_or_reparse(walk_root_path / d)
                 ]
                 if walk_root_path != scratch_dir:
                     empty_dir_candidates.append(walk_root_path)
 
                 for fname in filenames:
                     item = walk_root_path / fname
-                    if item.is_symlink():
+                    if _is_link_or_reparse(item):
                         continue
                     try:
                         stat = item.lstat()
@@ -116,9 +146,9 @@ def clean_scratch_cache(
             if dir_matched_files:
                 cleaned_scratch_dirs.append(str(scratch_dir))
                 if not dry_run:
-                    # Remove empty subdirectories deepest-first (never touch symlinks)
+                    # Remove empty subdirectories deepest-first (never touch symlinks/junctions)
                     for sub in sorted(empty_dir_candidates, key=lambda p: len(p.parts), reverse=True):
-                        if not sub.is_symlink() and sub.is_dir():
+                        if not _is_link_or_reparse(sub) and sub.is_dir():
                             try:
                                 if not any(sub.iterdir()):
                                     sub.rmdir()

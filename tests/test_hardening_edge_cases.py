@@ -10,6 +10,7 @@ import json
 import os
 import socket
 import struct
+import subprocess
 import sys
 import tempfile
 import threading
@@ -76,6 +77,36 @@ class TestScratchCleanerSymlinkSafety(unittest.TestCase):
             self.assertFalse(nested.exists())
             self.assertTrue(guarded_file.exists())
             self.assertTrue(outside.exists())
+
+    @unittest.skipUnless(sys.platform == "win32", "NTFS directory junctions are Windows-only")
+    def test_clean_scratch_never_follows_windows_ntfs_junction(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            outside = tmp_path / "outside_project"
+            outside.mkdir()
+            secret = outside / "important.txt"
+            secret.write_text("keep safe", encoding="utf-8")
+
+            brain = tmp_path / "brain"
+            scratch = brain / "conv-junc" / "scratch"
+            scratch.mkdir(parents=True)
+            real_tmp = scratch / "tmp.log"
+            real_tmp.write_text("bye", encoding="utf-8")
+
+            junction = scratch / "linked_project"
+            subprocess.run(
+                ["cmd", "/c", "mklink", "/J", str(junction), str(outside)],
+                check=True,
+                capture_output=True,
+            )
+            try:
+                res = scratch_cleaner.clean_scratch_cache(brain_dir=brain, older_than_hours=0.0, dry_run=False)
+                self.assertTrue(res["ok"], res)
+                self.assertEqual(res["deleted_files_count"], 1)
+                self.assertFalse(real_tmp.exists())
+                self.assertTrue(secret.exists(), "NTFS junction target file must never be deleted!")
+            finally:
+                subprocess.run(["cmd", "/c", "rmdir", str(junction)], capture_output=True)
 
 
 class TestCdpClientHardening(unittest.TestCase):
