@@ -81,12 +81,27 @@ def _recv_exact(sock: socket.socket, n: int, buffer: bytearray | None = None) ->
     return bytes(buf)
 
 
-def _recv_ws_text_frame(sock: socket.socket, buffer: bytearray | None = None) -> str:
+def _apply_deadline(sock: socket.socket, deadline: float | None) -> None:
+    """Updates socket timeout from a monotonic deadline; raises TimeoutError once expired."""
+    if deadline is None:
+        return
+    remaining = deadline - time.monotonic()
+    if remaining <= 0:
+        raise TimeoutError("Timed out waiting for CDP WebSocket response.")
+    sock.settimeout(remaining)
+
+
+def _recv_ws_text_frame(
+    sock: socket.socket,
+    buffer: bytearray | None = None,
+    deadline: float | None = None,
+) -> str:
     """Reads a (possibly fragmented) text frame from the server and replies to Pings with Pong."""
     fragments = bytearray()
     in_text_message = False
 
     while True:
+        _apply_deadline(sock, deadline)
         first_two = _recv_exact(sock, 2, buffer)
         fin = bool(first_two[0] & 0x80)
         opcode = first_two[0] & 0x0F
@@ -161,12 +176,15 @@ def cdp_evaluate(
         f"Sec-WebSocket-Version: 13\r\n\r\n"
     )
 
+    deadline = time.monotonic() + max(float(config.NETWORK_TIMEOUT_SEC) * 2.0, 0.5)
     with socket.create_connection((host, port), timeout=config.NETWORK_TIMEOUT_SEC) as sock:
+        _apply_deadline(sock, deadline)
         sock.sendall(handshake.encode("ascii"))
 
         # Read HTTP 101 response header while preserving any trailing WS frame bytes
         resp_buf = bytearray()
         while b"\r\n\r\n" not in resp_buf:
+            _apply_deadline(sock, deadline)
             chunk = sock.recv(1024)
             if not chunk:
                 raise ConnectionError("CDP WebSocket handshake failed.")
@@ -204,19 +222,16 @@ def cdp_evaluate(
         }
         _send_ws_text_frame(sock, json.dumps(message))
 
-        deadline = time.monotonic() + max(float(config.NETWORK_TIMEOUT_SEC) * 2.0, 2.0)
         try:
             while True:
-                remaining = deadline - time.monotonic()
-                if remaining <= 0:
-                    raise TimeoutError("Timed out waiting for CDP Runtime.evaluate response.")
-                sock.settimeout(remaining)
-                raw_msg = _recv_ws_text_frame(sock, leftover)
+                _apply_deadline(sock, deadline)
+                raw_msg = _recv_ws_text_frame(sock, leftover, deadline=deadline)
                 data = json.loads(raw_msg)
                 if isinstance(data, dict) and data.get("id") == req_id:
                     return data
         finally:
             try:
+                sock.settimeout(0.5)
                 _send_ws_control_frame(sock, 0x08, struct.pack("!H", 1000))
             except Exception:
                 pass

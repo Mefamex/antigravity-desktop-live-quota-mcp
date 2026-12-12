@@ -227,6 +227,33 @@ class TestQuotaParserDefensiveness(unittest.TestCase):
         self.assertTrue(report.ok)
         self.assertEqual(report.groups, [])
 
+    def test_parse_quota_response_normalizes_null_bucket_strings_to_empty(self) -> None:
+        raw = {
+            "response": {
+                "groups": [
+                    {
+                        "displayName": "Gemini Models",
+                        "buckets": [
+                            {
+                                "bucketId": None,
+                                "displayName": None,
+                                "window": "5h",
+                                "remainingFraction": 0.5,
+                                "resetTime": None,
+                                "description": None,
+                            }
+                        ],
+                    }
+                ]
+            }
+        }
+        report = quota_client._parse_quota_response(raw)
+        bucket = report.groups[0].buckets[0]
+        self.assertEqual(bucket.bucket_id, "")
+        self.assertEqual(bucket.display_name, "")
+        self.assertEqual(bucket.reset_time, "")
+        self.assertEqual(bucket.description, "")
+
 
 if __name__ == "__main__":
     unittest.main()

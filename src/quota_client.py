@@ -118,13 +118,13 @@ def _parse_quota_response(raw_data: dict[str, Any]) -> QuotaReport:
             pct = int(round(frac * 100))
             window = str(b.get("window") or "")
             bucket = BucketQuota(
-                bucket_id=str(b.get("bucketId", "")),
-                display_name=str(b.get("displayName", "")),
+                bucket_id=str(b.get("bucketId") or ""),
+                display_name=str(b.get("displayName") or ""),
                 window=window,
                 remaining_fraction=frac,
                 remaining_percent=pct,
-                reset_time=str(b.get("resetTime", "")),
-                description=str(b.get("description", "")),
+                reset_time=str(b.get("resetTime") or ""),
+                description=str(b.get("description") or ""),
             )
             parsed_buckets.append(bucket)
 
@@ -151,7 +151,7 @@ def _parse_quota_response(raw_data: dict[str, Any]) -> QuotaReport:
         )
 
     global _CACHED_ARGON
-    now = time.time()
+    now = time.monotonic()
     argon_group = next((g for g in parsed_groups if "Argon" in g.display_name), None)
     argon_merged_into_gemini = any(
         "Gemini" in g.display_name and "argon" in (g.description or "").lower()
@@ -162,7 +162,7 @@ def _parse_quota_response(raw_data: dict[str, Any]) -> QuotaReport:
             _CACHED_ARGON = (now, argon_group, argon_weekly)
         elif argon_merged_into_gemini:
             _CACHED_ARGON = None
-        elif _CACHED_ARGON is not None and (now - _CACHED_ARGON[0]) <= _ARGON_TTL_SEC:
+        elif parsed_groups and _CACHED_ARGON is not None and (now - _CACHED_ARGON[0]) <= _ARGON_TTL_SEC:
             parsed_groups.append(_CACHED_ARGON[1])
             argon_weekly = _CACHED_ARGON[2]
 

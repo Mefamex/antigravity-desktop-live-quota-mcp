@@ -127,6 +127,8 @@ def clean_scratch_cache(
                         continue
                     try:
                         stat = item.lstat()
+                        if not stat_mod.S_ISREG(stat.st_mode):
+                            continue
                         if older_than_hours > 0 and stat.st_mtime > cutoff_time:
                             continue
 
