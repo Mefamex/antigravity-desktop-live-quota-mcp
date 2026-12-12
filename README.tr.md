@@ -18,7 +18,7 @@
 | **Updated**  | 2026-12-12                                                    |
 | **Stack**    | Python 3.10–3.15 (Sıfır Harici Bağımlılık / Pure Python Stdlib) |
 | **Platform** | Linux (Arch, Ubuntu, Wayland/X11) & Windows 11                |
-| **Status**   | 🧪 Aktif / Beta (v1.9.2 - Linux & Windows 11)                 |
+| **Status**   | 🧪 Aktif / Beta (v1.10.0 - Linux & Windows 11)                |
 
 Google Antigravity Desktop (2.x) uygulamasında menüler altında gizli kalan canlı yapay zekâ model kotalarını, sıfırlanma geri sayımlarını ve aktif seçili modeli doğrudan pencerenin üst başlık çubuğuna (`@container/titlebar` / `[data-testid="title-menu-bar"]`) enjekte eden, sıfır bağımlılıklı hafif bir Model Context Protocol (MCP) sunucusudur. Harici bir sistem servisi veya paket yöneticisi yükü getirmeden yapay zekâ ajanlarına anlık kota telemetrisi sağlar.
 
@@ -144,11 +144,16 @@ Dilerseniz `~/.gemini/config/mcp_config.json` dosyası içerisindeki `"mcpServer
 ```
 
 ### Güncelleme
-Sunucu günde bir kez GitHub'da yeni sürüm olup olmadığına bakar. Yeni sürüm varsa masaüstü bildirimi gelir ve kota kartına bir satır eklenir. Güncellemek için yapay zekâ ajanınıza yazmanız yeterli:
+Sunucu günde bir kez GitHub'da yeni sürüm olup olmadığına bakar (arka planda asla otomatik indirme veya dosya değişikliği yapmaz). Yeni sürüm varsa masaüstü bildirimi gelir, rozette küçük bir `↑` göstergesi, oturum başına tek seferlik 5 saniyelik bir baloncuk ve kota kartında **Click to Update** düğmesi görünür. Dilerseniz yapay zekâ ajanınıza da yazabilirsiniz:
 
 > live-quota güncelle
 
-Ajan `update_server` aracını çağırır; araç güvenli bir `git pull --ff-only` yapar (klasör bir git deposu değilse, `main` dalında değilse veya yerel değişiklik varsa hiçbir şeye dokunmadan reddeder). Ardından Antigravity Desktop'ı yeniden başlatın. Elle güncellemek için depo klasöründe `git pull` yapıp Antigravity Desktop'ı yeniden başlatabilirsiniz. Kontrolü kapatmak için `AGY_UPDATE_CHECK=false` ayarlayın.
+Hem **Click to Update** düğmesi hem de `update_server` MCP aracı aynı korumalı Python güncelleme çekirdeğini (`src/self_update.py`) kullanır:
+- **Git kurulumları:** Güvenli `git fetch origin main` + `git merge --ff-only` çalıştırır (`main` dalında değilse, izlenen dosyalarda yerel değişiklik varsa veya geçmiş ayrıştıysa hiçbir şeye dokunmadan reddeder).
+- **Git dışı (ZIP) kurulumlar:** Resmi GitHub sürüm arşivini HTTPS üzerinden alan adı/yönlendirme/boyut/Zip-Slip korumalarıyla indirir, POSIX `+x` izinlerini koruyarak atomik olarak uygular ve hata durumunda otomatik geri alır.
+- **Uygulamayı zorla kapatmaz:** Canlı rozeti anında yeniler (ve yalnızca kendi `--watch-only` arka plan sürecini yeniden başlatır). MCP stdio modunda yeni Python kodunun yüklenmesi için uygun bir anda Antigravity Desktop'ı yeniden başlatabilirsiniz.
+
+Elle güncellemek için depo klasöründe `git pull` yapabilirsiniz. Sürüm kontrolünü kapatmak için `AGY_UPDATE_CHECK=false` ayarlayın.
 
 > **v1.7.0'dan güncelleme başarısız mı?** Yayınlanan git geçmişi 2026-12-11'de (v1.8.0) bir kez yeniden yazıldı; bu yüzden v1.7.0 döneminden kalma klonlar ileri sarılamaz. Kendi commit'iniz yoksa depo klasöründe bir kez şunu çalıştırın (yerel değişiklikleri siler), sonra Antigravity Desktop'ı yeniden başlatın:
 > ```bash

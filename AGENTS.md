@@ -45,7 +45,7 @@ If you are an AI agent **installing, configuring, testing, or using** this proje
 | `src/ui_payload.py` | Title-bar live quota badge JS/CSS generator (hover card, 3-tier adaptive layout, split-view) |
 | `src/ui_watcher.py` | Leader background watcher (badge injection, fast-retry, notifications, DOM report) |
 | `src/update_check.py` | Daily anonymous GitHub release check, notify-once state cache |
-| `src/self_update.py` | Guarded `git pull --ff-only` behind the `update_server` MCP tool |
+| `src/self_update.py` | Shared on-demand update core (guarded Git fast-forward + hardened ZIP release apply) |
 | `src/notifier.py` | Cross-platform desktop alerts (Linux `notify-send`, Windows PowerShell Toast) |
 | `src/scratch_cleaner.py` | Safe brain `scratch/` cleanup with symlink & Windows NTFS junction guards |
 | `src/logger.py` | Stderr-only logger with `pythonw.exe` safety and optional rotating `AGY_LOG_FILE` |

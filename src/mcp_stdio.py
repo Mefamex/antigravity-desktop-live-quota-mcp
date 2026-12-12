@@ -163,13 +163,14 @@ TOOLS_SCHEMA: list[dict[str, Any]] = [
     {
         "name": "update_server",
         "description": (
-            "Updates this Live Quota MCP server (antigravity-desktop-live-quota-mcp) to the latest GitHub release "
+            "Updates this Live Quota MCP server (antigravity-desktop-live-quota-mcp) to the latest release "
             "on explicit user request and reloads the Live Quota UI without restarting Antigravity Desktop. "
             "When to use: the user asks to update live-quota, the live quota badge, or this MCP server, in any "
-            "language (e.g. \"update live-quota\", \"agy-live-quota'yı güncelle\", \"live-quota güncelle\"). "
-            "Safety: refuses without overwriting files when the installation is a local Git repository (advising "
-            "'git pull'), locks against concurrent updates, and never restarts Antigravity Desktop. "
-            "Set check_only=true to only report installed and latest versions. "
+            "language (e.g. \"update live-quota\", \"live-quota güncelle\"). "
+            "Safety: for Git checkouts, uses a guarded fast-forward pull of 'main' and refuses if not on 'main' "
+            "or if tracked files have local edits; for non-Git ZIP installations, downloads the official GitHub "
+            "release archive with atomic replace and rollback. Locks against concurrent updates and never restarts "
+            "Antigravity Desktop. Set check_only=true to only report installed and latest versions. "
             "Only call when the user explicitly asks for an update; never on your own initiative, even if "
             "get_instance_status reports update_available (mention it to the user instead)."
         ),

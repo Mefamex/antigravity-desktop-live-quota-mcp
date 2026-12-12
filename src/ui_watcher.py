@@ -12,6 +12,7 @@ How It Works:
 
 from __future__ import annotations
 
+import json
 import sys
 import threading
 import time
@@ -36,7 +37,7 @@ from src.ui_payload import (
     build_injection_js,
     build_poll_update_request_js,
 )
-from src.update_check import check_for_update, update_notice_text
+from src.update_check import check_for_update, maybe_notify_update, update_notice_text
 
 log = get_logger("watcher")
 
@@ -68,7 +69,7 @@ def inject_into_all_windows(
             "injected_count": 0,
             "already_active_count": 0,
             "waiting_for_bar_count": 0,
-            "max_update_request_seq": 0,
+            "update_request_seqs": {},
             "message": msg,
             "diagnostics": diag,
         }
@@ -79,6 +80,8 @@ def inject_into_all_windows(
         update_status=update_status,
     )
     poll_req_js = build_poll_update_request_js()
+    # Combine badge check + parameterless update-seq read into a single CDP round-trip.
+    combined_check_js = f"JSON.stringify({{s: ({check_js}), q: ({poll_req_js})}})"
     inject_js = build_injection_js()
 
     injected = 0
@@ -98,17 +101,21 @@ def inject_into_all_windows(
         title = str(page.get("title", "Antigravity"))
         try:
             if not force:
-                chk = cdp_evaluate(ws_url, check_js)
-                chk_val = chk.get("result", {}).get("result", {}).get("value")
-                if chk_val == BADGE_CHECK_ACTIVE:
-                    if should_poll_update_req:
-                        try:
-                            req_res = cdp_evaluate(ws_url, poll_req_js)
-                            req_val = req_res.get("result", {}).get("result", {}).get("value")
-                            if isinstance(req_val, (int, float)):
+                eval_js = combined_check_js if should_poll_update_req else check_js
+                chk = cdp_evaluate(ws_url, eval_js)
+                raw_val = chk.get("result", {}).get("result", {}).get("value")
+                chk_val = raw_val
+                if should_poll_update_req and isinstance(raw_val, str) and raw_val.startswith("{"):
+                    try:
+                        parsed_chk = json.loads(raw_val)
+                        if isinstance(parsed_chk, dict):
+                            chk_val = parsed_chk.get("s")
+                            req_val = parsed_chk.get("q")
+                            if isinstance(req_val, (int, float)) and not isinstance(req_val, bool):
                                 update_request_seqs[page_key] = int(req_val)
-                        except Exception:
-                            pass
+                    except (ValueError, TypeError):
+                        pass
+                if chk_val == BADGE_CHECK_ACTIVE:
                     already_active += 1
                     continue
                 if chk_val == BADGE_CHECK_WAITING_BAR:
@@ -216,21 +223,29 @@ class UIWatcherThread(threading.Thread):
         self._bar_warning_logged = False
         self._last_notify_check_ts = 0.0
         self._window_update_seqs: dict[str, int] = {}
+        self._update_worker: threading.Thread | None = None
         self.restart_requested = False
         self._notifier = QuotaNotifier()
 
     def _detect_new_update_request(self, seq_map: dict[str, int]) -> bool:
         """
-        Tracks request sequences per window target. On first sight of a window
-        (e.g. after watcher restart or standby->leader failover), records any
-        pre-existing non-zero seq as baseline without triggering an unrequested update.
+        Tracks request sequences per window target.
+        - On first sight of a window (e.g. after watcher restart or standby->leader failover),
+          records any pre-existing non-zero seq as baseline without triggering an unrequested update.
+        - On page reload (Ctrl+R), `seq` resets to 0 on the same CDP page ID: lower `seq` resets
+          the baseline (and triggers if `seq > 0`).
         """
         triggered = False
         for page_key, seq in seq_map.items():
             if page_key not in self._window_update_seqs:
                 self._window_update_seqs[page_key] = seq
                 continue
-            if seq > self._window_update_seqs[page_key]:
+            prev = self._window_update_seqs[page_key]
+            if seq < prev:
+                self._window_update_seqs[page_key] = seq
+                if seq > 0:
+                    triggered = True
+            elif seq > prev:
                 self._window_update_seqs[page_key] = seq
                 triggered = True
         return triggered
@@ -247,8 +262,11 @@ class UIWatcherThread(threading.Thread):
             self._stop_event.set()
 
     def stop(self) -> None:
-        """Stops the watcher loop and releases the lock."""
+        """Stops the watcher loop, waits briefly for an active update worker, and releases the lock."""
         self._stop_event.set()
+        worker = self._update_worker
+        if worker is not None and worker.is_alive() and worker is not threading.current_thread():
+            worker.join(timeout=5.0)
         self.lock.release()
 
     def run(self) -> None:
@@ -272,6 +290,7 @@ class UIWatcherThread(threading.Thread):
                 update_status = get_update_operation_status()
                 try:
                     update_state = check_for_update()
+                    maybe_notify_update(update_state)
                     update_notice = update_notice_text(update_state)
                     update_info = {
                         "available": bool(update_state.get("update_available")),
@@ -291,12 +310,20 @@ class UIWatcherThread(threading.Thread):
                         cdp_reason = str(res.get("diagnostics", {}).get("reason") or "")
                         waiting_for_bar = int(res.get("waiting_for_bar_count") or 0) > 0
                         seq_map = res.get("update_request_seqs") or {}
-                        if isinstance(seq_map, dict) and self._detect_new_update_request(seq_map):
-                            threading.Thread(
-                                target=self._run_ui_triggered_update,
-                                name="agy-ui-update-worker",
-                                daemon=True,
-                            ).start()
+                        triggered_update = False
+                        if isinstance(seq_map, dict):
+                            if cdp_active and seq_map:
+                                for stale_key in [k for k in self._window_update_seqs if k not in seq_map]:
+                                    self._window_update_seqs.pop(stale_key, None)
+                            if self._detect_new_update_request(seq_map):
+                                triggered_update = True
+                                worker = threading.Thread(
+                                    target=self._run_ui_triggered_update,
+                                    name="agy-ui-update-worker",
+                                    daemon=True,
+                                )
+                                self._update_worker = worker
+                                worker.start()
                         if cdp_active:
                             self._cdp_warning_logged = False
                             self._bar_warning_logged = False
@@ -328,7 +355,7 @@ class UIWatcherThread(threading.Thread):
                             log.debug(f"Notification check error: {exc}")
 
                 wait_sec = float(config.WATCHER_CHECK_INTERVAL_SEC)
-                if update_info.get("available") or update_status.get("state") == "updating":
+                if update_status.get("state") == "updating" or locals().get("triggered_update"):
                     wait_sec = min(wait_sec, 1.5)
                 if (
                     config.UI_Injection_Enabled
