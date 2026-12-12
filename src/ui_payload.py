@@ -219,12 +219,15 @@ def build_injection_js() -> str:
         if (window.__AGY_QUOTA_STATE__.resizeObserver) {{
             window.__AGY_QUOTA_STATE__.resizeObserver.disconnect();
         }}
-        // A leftover badge keeps event handlers bound to the previous state, and
-        // clicking it would start a second polling loop: rebuild it from scratch.
-        for (const id of [BADGE_ID, CARD_ID]) {{
-            const stale = document.getElementById(id);
-            if (stale && typeof stale.remove === "function") stale.remove();
+        if (window.__AGY_QUOTA_STATE__.onBlur && typeof window.removeEventListener === "function") {{
+            window.removeEventListener("blur", window.__AGY_QUOTA_STATE__.onBlur);
         }}
+    }}
+    // Always rebuild any leftover badge/card (even if __AGY_QUOTA_STATE__ was cleared)
+    // so stale event handlers bound to a previous state can never fire.
+    for (const id of [BADGE_ID, CARD_ID]) {{
+        const stale = document.getElementById(id);
+        if (stale && typeof stale.remove === "function") stale.remove();
     }}
 
     const state = {{
@@ -240,6 +243,7 @@ def build_injection_js() -> str:
         resizeFrameId: null,
         observer: null,
         resizeObserver: null,
+        onBlur: null,
         observedBar: null,
         layoutTier: "full",
         activeGroup: "",
@@ -338,6 +342,13 @@ def build_injection_js() -> str:
         return `${{["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"][at.getDay()]}} ${{hhmm}}`;
     }}
 
+    function toSafePct(rawFraction) {{
+        if (typeof rawFraction === "boolean" || rawFraction === null || rawFraction === undefined) return 100;
+        const num = Number(rawFraction);
+        if (!Number.isFinite(num)) return 100;
+        return Math.round(Math.max(0, Math.min(1, num)) * 100);
+    }}
+
     // Hover card: one block per model group (active group first), one aligned row per limit.
     function buildCardHtml(quota, activeGroup) {{
         const NAMES = {{ gemini: "Gemini", argon: "Gemini Argon", claude: "Claude / GPT" }};
@@ -357,7 +368,7 @@ def build_injection_js() -> str:
                     const resetMs = b.resetTime ? new Date(b.resetTime).getTime() : NaN;
                     return {{
                         window: String(b.window || ""),
-                        pct: Math.round((b.remainingFraction ?? 1) * 100),
+                        pct: toSafePct(b.remainingFraction),
                         resetMs: Number.isFinite(resetMs) ? resetMs : null
                     }};
                 }})
@@ -399,7 +410,7 @@ def build_injection_js() -> str:
         const head = `<tr style="font-size:10px; color:#6b7280;"><td colspan="3"></td>`
             + `<td style="${{CELL}} padding-top:0;">Resets in</td><td style="${{CELL}} padding-top:0;">At</td></tr>`;
         const notice = window.__AGY_UPDATE_NOTICE__
-            ? `<div style="margin-top:8px; color:#93c5fd;">${{escapeHtml(window.__AGY_UPDATE_NOTICE__)}}</div>`
+            ? `<div style="margin-top:8px; color:#93c5fd; width:0; min-width:100%; white-space:normal; word-break:break-word;">${{escapeHtml(window.__AGY_UPDATE_NOTICE__)}}</div>`
             : "";
         return `<table style="border-collapse:collapse; border-spacing:0; width:100%;">${{head}}${{rows}}</table>${{notice}}`
             + `<div style="margin-top:8px; padding-top:7px; border-top:1px solid rgba(255,255,255,0.09); font-size:10px; color:#6b7280;">Click to refresh</div>`;
@@ -423,6 +434,9 @@ def build_injection_js() -> str:
                 "box-sizing: border-box",
                 "width: max-content",
                 "max-width: calc(100vw - 16px)",
+                "max-height: calc(100vh - 16px)",
+                "overflow-x: auto",
+                "overflow-y: auto",
                 "padding: 11px 14px 9px",
                 "border-radius: 10px",
                 "background: #1f2023",
@@ -436,8 +450,17 @@ def build_injection_js() -> str:
         }}
         card.innerHTML = state.cardHtml;
         const anchor = badge.getBoundingClientRect();
-        const maxLeft = window.innerWidth - card.offsetWidth - 8;
-        card.style.top = `${{Math.round(anchor.bottom + 6)}}px`;
+        const vw = window.innerWidth || 0;
+        const vh = window.innerHeight || 0;
+        const cardW = card.offsetWidth || 0;
+        const cardH = card.offsetHeight || 0;
+        const maxLeft = vw > 0 ? Math.max(8, vw - cardW - 8) : anchor.left;
+        let top = anchor.bottom + 6;
+        if (vh > 0 && cardH > 0 && top + cardH > vh - 8) {{
+            const aboveTop = anchor.top - cardH - 6;
+            top = aboveTop >= 8 ? aboveTop : Math.max(8, vh - cardH - 8);
+        }}
+        card.style.top = `${{Math.round(top)}}px`;
         card.style.left = `${{Math.round(Math.max(8, Math.min(anchor.left, maxLeft)))}}px`;
     }}
 
@@ -784,6 +807,7 @@ def build_injection_js() -> str:
             state.resizeFrameId = requestAnimationFrame(() => {{
                 ran = true;
                 state.resizeFrameId = null;
+                if (!state.active) return;
                 const currentBar = findTargetBar();
                 if (!currentBar) return;
                 const nextTier = resolveLayoutTier(getAvailableBarWidth(currentBar));
@@ -791,6 +815,8 @@ def build_injection_js() -> str:
                 const parentChanged = Boolean(existingBadge && existingBadge.parentElement !== currentBar);
                 if (nextTier !== state.layoutTier || parentChanged) {{
                     renderBadge(state.lastQuota);
+                }} else if (existingBadge && document.getElementById(CARD_ID)) {{
+                    showCard(existingBadge);
                 }}
             }});
             if (ran) {{
@@ -801,6 +827,7 @@ def build_injection_js() -> str:
     }}
 
     function renderBadge(quota) {{
+        if (!state.active) return false;
         const bar = findTargetBar();
         if (!bar) return false;
         ensureResizeObserver(bar);
@@ -815,6 +842,11 @@ def build_injection_js() -> str:
             hideCard();
             badge = document.createElement("div");
             badge.id = BADGE_ID;
+            if (typeof badge.setAttribute === "function") {{
+                badge.setAttribute("role", "button");
+                badge.setAttribute("aria-label", "Live AI Quota Status");
+            }}
+            badge.tabIndex = 0;
             badge.style.cssText = [
                 "margin-left: clamp(6px, 1vw, 12px)",
                 "margin-right: auto",
@@ -846,8 +878,25 @@ def build_injection_js() -> str:
                 badge.style.background = "rgba(255, 255, 255, 0.07)";
                 hideCard();
             }};
+            badge.onfocus = () => {{
+                badge.style.background = "rgba(255, 255, 255, 0.13)";
+                showCard(badge);
+            }};
+            badge.onblur = () => {{
+                badge.style.background = "rgba(255, 255, 255, 0.07)";
+                hideCard();
+            }};
+            badge.onkeydown = (ev) => {{
+                const key = ev && ev.key;
+                if (key === "Escape") {{
+                    hideCard();
+                }} else if (key === "Enter" || key === " ") {{
+                    if (ev && typeof ev.preventDefault === "function") ev.preventDefault();
+                    if (typeof badge.onclick === "function") badge.onclick();
+                }}
+            }};
             badge.onclick = async () => {{
-                if (state.isRefreshing) return;
+                if (!state.active || state.isRefreshing) return;
                 const nowMs = Date.now();
                 if (CLICK_COOLDOWN_MS > 0 && (nowMs - state.lastForceRefreshAt) < CLICK_COOLDOWN_MS) {{
                     return;
@@ -860,6 +909,7 @@ def build_injection_js() -> str:
                 const seq = ++state.fetchSeq;
                 try {{
                     const fresh = await fetchQuotaFromLocalServer(true);
+                    if (!state.active) return;
                     if (applyQuotaResponse(fresh, seq)) {{
                         if (state.fetchTimerId) {{
                             clearInterval(state.fetchTimerId);
@@ -915,7 +965,7 @@ def build_injection_js() -> str:
         for (const g of quota.groups || []) {{
             const gKey = mapGroupDisplayName(g.displayName);
             for (const b of g.buckets || []) {{
-                const pct = Math.round((b.remainingFraction ?? 1) * 100);
+                const pct = toSafePct(b.remainingFraction);
 
                 if (gKey === "gemini") {{
                     if (b.window === "weekly") {{
@@ -1098,13 +1148,23 @@ def build_injection_js() -> str:
         badge.innerHTML = segments.length > 0
             ? segments.join('<span style="color:#6b7280; margin:0 1px;">|</span>')
             : "<span>⚡ Quota: No Data</span>";
+        if (typeof badge.setAttribute === "function") {{
+            const summaryParts = [];
+            if (hasGemini) summaryParts.push(`Gemini ${{geminiWeekly}}% weekly / ${{gemini5h}}% 5h`);
+            if (hasArgon) summaryParts.push(`Argon ${{argonWeekly}}% weekly`);
+            if (hasClaude) summaryParts.push(`Claude/GPT ${{claudeWeekly}}% weekly / ${{claude5h}}% 5h`);
+            badge.setAttribute(
+                "aria-label",
+                summaryParts.length > 0 ? `Live AI Quota: ${{summaryParts.join(', ')}}` : "Live AI Quota: No Data"
+            );
+        }}
         state.cardHtml = buildCardHtml(quota, activeGroup);
         if (document.getElementById(CARD_ID)) showCard(badge);
         return true;
     }}
 
     async function updateCycle() {{
-        if (state.isRefreshing || state.isPolling) return;
+        if (!state.active || state.isRefreshing || state.isPolling) return;
         // No title bar to render into: skip the (forced) quota fetch entirely.
         // The MutationObserver below resumes the cycle once a bar mounts.
         if (!findTargetBar()) return;
@@ -1112,6 +1172,7 @@ def build_injection_js() -> str:
         try {{
             const seq = ++state.fetchSeq;
             const q = await fetchQuotaFromLocalServer(true);
+            if (!state.active) return;
             if (q) {{
                 applyQuotaResponse(q, seq);
             }}
@@ -1123,11 +1184,13 @@ def build_injection_js() -> str:
 
     // Reattach badge on the next animation frame if removed by React DOM mutations
     const observer = new MutationObserver(() => {{
+        if (!state.active) return;
         if (document.getElementById(BADGE_ID)) return;
         hideCard();
         if (state.reattachFrameId !== null) return;
         state.reattachFrameId = requestAnimationFrame(() => {{
             state.reattachFrameId = null;
+            if (!state.active) return;
             if (!document.getElementById(BADGE_ID) && findTargetBar()) {{
                 if (state.lastQuota) {{
                     renderBadge(state.lastQuota);
@@ -1143,6 +1206,10 @@ def build_injection_js() -> str:
         observer.observe(document.body, {{ childList: true, subtree: true }});
     }}
     state.observer = observer;
+    if (typeof window.addEventListener === "function") {{
+        state.onBlur = () => hideCard();
+        window.addEventListener("blur", state.onBlur);
+    }}
 
     // Initial load and periodic loops; show the previous quota while the first fetch runs
     if (state.lastQuota) renderBadge(state.lastQuota);
