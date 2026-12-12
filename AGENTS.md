@@ -39,13 +39,13 @@ If you are an AI agent **installing, configuring, testing, or using** this proje
 | `main.py` | Entrypoint: MCP stdio loop, leader/standby lock, background threads, CLI flags |
 | `config.py` | 3-layer config (`ENV > config.py > defaults`) and `SERVER_VERSION` |
 | `src/mcp_stdio.py` | Zero-dependency JSON-RPC 2.0 / MCP stdio protocol server |
-| `src/discovery.py` | Local `language_server` & CDP discovery, fast-path `diagnose_cdp_status()` |
+| `src/discovery.py` + `src/detect/` | Local `language_server` & CDP discovery (`processes.py`, `tokens.py`, `cdp.py`) |
 | `src/quota_client.py` | ConnectRPC quota fetcher, endpoint cache & defensive response parser |
 | `src/cdp_client.py` | Pure-Python RFC-6455 WebSocket / CDP client with total read deadline |
-| `src/ui_payload.py` | Title-bar live quota badge JS/CSS generator (hover card, 3-tier adaptive layout, split-view) |
+| `src/ui_payload.py` + `src/ui/` | Title-bar live quota badge JS/CSS builder (`payload.py` + `js/*.js` modules) |
 | `src/ui_watcher.py` | Leader background watcher (badge injection, fast-retry, notifications, DOM report) |
 | `src/update_check.py` | Daily anonymous GitHub release check, notify-once state cache |
-| `src/self_update.py` | Shared on-demand update core (guarded Git fast-forward + hardened ZIP release apply) |
+| `src/self_update.py` + `src/update/` | Shared on-demand update core (`state.py`, `git_updater.py`, `zip_updater.py`, `reload.py`) |
 | `src/notifier.py` | Cross-platform desktop alerts (Linux `notify-send`, Windows PowerShell Toast) |
 | `src/scratch_cleaner.py` | Safe brain `scratch/` cleanup with symlink & Windows NTFS junction guards |
 | `src/logger.py` | Stderr-only logger with `pythonw.exe` safety and optional rotating `AGY_LOG_FILE` |
