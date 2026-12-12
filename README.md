@@ -32,7 +32,7 @@ make install   # then fully restart Antigravity Desktop once
 | **License**  | MIT                                                          |
 | **Stack**    | Python ≥ 3.10, pure standard library (zero dependencies)     |
 | **Platform** | Linux (Arch, Ubuntu, Wayland/X11) & Windows 11               |
-| **Status**   | 🧪 Active / Beta (v1.8.0 — Linux & Windows 11)               |
+| **Status**   | 🧪 Active / Beta (v1.9.0 — Linux & Windows 11)               |
 
 ---
 
@@ -119,16 +119,20 @@ make install
 
 > **Note for Antigravity Desktop ≥ 2.33.0:** starting with `2.33.0`, Google turned off the default `--remote-debugging-port=0` switch. During interactive installation, `make install` explains the local `127.0.0.1` CDP trade-off and asks `[Y/n]` (default `Y` on Enter) before configuring `~/.local/share/applications/antigravity.desktop` and `~/.local/bin/antigravity` — no `sudo` needed. Non-interactive shells skip CDP overrides unless `--with-cdp` is passed. After enabling CDP, fully close and reopen Antigravity Desktop once. You can skip CDP with `./install.sh --no-cdp` (alias: `--no-cdp-launcher`), or remove the CDP launcher anytime without touching MCP via `make disable-cdp` (see [Section 8](#8-security--privacy)).
 
-#### Windows 11 quick start (`v1.4.0+`)
+#### Windows 11 quick start (`v1.9.0+`)
 ```powershell
-python -B main.py --enable-cdp-windows
-# Fully close and reopen Antigravity Desktop, then:
+# One-command install (registers mcp_config.json, enables CDP shortcuts, and triggers badge injection):
+.\scripts\install.ps1
+# Or via Python CLI directly (supports --skip-cdp and --with-startup):
+python -B main.py --install-windows
+
+# Fully close and reopen Antigravity Desktop, then verify:
 python -B main.py --status
 python -B main.py --inject
 # To undo the shortcut CDP flag later while keeping MCP tools:
 python -B main.py --disable-cdp-windows
 ```
-To start it automatically in the background (runs `pythonw.exe -B main.py --watch-only`), run `scripts\install-windows-startup.cmd`.
+To start it automatically in the background (runs `pythonw.exe -B main.py --watch-only`), pass `-WithStartup` to `.\scripts\install.ps1` or run `scripts\install-windows-startup.cmd`.
 
 ### Updating
 The server checks GitHub once a day for a new release. When one exists, you get a desktop notification and an extra line in the badge tooltip. To update, just ask your AI agent:
@@ -179,6 +183,7 @@ Any setting can be overridden with an environment variable, without touching the
 | `AGY_NOTIFY_COOLDOWN_MIN` | `30` | Cooldown between repeated alerts for the same quota pool (min) |
 | `AGY_ENABLE_RESET_NOTIFY` | `true` | Sends a notification when a quota refills to `90%+` |
 | `AGY_UPDATE_CHECK` | `true` | Checks GitHub once a day for a new release (anonymous request, no data sent) |
+| `AGY_LOG_FILE` | *(empty)* | Optional path to a UTF-8 rotating log file (1 MB × 2 backups); useful under `pythonw.exe` on Windows where `stderr` is `None` |
 
 ---
 

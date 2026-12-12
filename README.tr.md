@@ -18,7 +18,7 @@
 | **Updated**  | 2026-12-06                                                    |
 | **Stack**    | Python ≥ 3.10 (Sıfır Harici Bağımlılık / Pure Python Stdlib)  |
 | **Platform** | Linux (Arch, Ubuntu, Wayland/X11) & Windows 11                |
-| **Status**   | 🧪 Aktif / Beta (v1.8.0 — Linux & Windows 11)                 |
+| **Status**   | 🧪 Aktif / Beta (v1.9.0 — Linux & Windows 11)                 |
 
 Google Antigravity Desktop (2.0) uygulamasında menüler altında gizli kalan canlı yapay zekâ model kotalarını, sıfırlanma geri sayımlarını ve aktif seçili modeli doğrudan pencerenin üst başlık çubuğuna (`[data-testid="title-menu-bar"]`) enjekte eden, sıfır bağımlılıklı hafif bir Model Context Protocol (MCP) sunucusudur. Harici bir sistem servisi veya paket yöneticisi yükü getirmeden yapay zekâ ajanlarına anlık kota telemetrisi sağlar.
 
@@ -111,16 +111,20 @@ make install
 
 > **Antigravity Desktop ≥ 2.33.0 Notu:** Google, Antigravity `2.33.0` sürümünden itibaren varsayılan `--remote-debugging-port=0` anahtarını kapattı. Etkileşimli kurulumda `make install`, yerel `127.0.0.1` CDP dengesini açıklayıp `[Y/n]` sorar (Enter = evet) ve `sudo` gerektirmeden `~/.local/share/applications/antigravity.desktop` ile `~/.local/bin/antigravity` dosyalarını güncellemelerden etkilenmeyecek şekilde ayarlar. Etkileşimsiz (non-interactive) ortamlarda `--with-cdp` verilmedikçe CDP override kurulmaz. CDP etkinleştirildikten sonra çalışan Antigravity Desktop penceresini bir kez tamamen kapatıp yeniden açmanız yeterlidir. CDP'yi atlamak için `./install.sh --no-cdp` (veya `--no-cdp-launcher`), sonradan MCP'ye dokunmadan geri almak için `make disable-cdp` kullanabilirsiniz (bkz. Bölüm 8).
 
-#### Windows 11 Hızlı Başlangıç (`v1.4.0+`)
+#### Windows 11 Hızlı Başlangıç (`v1.9.0+`)
 ```powershell
-python -B main.py --enable-cdp-windows
-# Antigravity Desktop uygulamasını tamamen kapatıp yeniden açın, ardından:
+# Tek komutla kurulum (mcp_config.json kaydı, CDP kısayolları ve rozet enjeksiyonu):
+.\scripts\install.ps1
+# Veya doğrudan Python CLI üzerinden (--skip-cdp ve --with-startup destekler):
+python -B main.py --install-windows
+
+# Antigravity Desktop uygulamasını tamamen kapatıp yeniden açın, ardından doğrulayın:
 python -B main.py --status
 python -B main.py --inject
 # İsterseniz sonradan kısayollardan CDP bayrağını kaldırmak için:
 python -B main.py --disable-cdp-windows
 ```
-İsteğe bağlı arka plan otomatik başlatma için `scripts\install-windows-startup.cmd` çalıştırılabilir (`pythonw.exe -B main.py --watch-only` ile arka planda çalışır).
+İsteğe bağlı arka plan otomatik başlatma için `.\scripts\install.ps1 -WithStartup` veya `scripts\install-windows-startup.cmd` çalıştırılabilir (`pythonw.exe -B main.py --watch-only` ile arka planda çalışır).
 
 ### Güncelleme
 Sunucu günde bir kez GitHub'da yeni sürüm olup olmadığına bakar. Yeni sürüm varsa masaüstü bildirimi gelir ve rozetin ipucuna bir satır eklenir. Güncellemek için yapay zekâ ajanınıza yazmanız yeterli:
@@ -171,6 +175,7 @@ Hassas veriler veya geçici ayarlar kod değiştirilmeden ortam değişkenleri �
 | `AGY_NOTIFY_COOLDOWN_MIN` | `30` | Aynı kota havuzu için ardışık uyarılar arası bekleme süresi (dakika) |
 | `AGY_ENABLE_RESET_NOTIFY` | `true` | Kota sıfırlanıp `%90+` seviyesine döndüğünde yenilenme bildirimi gönderir |
 | `AGY_UPDATE_CHECK` | `true` | Günde bir kez GitHub'da yeni sürüm kontrolü yapar (anonim istek, veri gönderilmez) |
+| `AGY_LOG_FILE` | *(boş)* | İsteğe bağlı UTF-8 döngüsel log dosyası yolu (1 MB × 2 yedek); Windows'ta `stderr`'i olmayan `pythonw.exe` için faydalıdır |
 
 ---
 
