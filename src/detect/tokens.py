@@ -1,0 +1,92 @@
+"""
+CSRF Token & Bridge Port Extraction (src/detect/tokens.py)
+
+Extracts `language_server` authentication tokens and ports from:
+1. Process command-line flags (`--csrf_token`, `--host_bridge_url`)
+2. Open Antigravity windows via CDP (`window.__APP_CONFIG__.csrfToken` / `location.hash`)
+3. Recent `main.log` / `language_server.log` files (skipping `#t=REDACTED`)
+"""
+
+from __future__ import annotations
+
+import re
+from pathlib import Path
+from typing import Any, Callable
+
+import config
+
+
+def _extract_csrf_token_from_cmdline(cmdline: str) -> str:
+    """Extracts `--csrf_token` value from a process command line if present."""
+    m_token = re.search(r"--csrf_token[=\s]+([a-fA-F0-9\-]+)", cmdline)
+    return m_token.group(1) if m_token else ""
+
+
+def _extract_host_bridge_port_from_cmdline(cmdline: str) -> int | None:
+    """Extracts `--host_bridge_url=http://127.0.0.1:<port>` port if present."""
+    m_url = re.search(r"--host_bridge_url[=\s]+https?://127\.0\.0\.1:(\d+)", cmdline)
+    return int(m_url.group(1)) if m_url else None
+
+
+def _extract_token_from_cdp(
+    discover_pages_fn: Callable[[], list[dict[str, Any]]],
+) -> str:
+    """Extracts the CSRF/bridge token from an open Antigravity window via CDP."""
+    pages = discover_pages_fn()
+    if not pages:
+        return ""
+    from src.cdp_client import cdp_evaluate
+
+    js_expr = (
+        "(window.__APP_CONFIG__ && window.__APP_CONFIG__.csrfToken) "
+        "|| new URLSearchParams((window.location.hash || '').replace(/^#/, '')).get('t') "
+        "|| ''"
+    )
+    for page in pages:
+        ws_url = str(page.get("webSocketDebuggerUrl", ""))
+        if not ws_url:
+            continue
+        try:
+            res = cdp_evaluate(ws_url, js_expr)
+            val = res.get("result", {}).get("result", {}).get("value")
+            if isinstance(val, str) and val.strip():
+                return val.strip()
+        except Exception:
+            continue
+    return ""
+
+
+def _extract_from_logs(logs_dir: Path | None = None) -> tuple[list[int], str]:
+    """
+    Scans recent `main.log` / `language_server.log` files for v2.34.0+ Hub URLs
+    (`https://127.0.0.1:<port>/#t=<token>`), returning `(ports, token)`.
+    """
+    root = logs_dir or config.ANTIGRAVITY_LOGS_DIR
+    if not root.is_dir():
+        return ([], "")
+
+    candidates: list[Path] = []
+    for name in ("main.log", "language_server.log"):
+        candidates.extend(root.rglob(name))
+
+    try:
+        candidates.sort(key=lambda p: p.stat().st_mtime, reverse=True)
+    except OSError:
+        pass
+
+    ports: list[int] = []
+    token = ""
+    for log_file in candidates[:4]:
+        try:
+            text = log_file.read_text(encoding="utf-8", errors="ignore")[-32768:]
+        except OSError:
+            continue
+        matches = list(re.finditer(r"https?://127\.0\.0\.1:(\d+)/?(?:#t=([A-Za-z0-9\-_.~]+))?", text))
+        for m in reversed(matches):
+            port = int(m.group(1))
+            if port not in ports:
+                ports.append(port)
+            # Antigravity 2.39+ masks the token in its logs ("#t=REDACTED")
+            if not token and m.group(2) and m.group(2).upper() != "REDACTED":
+                token = m.group(2)
+    return (ports, token)

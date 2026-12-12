@@ -14,6 +14,9 @@
     - archive/           # Eski kayıtlar (başlangıçta okunmaz)
 - scripts/               # Windows kurulum, CDP kısayolu ve başlangıç betikleri
 - src/                   # Sunucu modülleri
+    - ui/                # Rozet/kart JS kaynakları (js/*.js) ve payload birleştirici
+    - update/            # Git, ZIP, kilit/durum ve reload alt modülleri
+    - detect/            # Linux/Windows süreç, token ve CDP keşif alt modülleri
 - tests/                 # Birim testleri ve verify_all.py entegrasyon zinciri
 ```
 

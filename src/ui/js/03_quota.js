@@ -1,0 +1,190 @@
+    function mapGroupDisplayName(displayName) {
+        const gLower = String(displayName || '').toLowerCase();
+        if (gLower.includes('argon')) return 'argon';
+        if (gLower.includes('claude') || gLower.includes('gpt')) return 'claude';
+        if (gLower.includes('gemini')) return 'gemini';
+        return '';
+    }
+
+    function normalizeModelLabel(rawLabel) {
+        let normalized = String(rawLabel || '')
+            .replace(/\s+/g, ' ')
+            .trim()
+            .replace(/^select model,\s*current:\s*/i, '')
+            // Antigravity 2.39+ appends sentences such as ". Applies to /btw and ..." or a trailing ".";
+            // requiring whitespace or end-of-string after the dot keeps version dots like "2.5" intact.
+            .replace(/\.(?:\s+.*)?$/, '')
+            .trim();
+        const effortRe = /(?:\s*\((?:low|medium|high|minimal)\)|\s+(?:low|medium|high|minimal))\s*$/i;
+        while (effortRe.test(normalized)) {
+            normalized = normalized.replace(effortRe, '').trim();
+        }
+        return normalized.replace(/^(?:low|medium|high|minimal)$/i, '').trim().toLowerCase();
+    }
+
+    function detectActiveModelGroup(quota) {
+        try {
+            const descCandidates = [];
+            const nameCandidates = [];
+            for (const g of quota?.groups || []) {
+                const groupKey = mapGroupDisplayName(g.displayName);
+                if (!groupKey) continue;
+                const gNameNorm = String(g.displayName || '').replace(/\s+/g, ' ').trim().toLowerCase();
+                if (gNameNorm && gNameNorm.length <= 50) {
+                    nameCandidates.push({ text: gNameNorm, group: groupKey });
+                }
+                const desc = String(g.description || '').trim();
+                if (desc.includes(':')) {
+                    const listPart = desc.slice(desc.indexOf(':') + 1);
+                    for (const chunk of listPart.split(',')) {
+                        const entry = chunk.replace(/\s+/g, ' ').trim().toLowerCase();
+                        if (entry && entry.length <= 50) {
+                            descCandidates.push({ text: entry, group: groupKey });
+                        }
+                    }
+                }
+            }
+            descCandidates.sort((a, b) => b.text.length - a.text.length);
+            nameCandidates.sort((a, b) => b.text.length - a.text.length);
+
+            const btn = document.querySelector(
+                'button[data-testid="model-selector-trigger"], button[aria-label*="Select model, current:"]'
+            );
+            let label = btn ? (btn.getAttribute('aria-label') || btn.innerText || '') : '';
+            if (btn && !normalizeModelLabel(label) && btn.innerText) {
+                label = btn.innerText;
+            }
+            if (!label) {
+                const buttons = Array.from(document.querySelectorAll('button'));
+                const dynBtn = descCandidates.length > 0
+                    ? buttons.find(b => {
+                        const t = (b.innerText || '').toLowerCase();
+                        return descCandidates.some(c => t.includes(c.text));
+                    })
+                    : null;
+                const fallbackBtnRe = /\b(?:neon|carbon|hydrogen|orchestrator|flash|pro|argon|claude|gpt|sonnet|opus)\b/;
+                const anyBtn = dynBtn || buttons.find(b => {
+                    const t = (b.innerText || '').toLowerCase();
+                    return fallbackBtnRe.test(t);
+                });
+                if (anyBtn) label = anyBtn.innerText || '';
+            }
+
+            const lower = normalizeModelLabel(label);
+            if (!lower) return '';
+
+            for (const c of descCandidates) {
+                if (lower === c.text) return c.group;
+            }
+            for (const c of nameCandidates) {
+                if (lower === c.text) return c.group;
+            }
+
+            const allCandidates = descCandidates.concat(nameCandidates).sort((a, b) => b.text.length - a.text.length);
+            for (const c of allCandidates) {
+                if (lower.includes(c.text)) return c.group;
+            }
+
+            if (lower.length >= 3) {
+                for (const c of descCandidates) {
+                    if (c.text.includes(lower)) return c.group;
+                }
+            }
+
+            if (lower.includes('argon')) return 'argon';
+            if (lower.includes('claude') || /\bgpt\b/.test(lower) || lower.includes('sonnet') || lower.includes('opus')) return 'claude';
+            if (lower.includes('flash') || lower.includes('gemini') || /\bpro\b/.test(lower) || lower.includes('neon') || /\bcarbon\b/.test(lower) || lower.includes('hydrogen') || lower.includes('orchestrator')) return 'gemini';
+        } catch (_err) {}
+        return '';
+    }
+
+    function applyQuotaResponse(data, seq) {
+        if (!data || seq < state.lastAppliedSeq) return false;
+        state.lastAppliedSeq = seq;
+        const now = Date.now();
+        const ARGON_TTL_MS = 600000;
+        const rawGroups = Array.isArray(data.groups) ? data.groups : [];
+        const argonGroup = rawGroups.find((g) => mapGroupDisplayName(g && g.displayName) === "argon");
+        const argonMergedIntoGemini = rawGroups.some(
+            (g) => mapGroupDisplayName(g && g.displayName) === "gemini" && String((g && g.description) || "").toLowerCase().includes("argon")
+        );
+        let mergedData = data;
+        if (argonGroup) {
+            state.lastArgonGroup = argonGroup;
+            state.lastArgonAt = now;
+        } else if (argonMergedIntoGemini) {
+            state.lastArgonGroup = null;
+            state.lastArgonAt = 0;
+        } else if (state.lastArgonGroup && (now - state.lastArgonAt) <= ARGON_TTL_MS) {
+            mergedData = Object.assign({}, data, { groups: [...rawGroups, state.lastArgonGroup] });
+        }
+        state.lastQuota = mergedData;
+        let curG5h = null;
+        let curC5h = null;
+        let hasG5h = false;
+        let hasC5h = false;
+        for (const g of mergedData.groups || []) {
+            const gKey = mapGroupDisplayName(g.displayName);
+            for (const b of g.buckets || []) {
+                if (b.window === "5h") {
+                    const pct = Math.round((b.remainingFraction ?? 1) * 100);
+                    if (gKey === "gemini") {
+                        curG5h = pct;
+                        hasG5h = true;
+                    } else if (gKey === "claude") {
+                        curC5h = pct;
+                        hasC5h = true;
+                    }
+                }
+            }
+        }
+        function recordHistory(key, pct) {
+            const arr = state.history[key] || (state.history[key] = []);
+            const prev = arr.length > 0 ? arr[arr.length - 1] : null;
+            if (prev && pct > prev.pct + 5) {
+                state.history[key] = [{ t: now, pct }];
+            } else {
+                arr.push({ t: now, pct });
+                if (arr.length > 30) arr.shift();
+            }
+        }
+        if (hasG5h) recordHistory("g5h", curG5h);
+        if (hasC5h) recordHistory("c5h", curC5h);
+        return true;
+    }
+
+    async function fetchQuotaFromLocalServer(forceRefresh = false) {
+        let controller = null;
+        let timeoutId = null;
+        try {
+            const token = window.__APP_CONFIG__?.csrfToken || "";
+            const bodyStr = forceRefresh ? JSON.stringify({ forceRefresh: true }) : "{}";
+            const fetchOpts = {
+                method: "POST",
+                headers: {
+                    "Content-Type": "application/json",
+                    "X-Codeium-Csrf-Token": token
+                },
+                body: bodyStr
+            };
+            if (typeof AbortController === "function" && typeof setTimeout === "function") {
+                controller = new AbortController();
+                fetchOpts.signal = controller.signal;
+                timeoutId = setTimeout(() => controller.abort(), 10000);
+            }
+            const resp = await fetch(
+                "/exa.language_server_pb.LanguageServerService/RetrieveUserQuotaSummary",
+                fetchOpts
+            );
+            if (!resp.ok) return null;
+            const data = await resp.json();
+            return data?.response || null;
+        } catch (_err) {
+            return null;
+        } finally {
+            if (timeoutId !== null && typeof clearTimeout === "function") {
+                clearTimeout(timeoutId);
+            }
+        }
+    }
+
