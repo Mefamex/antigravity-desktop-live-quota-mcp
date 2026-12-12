@@ -150,6 +150,24 @@ const flush = async () => { for (let i = 0; i < 6; i++) await new Promise(r => s
   // Double-click must NOT increment seq again while locked
   updateBtn.onclick({ stopPropagation() {} });
   assert.equal(vm.runInNewContext(POLL_JS, sandbox), 1);
+
+  // Delayed hide (3-5s) and cancel on re-entering card or pill
+  const beforeLeaveCount = timers.length;
+  pill.onmouseleave();
+  assert.ok(nodes["agy-live-quota-pill-card"], "card must stay visible right after mouseleave");
+  const hideTimer = timers.slice(beforeLeaveCount).find(t => t.ms >= 3000 && t.ms <= 5000);
+  assert.ok(hideTimer, "card hide delay must be 3-5 seconds");
+  // Hovering the card cancels closing
+  card.onmouseenter();
+  hideTimer.fn();
+  assert.ok(nodes["agy-live-quota-pill-card"], "card must remain open while hovered");
+  // Leaving card and firing timer closes it
+  const beforeCardLeave = timers.length;
+  card.onmouseleave();
+  const cardHideTimer = timers.slice(beforeCardLeave).find(t => t.ms >= 3000 && t.ms <= 5000);
+  assert.ok(cardHideTimer);
+  cardHideTimer.fn();
+  assert.equal(nodes["agy-live-quota-pill-card"], undefined, "card must close after delay when not hovered");
 })().catch((e) => { console.error(e); process.exit(1); });
 """
         )

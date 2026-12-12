@@ -174,6 +174,7 @@ def build_injection_js() -> str:
     const CARD_ID = BADGE_ID + "-card";
     const BUBBLE_ID = BADGE_ID + "-bubble";
     const UPDATE_BTN_ID = BADGE_ID + "-update-btn";
+    const CARD_HIDE_DELAY_MS = 3500;
     const STYLE_ID = "agy-quota-pulse-style";
     const BAR_SELECTOR = {json.dumps(config.TARGET_BAR_SELECTOR)};
     const FALLBACK_BAR_SELECTORS = [
@@ -271,6 +272,7 @@ def build_injection_js() -> str:
         flashTimerId: null,
         bubbleTimerId: null,
         hideCardTimerId: null,
+        badgeHovered: false,
         cardHovered: false,
         localUpdatePending: false,
         lastRenderedCardHtml: "",
@@ -560,6 +562,7 @@ def build_injection_js() -> str:
 
     function hideCard() {{
         cancelScheduledHideCard();
+        state.badgeHovered = false;
         state.cardHovered = false;
         state.lastRenderedCardHtml = "";
         const card = document.getElementById(CARD_ID);
@@ -567,25 +570,21 @@ def build_injection_js() -> str:
     }}
 
     function scheduleHideCard() {{
-        const meta = getUpdateMeta();
-        const interactive = meta.available || (meta.statusState && meta.statusState !== "idle");
-        if (!interactive || typeof setTimeout !== "function") {{
+        if (typeof setTimeout !== "function") {{
             hideCard();
             return;
         }}
         cancelScheduledHideCard();
         state.hideCardTimerId = setTimeout(() => {{
             state.hideCardTimerId = null;
-            if (!state.cardHovered) hideCard();
-        }}, 180);
+            if (!state.badgeHovered && !state.cardHovered) hideCard();
+        }}, CARD_HIDE_DELAY_MS);
     }}
 
     function showCard(badge) {{
         if (!state.active || !state.cardHtml || !document.body) return;
         cancelScheduledHideCard();
         hideBubble();
-        const meta = getUpdateMeta();
-        const interactive = meta.available || (meta.statusState && meta.statusState !== "idle");
         let card = document.getElementById(CARD_ID);
         if (!card) {{
             card = document.createElement("div");
@@ -593,7 +592,7 @@ def build_injection_js() -> str:
             card.style.cssText = [
                 "position: fixed",
                 "z-index: 2147483647",
-                "pointer-events: none",
+                "pointer-events: auto",
                 "box-sizing: border-box",
                 "width: max-content",
                 "max-width: calc(100vw - 16px)",
@@ -621,7 +620,7 @@ def build_injection_js() -> str:
             }};
             document.body.appendChild(card);
         }}
-        card.style.pointerEvents = interactive ? "auto" : "none";
+        card.style.pointerEvents = "auto";
         if (state.lastRenderedCardHtml !== state.cardHtml) {{
             card.innerHTML = state.cardHtml;
             state.lastRenderedCardHtml = state.cardHtml;
@@ -1067,10 +1066,13 @@ def build_injection_js() -> str:
             ].join(";");
 
             badge.onmouseenter = () => {{
+                state.badgeHovered = true;
+                cancelScheduledHideCard();
                 badge.style.background = "rgba(255, 255, 255, 0.13)";
                 showCard(badge);
             }};
             badge.onmouseleave = () => {{
+                state.badgeHovered = false;
                 badge.style.background = "rgba(255, 255, 255, 0.07)";
                 scheduleHideCard();
             }};
