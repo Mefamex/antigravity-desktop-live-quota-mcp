@@ -4,6 +4,15 @@
 
 ---
 
+### [2026-12-17 00:59] - 46. v1.10.2 Antigravity 2.41.1 Uyumluluk İyileştirmeleri (`@container/titlebar`, `bankedResets`/`overageInfo`, `GetUserQuotaSummary` Fallback, Dinamik Kart Başlıkları)
+- **Varsayılan başlık barı seçicisi & split-view önceliği (`config.py`, `src/ui/payload.py`, `src/ui/js/04_layout.js`, `README*.md`):** `DEFAULT_TARGET_BAR_SELECTOR` `[class*="@container/titlebar"]` olarak güncellendi (`[data-testid="title-menu-bar"]` fallback listesinde korundu). Varsayılan seçicide split-view `side-panel-drag-spacer` önceliği korunurken, özel `AGY_TARGET_BAR_SELECTOR` geçersiz kılmalarında özel seçici önce değerlendirilir (`--dom-report` artık `target_bar_selector_matches: true`).
+- **İsteğe bağlı `bankedResets` & `overageInfo.enabled` desteği (`src/models.py`, `src/quota_client.py`, `src/ui/js/02_card.js`, `src/ui/js/03_quota.js`):** Antigravity 2.41.1 `language_server` proto şemasından doğrulanan `bankedResets` ve dış zarf `overageInfo.enabled` alanları defansif olarak ayrıştırılıp yalnızca aktif/mevcut olduğunda hover kartında (`escapeHtml` korumalı) ve `QuotaReport` içinde gösterilir; yokken arayüz değişmez.
+- **`RetrieveUserQuotaSummary` → `GetUserQuotaSummary` RPC yedeği (`src/quota_client.py`, `src/ui/js/01_state.js`, `src/ui/js/03_quota.js`):** Yalnızca HTTP `404`/`501` veya ConnectRPC `unimplemented` yanıtında `GetUserQuotaSummary` (`summary` sarmalayıcısı açılarak) denenir ve geçiş bir kez loglanır; bağlantı/zaman aşımı hatalarında çift bekleme yapılmaz.
+- **Dinamik hover kartı grup başlıkları (`src/ui/js/02_card.js`):** Sabit `NAMES` eşlemesi yerine `formatGroupTitle()` ile `displayName` üzerinden sondaki `models` temizlenir (`Claude and GPT` → `Claude / GPT`, ayrı `Claude Models` / `GPT Models` gruplarında kendi adları korunur).
+- **Doğrulama:** `make verify` (`122` birim testi + `8/8` entegrasyon) ve `verify_all.py --strict-cdp` -> `ALL_OK`.
+
+---
+
 ### [2026-12-13 02:11] - 45. v1.10.1 Güncelleme Sonrası `disk_version`/`restart_required` ve Taze Alt Süreç UI Enjeksiyonu (Issue #18, PR #19)
 - **Durum görünürlüğü (`src/update_check.py`, `src/mcp_stdio.py`):** `get_disk_version()` ve `is_restart_required()` eklendi; `get_instance_status` artık `disk_version` ve `restart_required` alanlarını döndürerek güncelleme sonrası yeniden başlatma gereğini netleştiriyor.
 - **Taze alt süreç enjeksiyonu (`src/ui_watcher.py`):** Diskteki sürüm bellekteki `config.SERVER_VERSION`'dan yeniyse, hem `reinject_badge` (`force=True`) hem de yeni pencere / `Ctrl+R` sonrası eksik rozet enjeksiyonu (`force=False`) eski bellek içi JS'i basmak yerine taze `main.py --inject` alt sürecine (`AGY_FRESH_INJECT_SUBPROCESS=1` özyineleme korumalı) delege ediyor.
@@ -166,44 +175,3 @@
 - **Test, Sürüm ve Yayın:**
   - `Makefile` `test`/`verify`/`update` hedefleri 26 birim testini (`tests/test_windows_and_v234.py`) ve 8 aşamalı `tests/verify_all.py` paketini birlikte koşturacak şekilde güncellendi.
   - `config.py`, `pyproject.toml`, `.codex-plugin/plugin.json`, `SECURITY.md`, `README.md`, `README.tr.md` ve `tests/verify_all.py` `1.5.0` sürümüne senkronize edildi.
-
----
-
-### [2026-11-23 23:35] - 31. v1.4.0 Windows Platform Desteği, Antigravity v2.34.0 Uyumluluğu ve Kararlılık İyileştirmeleri (Issues #1, #2)
-- **Windows Çekirdek Uyumluluğu (`config.py`, `src/lock.py`, `src/discovery.py`):**
-  - `LOCK_FILE_PATH` için `tempfile.gettempdir()`, `win32` üzerinde `%APPDATA%\Antigravity` / `antigravity` çözümlemesi eklendi.
-  - `LeaderLock` içine `msvcrt.locking` (`LK_NBLCK`/`LK_UNLCK` + `seek(0)`) fallback'i ve `read_holder_pid()` için OS seviyesi canlı PID doğrulaması (`os.kill` / `OpenProcess` + `GetExitCodeProcess`) eklendi.
-  - `win32` için `CREATE_NO_WINDOW` bayraklı PowerShell CIM (`ConvertTo-Json`) + `netstat -ano -p tcp` süreç/port keşfi ve `get_antigravity_desktop_process_info()` Windows desteği yazıldı.
-- **Antigravity v2.34.0 Token Keşfi & Windows CDP Araçları (`src/discovery.py`, `src/windows_setup.py`, `scripts/`, `main.py`):**
-  - `--read_host_bridge_token_from_stdin` kullanan v2.34.0+ süreçleri için CDP DOM (`window.__APP_CONFIG__?.csrfToken` / `location.hash`) ve `main.log` / `language_server.log` fallback'i eklendi.
-  - `scripts/enable-cdp.ps1`, `main.py --enable-cdp-windows` ve `scripts/install-windows-startup.cmd` eklendi.
-- **Argon Grubu Kararlılığı (`src/ui_payload.py`, `src/quota_client.py`):**
-  - Aralıklı 2 gruplu backend yanıtlarında `Ar:` rozetinin kaybolmasını önlemek için son bilinen `Gemini 4 Argon` grubu 600 saniye (10 dk) TTL ile korundu.
-- **Test, Sürüm ve Yayın:**
-  - `tests/test_windows_and_v234.py` (13 birim testi, 13/13 `OK`) eklendi; `@trotthuvud` tarafından Windows 11 + Antigravity v2.34.0 üzerinde doğrulandı.
-  - `config.py`, `pyproject.toml`, `.codex-plugin/plugin.json` ve `tests/verify_all.py` `1.4.0` sürümüne güncellendi; `v1.4.0` tag ve GitHub Release yayınlanarak `#1` ve `#2` kapatıldı.
-
----
-
-### [2026-11-21 02:10] - 30. v1.3.0 Kapsamlı Denetim Düzeltmeleri, Hız Sınırlama, Dinamik Model Eşleme ve İngilizce Kod Tabanı
-- **RFC-6455 WebSocket Tam Çerçeve Uyumu (`src/cdp_client.py`, `tests/verify_all.py`):**
-  - `_recv_ws_text_frame()` içine parçalı çerçeve (`FIN=0` / `0x00` continuation) birleştirme, `0x08` Close yönetimi ve sunucu `0x09` Ping çerçevelerine maskeli `0x0A` Pong (`_send_ws_control_frame()`) yanıtı eklendi.
-  - `tests/verify_all.py` 8. aşamaya `socket.socketpair()` ile parçalı çerçeve + araya giren Ping/Pong testi eklendi.
-- **Dinamik Model Eşleme, Kova Bazlı Burn-Rate ve rAF Debounce (`src/ui_payload.py`, `tests/verify_all.py`):**
-  - Sabit model listesi yerine `detectActiveModelGroup(quota)` ile `quota.groups[].description` ve `displayName` üzerinden dinamik model eşleştirme (+ anahtar kelime fallback'i) uygulandı.
-  - 5 saatlik kotalar için ayrı geçmiş tamponları (`state.history = { g5h: [], c5h: [] }`) kuruldu; kota `> +%5` oranında yenilendiğinde yalnızca ilgili kovanın burn-rate geçmişi sıfırlandı.
-  - `MutationObserver` yeniden bağlama yolu `requestAnimationFrame` (`reattachFrameId`) ile debounce edildi ve re-enjeksiyon sırasında `cancelAnimationFrame` temizliği eklendi; Node.js headless VM harness testleri `tests/verify_all.py` 5. aşamaya bağlandı.
-- **Bulut Hız Sınırlama & Endpoint Önbelleği (`config.py`, `src/quota_client.py`, `src/ui_watcher.py`):**
-  - `BROWSER_FETCH_INTERVAL_MS` varsayılanı `60_000` ms, `WATCHER_NOTIFY_INTERVAL_SEC` varsayılanı `120` saniye olarak güncellendi.
-  - Çalışan `(pid, port, scheme, csrf_token)` uç noktası `_CACHED_ENDPOINT` içinde önbelleklendi ve başarısızlıkta otomatik yeniden keşfe düşecek şekilde korundu (`~2-4 ms` önbellek isabeti).
-  - `UIWatcherThread.run()` içinde arayüz rozeti aktifken (`cdp_active=True`) çift bulut yenilemesini önlemek için `fetch_live_quota(force_refresh=(not cdp_active))` kullanıldı.
-- **Taşınabilir Kurulum & Sadeleştirilmiş Kaldırma (`install.sh`, `Makefile`):**
-  - `install.sh` içine `$PATH` ve standart kurulum dizinlerinden yönetilen sarmalayıcıyı atlayarak gerçek `antigravity` ikilisini bulan `resolve_system_antigravity_bin()` eklendi.
-  - `Makefile` `remove:` hedefindeki karmaşık iç içe lambda yerine okunabilir `_REMOVE_MCP_PY` Python bloğuna geçildi.
-- **İzole İngilizce Kod Tabanı Standardizasyonu (`refactor(i18n)`):**
-  - Tüm kaynak kod, loglar, UI rozet/bildirim metinleri, `install.sh`, `Makefile` ve `tests/verify_all.py` (17 dosya) davranış değişikliği olmadan tek izole commit ile %100 İngilizceye geçirildi.
-- **Taşınabilir Dokümantasyon & Yerel CDP Güvenlik Politikası (`README.md`, `SECURITY.md`):**
-  - `README.md` içindeki kişisel yollar kaldırıldı, yeni polling varsayılanları işlendi; `--remote-debugging-port=0` loopback güvenlik dengesi ile `--no-cdp-launcher` ve `AGY_UI_INJECTION_ENABLED=false` seçenekleri `README.md` Bölüm 8 ve `SECURITY.md` (`1.3.x` destek tablosuyla) içinde belgelendi.
-- **Sürüm Senkronizasyonu ve Doğrulama:**
-  - `config.py`, `pyproject.toml`, `.codex-plugin/plugin.json` ve `tests/verify_all.py` `1.3.0` sürümüne senkronize edildi; `NOTES.md` ve `README.md` (`Updated: 2026-11-21`) güncellendi.
-  - `tests/verify_all.py --strict-cdp` (8 aşamalı tam test zinciri + Node.js headless VM harness + canlı CDP enjeksiyonu) `~55-68 ms` soğuk başlangıç aralığında tüm kontrollerle başarıyla geçti.

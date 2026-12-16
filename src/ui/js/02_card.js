@@ -89,8 +89,67 @@
         }
     }
 
+    function formatGroupTitle(group) {
+        const raw = String((group && group.name) || "").replace(/\s+/g, " ").trim();
+        const stripped = raw.replace(/\s+models$/i, "").trim();
+        if (group && group.key === "argon") {
+            return stripped && !/^gemini\s+\d+\s+argon$/i.test(stripped) ? stripped : "Gemini Argon";
+        }
+        if (/^claude\s+and\s+gpt$/i.test(stripped)) {
+            return "Claude / GPT";
+        }
+        if (stripped) {
+            return stripped;
+        }
+        const fallback = { gemini: "Gemini", argon: "Gemini Argon", claude: "Claude / GPT" };
+        return fallback[group && group.key] || raw || "Models";
+    }
+
+    function buildQuotaExtrasHtml(quota) {
+        const extras = [];
+        const rawResets = Array.isArray(quota && quota.bankedResets) ? quota.bankedResets : [];
+        const activeResets = rawResets.filter((r) => {
+            if (!r || typeof r !== "object") return false;
+            const cnt = Number(r.remainingCount);
+            const hasCount = Number.isFinite(cnt) && cnt > 0;
+            return r.claimable === true || hasCount;
+        });
+        if (activeResets.length > 0) {
+            const items = activeResets.map((r) => {
+                const label = String(r.displayLabel || "Banked reset").trim() || "Banked reset";
+                const rawCnt = Number(r.remainingCount);
+                const count = Number.isFinite(rawCnt) && rawCnt > 0 ? Math.floor(rawCnt) : 0;
+                const countSuffix = count > 1 ? ` (×${count})` : "";
+                const expMs = r.expireTime ? new Date(r.expireTime).getTime() : NaN;
+                const expLeftMin = Number.isFinite(expMs) ? (expMs - Date.now()) / 60000 : null;
+                const expText = (expLeftMin !== null && expLeftMin > 0) ? ` · ${formatDuration(expLeftMin)}` : "";
+                const statusChip = r.claimable === true
+                    ? '<span style="margin-left:6px; padding:1px 5px; border-radius:9999px; font-size:9.5px; font-weight:600; color:#4ade80; background:rgba(74,222,128,0.16);">ready</span>'
+                    : "";
+                const reasonRaw = String(r.ineligibleReason || "").trim();
+                const showReason = r.claimable !== true && reasonRaw && !/UNSPECIFIED$/i.test(reasonRaw);
+                const reasonHtml = showReason
+                    ? `<div style="margin-top:2px; font-size:10px; color:#9ca3af; width:0; min-width:100%; white-space:normal; word-break:break-word;">${escapeHtml(reasonRaw)}</div>`
+                    : "";
+                return `<div style="margin-top:3px; color:#e5e7eb; width:0; min-width:100%; white-space:normal; word-break:break-word;">${escapeHtml(label + countSuffix + expText)}${statusChip}${reasonHtml}</div>`;
+            }).join("");
+            extras.push(
+                `<div style="margin-top:8px; padding-top:7px; border-top:1px solid rgba(255,255,255,0.09); font-size:11px;">`
+                + `<div style="font-size:10px; font-weight:600; color:#9ca3af;">Banked resets</div>`
+                + items
+                + `</div>`
+            );
+        }
+        if (quota && quota.overageInfo && typeof quota.overageInfo === "object" && quota.overageInfo.enabled === true) {
+            const topBorder = extras.length > 0 ? "margin-top:6px;" : "margin-top:8px; padding-top:7px; border-top:1px solid rgba(255,255,255,0.09);";
+            extras.push(
+                `<div style="${topBorder} font-size:11px; color:#93c5fd;">Overage enabled</div>`
+            );
+        }
+        return extras.join("");
+    }
+
     function buildCardHtml(quota, activeGroup) {
-        const NAMES = { gemini: "Gemini", argon: "Gemini Argon", claude: "Claude / GPT" };
         const WINDOWS = { "5h": "5 hour", weekly: "Weekly" };
         const HISTORY_KEYS = { gemini: "g5h", claude: "c5h" };
         const MUTED = "color:#9ca3af;";
@@ -120,7 +179,7 @@
             const chip = isActive
                 ? '<span style="margin-left:7px; padding:1px 6px; border-radius:9999px; font-size:10px; font-weight:600; color:#93c5fd; background:rgba(96,165,250,0.18);">active</span>'
                 : "";
-            let html = `<tr><td colspan="5" style="${top} font-weight:600; color:#f3f4f6;">${escapeHtml(NAMES[g.key] || g.name)}${chip}</td></tr>`;
+            let html = `<tr><td colspan="5" style="${top} font-weight:600; color:#f3f4f6;">${escapeHtml(formatGroupTitle(g))}${chip}</td></tr>`;
 
             buckets.forEach((b, i) => {
                 // The 5-hour limit does not apply while the weekly one is used up
@@ -186,7 +245,9 @@
         } else {
             updateActionHtml = notice;
         }
+        const extrasHtml = buildQuotaExtrasHtml(quota);
         return `<table style="border-collapse:collapse; border-spacing:0; width:100%;">${head}${rows}</table>`
+            + extrasHtml
             + `<div style="margin-top:8px; padding-top:7px; border-top:1px solid rgba(255,255,255,0.09); font-size:10px; color:#6b7280;">Click to refresh</div>`
             + updateActionHtml;
     }

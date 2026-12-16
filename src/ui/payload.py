@@ -181,10 +181,12 @@ def build_injection_js() -> str:
     const STYLE_ID = "agy-quota-pulse-style";
     const INJECT_OK = {json.dumps(INJECT_OK)};
     const INJECT_NO_TARGET_BAR = {json.dumps(INJECT_NO_TARGET_BAR)};
+    const DEFAULT_BAR_SELECTOR = {json.dumps(config.DEFAULT_TARGET_BAR_SELECTOR)};
     const BAR_SELECTOR = {json.dumps(config.TARGET_BAR_SELECTOR)};
     const FALLBACK_BAR_SELECTORS = [
         '[class*="@container/titlebar"]',
         '[class*="titlebar"]',
+        '[data-testid="title-menu-bar"]',
         '[data-testid*="title-menu"]',
         '[data-testid*="title-bar"]',
         '[role="banner"]',

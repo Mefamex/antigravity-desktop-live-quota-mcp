@@ -154,6 +154,8 @@
     }
 
     async function fetchQuotaFromLocalServer(forceRefresh = false) {
+        const PRIMARY_RPC = "/exa.language_server_pb.LanguageServerService/RetrieveUserQuotaSummary";
+        const FALLBACK_RPC = "/exa.language_server_pb.LanguageServerService/GetUserQuotaSummary";
         let controller = null;
         let timeoutId = null;
         try {
@@ -172,13 +174,49 @@
                 fetchOpts.signal = controller.signal;
                 timeoutId = setTimeout(() => controller.abort(), 10000);
             }
-            const resp = await fetch(
-                "/exa.language_server_pb.LanguageServerService/RetrieveUserQuotaSummary",
-                fetchOpts
-            );
-            if (!resp.ok) return null;
-            const data = await resp.json();
-            return data?.response || null;
+
+            const unwrapEnvelope = (raw) => {
+                if (!raw || typeof raw !== "object") return null;
+                const envelope = (raw.response && typeof raw.response === "object")
+                    ? raw
+                    : ((raw.summary && typeof raw.summary === "object" && raw.summary.response && typeof raw.summary.response === "object")
+                        ? raw.summary
+                        : null);
+                if (!envelope) return null;
+                const inner = envelope.response;
+                if (envelope.overageInfo && typeof envelope.overageInfo === "object") {
+                    return Object.assign({}, inner, { overageInfo: envelope.overageInfo });
+                }
+                return inner;
+            };
+
+            const isUnimplementedResp = async (resp) => {
+                if (resp.status === 404 || resp.status === 501) return true;
+                try {
+                    const errBody = await resp.json();
+                    return Boolean(errBody && String(errBody.code || "").toLowerCase() === "unimplemented");
+                } catch (_e) {
+                    return false;
+                }
+            };
+
+            const activePath = state.rpcPath || PRIMARY_RPC;
+            const resp = await fetch(activePath, fetchOpts);
+            if (resp.ok) {
+                const data = await resp.json();
+                return unwrapEnvelope(data);
+            }
+            if (!(await isUnimplementedResp(resp))) return null;
+
+            const altPath = activePath === PRIMARY_RPC ? FALLBACK_RPC : PRIMARY_RPC;
+            const altResp = await fetch(altPath, fetchOpts);
+            if (!altResp.ok) return null;
+            const altData = await altResp.json();
+            const unwrapped = unwrapEnvelope(altData);
+            if (unwrapped) {
+                state.rpcPath = altPath;
+            }
+            return unwrapped;
         } catch (_err) {
             return null;
         } finally {

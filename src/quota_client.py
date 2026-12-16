@@ -13,39 +13,73 @@ import math
 import ssl
 import threading
 import time
+import urllib.error
 import urllib.request
 from typing import Any
 
 import config
 from src.discovery import discover_language_servers, is_language_server_running
 from src.logger import get_logger
-from src.models import BucketQuota, GroupQuota, QuotaReport
+from src.models import BankedReset, BucketQuota, GroupQuota, QuotaReport
 
 log = get_logger("quota")
 
-RPC_PATH = "/exa.language_server_pb.LanguageServerService/RetrieveUserQuotaSummary"
+PRIMARY_RPC_PATH = "/exa.language_server_pb.LanguageServerService/RetrieveUserQuotaSummary"
+FALLBACK_RPC_PATH = "/exa.language_server_pb.LanguageServerService/GetUserQuotaSummary"
+RPC_PATH = PRIMARY_RPC_PATH
 
 _CACHE_LOCK = threading.Lock()
 _CACHED_ENDPOINT: tuple[int, int, str, str] | None = None
+_ACTIVE_RPC_PATH: str = PRIMARY_RPC_PATH
 _LAST_FORCE_REFRESH_TS: float = 0.0
 _ARGON_TTL_SEC = 600.0
 _CACHED_ARGON: tuple[float, GroupQuota, int | None] | None = None
 
 
-def _call_rpc_single(
+def _unwrap_quota_envelope(data: Any) -> dict[str, Any] | None:
+    """Unwraps either `RetrieveUserQuotaSummaryResponse` or `GetUserQuotaSummaryResponse.summary`."""
+    if not isinstance(data, dict):
+        return None
+    if isinstance(data.get("response"), dict):
+        return data
+    summary = data.get("summary")
+    if isinstance(summary, dict) and isinstance(summary.get("response"), dict):
+        return summary
+    return None
+
+
+def _is_unimplemented_http_error(exc: urllib.error.HTTPError) -> bool:
+    """Returns True when an HTTP error indicates an unimplemented or removed RPC endpoint."""
+    if exc.code in (404, 501):
+        return True
+    try:
+        body = exc.read(4096)
+        parsed = json.loads(body.decode("utf-8", errors="ignore"))
+        if isinstance(parsed, dict) and str(parsed.get("code") or "").lower() == "unimplemented":
+            return True
+    except Exception:
+        pass
+    return False
+
+
+def _post_rpc_path(
     port: int,
     scheme: str,
+    rpc_path: str,
     csrf_token: str,
-    force_refresh: bool = False,
-) -> dict[str, Any] | None:
-    """Sends a single HTTP or HTTPS ConnectRPC request to the specified local port."""
+    payload: bytes,
+) -> tuple[dict[str, Any] | None, bool]:
+    """
+    Posts a single ConnectRPC request to `rpc_path`.
+    Returns `(data, should_fallback)` where `should_fallback` is True only on
+    HTTP 404/501 or ConnectRPC `unimplemented` responses (never on connection/timeout errors).
+    """
     headers = {
         "Content-Type": "application/json",
         "Accept": "application/json",
         "X-Codeium-Csrf-Token": csrf_token,
     }
-    payload = json.dumps({"forceRefresh": True}).encode("utf-8") if force_refresh else b"{}"
-    url = f"{scheme}://127.0.0.1:{port}{RPC_PATH}"
+    url = f"{scheme}://127.0.0.1:{port}{rpc_path}"
     req = urllib.request.Request(url, data=payload, headers=headers, method="POST")
     ctx = ssl._create_unverified_context() if scheme == "https" else None
     try:
@@ -54,10 +88,49 @@ def _call_rpc_single(
         ) as resp:
             raw_bytes = resp.read()
             data = json.loads(raw_bytes.decode("utf-8", errors="ignore"))
-            if isinstance(data, dict) and "response" in data:
-                return data
+            if _unwrap_quota_envelope(data) is not None:
+                return data, False
+    except urllib.error.HTTPError as exc:
+        with exc:
+            return None, _is_unimplemented_http_error(exc)
     except Exception:
         pass
+    return None, False
+
+
+def _call_rpc_single(
+    port: int,
+    scheme: str,
+    csrf_token: str,
+    force_refresh: bool = False,
+) -> dict[str, Any] | None:
+    """
+    Sends a single HTTP or HTTPS ConnectRPC request to the specified local port.
+    Falls back between `RetrieveUserQuotaSummary` and `GetUserQuotaSummary` only when
+    the active RPC returns HTTP 404/501 or ConnectRPC `unimplemented`.
+    """
+    global _ACTIVE_RPC_PATH
+    payload = json.dumps({"forceRefresh": True}).encode("utf-8") if force_refresh else b"{}"
+    with _CACHE_LOCK:
+        active_path = _ACTIVE_RPC_PATH
+
+    data, should_fallback = _post_rpc_path(port, scheme, active_path, csrf_token, payload)
+    if data is not None:
+        return data
+    if not should_fallback:
+        return None
+
+    alt_path = FALLBACK_RPC_PATH if active_path == PRIMARY_RPC_PATH else PRIMARY_RPC_PATH
+    alt_data, _ = _post_rpc_path(port, scheme, alt_path, csrf_token, payload)
+    if alt_data is not None:
+        with _CACHE_LOCK:
+            if _ACTIVE_RPC_PATH != alt_path:
+                _ACTIVE_RPC_PATH = alt_path
+                log.info(
+                    f"Quota RPC endpoint switched: {active_path.rsplit('/', 1)[-1]} -> "
+                    f"{alt_path.rsplit('/', 1)[-1]}."
+                )
+        return alt_data
     return None
 
 
@@ -84,14 +157,70 @@ def _safe_remaining_fraction(raw_val: Any) -> float:
     return max(0.0, min(1.0, val))
 
 
+def _safe_non_negative_int(raw_val: Any) -> int:
+    """Converts a proto3 integer/string count to a non-negative int (rejecting bool/NaN)."""
+    if isinstance(raw_val, bool) or raw_val is None:
+        return 0
+    try:
+        if isinstance(raw_val, str):
+            stripped = raw_val.strip()
+            if not stripped:
+                return 0
+            val = int(stripped)
+        elif isinstance(raw_val, int):
+            val = raw_val
+        else:
+            fval = float(raw_val)
+            if not math.isfinite(fval):
+                return 0
+            val = int(fval)
+    except (TypeError, ValueError):
+        return 0
+    return max(0, val)
+
+
+def _parse_banked_resets(raw_resets: Any) -> list[BankedReset]:
+    """Defensively parses optional `bankedResets` entries."""
+    if not isinstance(raw_resets, list):
+        return []
+    parsed: list[BankedReset] = []
+    for item in raw_resets:
+        if not isinstance(item, dict):
+            continue
+        raw_ids = item.get("bucketIds")
+        bucket_ids = (
+            [str(bid) for bid in raw_ids if bid is not None and str(bid).strip()]
+            if isinstance(raw_ids, list)
+            else []
+        )
+        parsed.append(
+            BankedReset(
+                reset_id=str(item.get("resetId") or ""),
+                display_label=str(item.get("displayLabel") or ""),
+                expire_time=str(item.get("expireTime") or ""),
+                claimable=item.get("claimable") is True,
+                ineligible_reason=str(item.get("ineligibleReason") or ""),
+                remaining_count=_safe_non_negative_int(item.get("remainingCount", 0)),
+                bucket_ids=bucket_ids,
+            )
+        )
+    return parsed
+
+
 def _parse_quota_response(raw_data: dict[str, Any]) -> QuotaReport:
     """Parses the raw RPC response into a QuotaReport object."""
-    resp_obj = raw_data.get("response")
+    envelope = _unwrap_quota_envelope(raw_data) if isinstance(raw_data, dict) else None
+    if envelope is None:
+        envelope = raw_data if isinstance(raw_data, dict) else {}
+    resp_obj = envelope.get("response")
     if not isinstance(resp_obj, dict):
         resp_obj = {}
     raw_groups = resp_obj.get("groups")
     if not isinstance(raw_groups, list):
         raw_groups = []
+    overage_obj = envelope.get("overageInfo")
+    overage_enabled = isinstance(overage_obj, dict) and overage_obj.get("enabled") is True
+    banked_resets = _parse_banked_resets(resp_obj.get("bankedResets"))
 
     parsed_groups: list[GroupQuota] = []
     gemini_weekly = 100
@@ -175,6 +304,8 @@ def _parse_quota_response(raw_data: dict[str, Any]) -> QuotaReport:
         argon_weekly_pct=argon_weekly,
         groups=parsed_groups,
         raw_response=raw_data,
+        overage_enabled=overage_enabled,
+        banked_resets=banked_resets,
     )
 
 

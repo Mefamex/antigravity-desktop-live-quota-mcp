@@ -38,7 +38,7 @@ def _env_bool(key: str, default: bool) -> bool:
 # 1. SERVER IDENTITY
 # ============================================================================
 SERVER_NAME: str = "antigravity-desktop-live-quota-mcp"
-SERVER_VERSION: str = "1.10.1"
+SERVER_VERSION: str = "1.10.2"
 PROTOCOL_VERSION: str = "2025-11-25"
 
 # ============================================================================
@@ -99,8 +99,9 @@ UI_Injection_Enabled: bool = _env_bool("AGY_UI_INJECTION_ENABLED", True)
 
 # DOM element ID and target top-bar selector (overridable via AGY_TARGET_BAR_SELECTOR)
 BADGE_ELEMENT_ID: str = "agy-live-quota-pill"
+DEFAULT_TARGET_BAR_SELECTOR: str = '[class*="@container/titlebar"]'
 TARGET_BAR_SELECTOR: str = (
-    os.environ.get("AGY_TARGET_BAR_SELECTOR") or '[data-testid="title-menu-bar"]'
+    os.environ.get("AGY_TARGET_BAR_SELECTOR") or DEFAULT_TARGET_BAR_SELECTOR
 )
 
 # Color thresholds based on remaining percentage

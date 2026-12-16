@@ -10,21 +10,37 @@
     }
 
     function findTargetBar() {
-        try {
-            const primary = document.querySelector(BAR_SELECTOR);
+        const isCustomSelector = BAR_SELECTOR !== DEFAULT_BAR_SELECTOR;
+        const queryPrimaryBar = () => {
+            try {
+                const primary = document.querySelector(BAR_SELECTOR);
+                if (!primary) return null;
+                if (!isCustomSelector && typeof primary.getBoundingClientRect === "function") {
+                    const rect = primary.getBoundingClientRect();
+                    if (!rect || rect.height <= 0 || rect.height > 72 || rect.top > 24) {
+                        return null;
+                    }
+                }
+                return primary;
+            } catch (_err) {
+                // Ignore invalid custom CSS selector syntax and continue to fallbacks
+                return null;
+            }
+        };
+
+        if (isCustomSelector) {
+            const primary = queryPrimaryBar();
             if (primary) {
                 state.barMissing = false;
                 return primary;
             }
-        } catch (_err) {
-            // Ignore invalid custom CSS selector syntax and continue to fallbacks
         }
         try {
             const spacer = document.querySelector('[data-testid="side-panel-drag-spacer"]');
             if (spacer && spacer.parentElement && typeof spacer.getBoundingClientRect === "function") {
                 const spRect = spacer.getBoundingClientRect();
                 if (isVisibleHeaderRect(spRect) && spRect.width >= 340) {
-                    const tb = document.querySelector('[class*="@container/titlebar"]');
+                    const tb = document.querySelector(DEFAULT_BAR_SELECTOR);
                     const tbRect = tb && typeof tb.getBoundingClientRect === "function" ? tb.getBoundingClientRect() : null;
                     if (!tbRect || spRect.width > tbRect.width) {
                         state.barMissing = false;
@@ -33,7 +49,14 @@
                 }
             }
         } catch (_err) {
-            // Ignore and continue to fallback selectors
+            // Ignore and continue to primary / fallback selectors
+        }
+        if (!isCustomSelector) {
+            const primary = queryPrimaryBar();
+            if (primary) {
+                state.barMissing = false;
+                return primary;
+            }
         }
         for (const sel of FALLBACK_BAR_SELECTORS) {
             try {

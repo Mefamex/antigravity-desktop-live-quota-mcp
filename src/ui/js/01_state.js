@@ -102,6 +102,7 @@
         lastArgonGroup: null,
         lastArgonAt: 0,
         lastForceRefreshAt: 0,
+        rpcPath: "/exa.language_server_pb.LanguageServerService/RetrieveUserQuotaSummary",
         barMissing: false,
         installedAt: prevInstalledAt,
         history: history

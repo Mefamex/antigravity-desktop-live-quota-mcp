@@ -15,10 +15,10 @@
 | **Website**  | [https://www.mefamex.com](https://www.mefamex.com)            |
 | **License**  | MIT                                                           |
 | **Created**  | 2026-11-07                                                    |
-| **Updated**  | 2026-12-12                                                    |
+| **Updated**  | 2026-12-17                                                    |
 | **Stack**    | Python 3.10–3.15 (Sıfır Harici Bağımlılık / Pure Python Stdlib) |
 | **Platform** | Linux (Arch, Ubuntu, Wayland/X11) & Windows 11                |
-| **Status**   | 🧪 Aktif / Beta (v1.10.1 - Linux & Windows 11)                |
+| **Status**   | 🧪 Aktif / Beta (v1.10.2 - Linux & Windows 11)                |
 
 Google Antigravity Desktop (2.x) uygulamasında menüler altında gizli kalan canlı yapay zekâ model kotalarını, sıfırlanma geri sayımlarını ve aktif seçili modeli doğrudan pencerenin üst başlık çubuğuna (`@container/titlebar` / `[data-testid="title-menu-bar"]`) enjekte eden, sıfır bağımlılıklı hafif bir Model Context Protocol (MCP) sunucusudur. Harici bir sistem servisi veya paket yöneticisi yükü getirmeden yapay zekâ ajanlarına anlık kota telemetrisi sağlar.
 
@@ -75,7 +75,7 @@ Google Antigravity Desktop (2.x) uygulamasında menüler altında gizli kalan ca
 
 * **Tüm Aktif Kota Gruplarının Entegrasyonu:** `⚡G` (Gemini Models 5h ve haftalık) ve `C` (Claude/GPT 5h ve haftalık) kotalarını eşzamanlı izler; backend ayrı bir `Argon` grubu döndürdüğünde `Ar` segmentini dinamik olarak ekler.
 * **Dinamik Kalan Süre Sayacı:** Statik etiketler yerine `resetTime` verisinden canlı hesaplanan geri sayımları gösterir (`0:50h`, `6.8d`; haftalık limit son 24 saatte `3:39h` biçimine geçer). Yerel DOM döngüsü (5 sn) ağ trafiği üretmeden süreyi akıtır.
-* **Üzerine Gelince Açılan Kota Kartı:** Rozetin üzerine gelince tüm model gruplarını (aktif olan üstte) hizalı küçük bir tabloda gösterir: kalan yüzde, sıfırlanmaya kalan süre ve sıfırlanacağı yerel saat. Haftalık limit bittiğinde 5 saatlik satır soluk görünür, çünkü o sırada geçerli değildir. Klavyede Tab ile rozete gelince kart açılır, Enter veya Space yeniler, Escape kapatır.
+* **Üzerine Gelince Açılan Kota Kartı:** Rozetin üzerine gelince tüm model gruplarını (aktif olan üstte, dinamik grup başlıklarıyla) hizalı küçük bir tabloda gösterir: kalan yüzde, sıfırlanmaya kalan süre ve sıfırlanacağı yerel saat; ayrıca backend bildirdiğinde isteğe bağlı `bankedResets` ve `Overage enabled` bilgilerini de sunar. Haftalık limit bittiğinde 5 saatlik satır soluk görünür, çünkü o sırada geçerli değildir. Klavyede Tab ile rozete gelince kart açılır, Enter veya Space yeniler, Escape kapatır.
 * **Dinamik Aktif Model Vurgusu:** Sohbet oturumunda kullanılan modeli API'nin `quota.groups[].description` ve `displayName` alanlarına karşı dinamik olarak eşleştirir (yeni çıkacak modellerin otomatik tanınması için anahtar kelime yedeklemesiyle birlikte) ve ilgili etiketi (`⚡G:`, `Ar:`, `C:`) parlak arka plan kapsülü ve hafif ışıltı ile görsel olarak öne çıkarır.
 * **Akıllı Aktif Grup Nabzı & Tükenen Kota Görünümü:** Kritik nabız animasyonu yalnızca aktif seçili model grubunun kotası düşükken (`0 < pct <= %15`) çalışır. Haftalık kotası `0%` olan gruplar soluk ve kompakt (anlamsız `5h` gizli) görünür; seçili model `0%` ise yanıp sönmek yerine sabit kırmızı kenarlık gösterir.
 * **Anında Zorlamalı Yenileme, Bulut RPC Kısıtlaması ve Uç Nokta Önbelleği:** Rozete tıklandığında `{ forceRefresh: true }` parametresi gönderilerek yerel dil sunucusunun önbelleği tazelenir; monoton sıralama (`fetchSeq`) eski yanıtların taze veriyi ezmesini önler. Arka plan sorguları bulut hız sınırlarına (rate-limit) karşı optimize edilmiştir (`60000 ms` tarayıcı döngüsü, `120 sn` bildirim denetimi ve arayüz rozeti aktifken çift bulut yenilemesinden kaçınma) ve çalışan `language_server` uç noktası (`_CACHED_ENDPOINT`) önbelleklenerek sonraki yerel çağrılar gecikmesiz yanıtlanır.
@@ -179,7 +179,7 @@ Hassas veriler veya geçici ayarlar kod değiştirilmeden ortam değişkenleri �
 | `AGY_WATCHER_NOTIFY_SEC` | `120` | Lider sürecin masaüstü bildirimleri için kota kontrol sıklığı (saniye) |
 | `AGY_FORCE_REFRESH_COOLDOWN_SEC` | `5` | Tıklama veya `force_refresh=true` ile zorlamalı bulut yenilemeleri arasındaki en kısa bekleme süresi (saniye) |
 | `AGY_UI_INJECTION_ENABLED` | `true` | Otomatik CDP üst bar rozeti enjeksiyonunu açar/kapatır (`false` yalnızca UI enjeksiyonunu kapatır; arka plan masaüstü bildirimleri `AGY_ENABLE_NOTIFICATIONS` ile bağımsız kontrol edilir) |
-| `AGY_TARGET_BAR_SELECTOR` | `[data-testid="title-menu-bar"]` | Hedef üst başlık çubuğu için özel CSS seçici (yerleşik yedek seçicilerle birlikte). Bir Antigravity güncellemesi başlık çubuğunu taşırsa rozet bir kez uyarı yazar ve `--status` çıktısında `bar_missing: true` görünür; issue açarken `python -B main.py --dom-report` çıktısını ekleyin (yalnızca başlık çubuğu yapısı, konuşma metni yok). |
+| `AGY_TARGET_BAR_SELECTOR` | `[class*="@container/titlebar"]` | Hedef üst başlık çubuğu için özel CSS seçici (eski `[data-testid="title-menu-bar"]` dâhil yerleşik yedek seçicilerle birlikte). Bir Antigravity güncellemesi başlık çubuğunu taşırsa rozet bir kez uyarı yazar ve `--status` çıktısında `bar_missing: true` görünür; issue açarken `python -B main.py --dom-report` çıktısını ekleyin (yalnızca başlık çubuğu yapısı, konuşma metni yok). |
 | `AGY_THRESHOLD_HIGH` | `50` | Yeşil gösterge eşik yüzdesi (`> %50`) |
 | `AGY_THRESHOLD_LOW` | `20` | Sarı gösterge eşik yüzdesi (`> %20`, altı kırmızı) |
 | `AGY_PULSE_ALERT_THRESHOLD_PCT` | `15` | Kritik kota kırmızı nabız animasyonu eşiği (`≤ %15`) |

@@ -32,7 +32,7 @@ make install   # then fully restart Antigravity Desktop once
 | **License**  | MIT                                                          |
 | **Stack**    | Python 3.10–3.15, pure standard library (zero dependencies)  |
 | **Platform** | Linux (Arch, Ubuntu, Wayland/X11) & Windows 11               |
-| **Status**   | 🧪 Active / Beta (v1.10.1 - Linux & Windows 11)              |
+| **Status**   | 🧪 Active / Beta (v1.10.2 - Linux & Windows 11)              |
 
 ---
 
@@ -82,7 +82,7 @@ The badge is injected into the Antigravity title bar (`@container/titlebar` on 2
 
 * **All active quota groups in one place:** tracks `⚡G` (Gemini Models, 5-hour and weekly) and `C` (Claude/GPT, 5-hour and weekly) simultaneously, and dynamically adds `Ar` whenever a separate Argon quota group is reported by the backend.
 * **Live reset countdowns:** computed from `resetTime` instead of static labels (`0:50h`, `6.8d`; a weekly limit switches to `3:39h` in its last 24 hours). A local DOM loop (every 5 s) ticks the timers without any network traffic.
-* **Hover card:** hovering the badge opens a small aligned table with every model group (active one first): percentage left, time until reset and the local clock time it resets. A 5-hour row is dimmed while the weekly limit is used up, because it does not apply then. With the keyboard, Tab to the badge opens the card, Enter or Space refreshes and Escape closes it.
+* **Hover card:** hovering the badge opens a small aligned table with every model group (active one first, with dynamic group titles): percentage left, time until reset and the local clock time it resets, plus optional `Banked resets` and `Overage enabled` indicators whenever reported by the backend. A 5-hour row is dimmed while the weekly limit is used up, because it does not apply then. With the keyboard, Tab to the badge opens the card, Enter or Space refreshes and Escape closes it.
 * **Active model highlight:** the model used in the current chat is matched against the API's `quota.groups[].description` / `displayName` (with keyword fallback so new models are picked up automatically), and its label (`⚡G:`, `Ar:`, `C:`) is highlighted with a bright pill and soft glow.
 * **Smart active-group pulse & exhausted-quota display:** the critical pulse animation only triggers when the currently active model group is running low (`0 < pct <= 15%`). Weekly-exhausted (`0%`) groups render dimmed and compact (hiding the redundant `5h` window), and an exhausted active group shows a calm steady red border instead of blinking.
 * **Click to force refresh:** clicking the badge sends `{ forceRefresh: true }` to refresh the language server's cache. A monotonic sequence (`fetchSeq`) stops stale responses from overwriting fresh data.
@@ -187,7 +187,7 @@ Any setting can be overridden with an environment variable, without touching the
 | `AGY_WATCHER_NOTIFY_SEC` | `120` | How often the leader checks quotas for desktop notifications (s) |
 | `AGY_FORCE_REFRESH_COOLDOWN_SEC` | `5` | Minimum cooldown between forced cloud refreshes on click or `force_refresh=true` (s) |
 | `AGY_UI_INJECTION_ENABLED` | `true` | Enables automatic CDP title-bar badge injection (`false` disables UI injection only; background desktop notifications remain independently controlled by `AGY_ENABLE_NOTIFICATIONS`) |
-| `AGY_TARGET_BAR_SELECTOR` | `[data-testid="title-menu-bar"]` | Custom CSS selector for the target title bar (with built-in fallback selectors). If an Antigravity update moves the title bar, the badge logs a one-time warning and `--status` shows `bar_missing: true`; attach the output of `python -B main.py --dom-report` (title bar structure only, no conversation text) to an issue. |
+| `AGY_TARGET_BAR_SELECTOR` | `[class*="@container/titlebar"]` | Custom CSS selector for the target title bar (with built-in fallback selectors including legacy `[data-testid="title-menu-bar"]`). If an Antigravity update moves the title bar, the badge logs a one-time warning and `--status` shows `bar_missing: true`; attach the output of `python -B main.py --dom-report` (title bar structure only, no conversation text) to an issue. |
 | `AGY_THRESHOLD_HIGH` | `50` | Green indicator threshold (`> 50%`) |
 | `AGY_THRESHOLD_LOW` | `20` | Yellow indicator threshold (`> 20%`, red below) |
 | `AGY_PULSE_ALERT_THRESHOLD_PCT` | `15` | Critical quota red pulse animation threshold (`≤ 15%`) |
