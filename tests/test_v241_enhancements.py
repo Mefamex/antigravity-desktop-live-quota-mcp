@@ -178,9 +178,12 @@ class TestQuotaRpcFallbackAndExtras(unittest.TestCase):
 class TestUiV241JsBehavior(unittest.TestCase):
     def _run_node(self, script: str) -> dict:
         proc = subprocess.run(
-            ["node", "-e", script],
+            ["node"],
+            input=script,
             capture_output=True,
             text=True,
+            encoding="utf-8",
+            errors="replace",
             timeout=10,
             check=False,
         )
