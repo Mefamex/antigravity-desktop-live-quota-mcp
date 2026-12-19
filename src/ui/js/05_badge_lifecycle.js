@@ -7,8 +7,12 @@
         state.layoutTier = layoutTier;
 
         let badge = document.getElementById(BADGE_ID);
-        if (badge && badge.parentElement !== bar) {
-            attachBadgeToBar(badge, bar);
+        if (badge) {
+            if (badge.parentElement !== bar) {
+                attachBadgeToBar(badge, bar);
+            } else {
+                syncBadgeMarginRight(badge, bar);
+            }
         }
         if (!badge) {
             hideCard();

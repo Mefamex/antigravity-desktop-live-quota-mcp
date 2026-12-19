@@ -11,25 +11,62 @@
 
     function findTargetBar() {
         const isCustomSelector = BAR_SELECTOR !== DEFAULT_BAR_SELECTOR;
-        const queryPrimaryBar = () => {
+        const existingBadge = document.getElementById(BADGE_ID);
+        const queryCustomBar = () => {
             try {
-                const primary = document.querySelector(BAR_SELECTOR);
-                if (!primary) return null;
-                if (!isCustomSelector && typeof primary.getBoundingClientRect === "function") {
-                    const rect = primary.getBoundingClientRect();
-                    if (!rect || rect.height <= 0 || rect.height > 72 || rect.top > 24) {
-                        return null;
-                    }
-                }
-                return primary;
+                return document.querySelector(BAR_SELECTOR) || null;
             } catch (_err) {
                 // Ignore invalid custom CSS selector syntax and continue to fallbacks
                 return null;
             }
         };
+        const queryWidestBar = (selector) => {
+            try {
+                let candidates = [];
+                if (typeof document.querySelectorAll === "function") {
+                    try {
+                        candidates = Array.from(document.querySelectorAll(selector) || []);
+                    } catch (_err) {
+                        candidates = [];
+                    }
+                }
+                if (candidates.length === 0) {
+                    const single = document.querySelector(selector);
+                    if (single) candidates = [single];
+                }
+                if (candidates.length === 0) return null;
+                let best = null;
+                let bestScore = -1;
+                for (const el of candidates) {
+                    if (!el) continue;
+                    let width = 0;
+                    if (typeof el.getBoundingClientRect === "function") {
+                        let rect = null;
+                        try {
+                            rect = el.getBoundingClientRect();
+                        } catch (_err) {
+                            continue;
+                        }
+                        if (!isVisibleHeaderRect(rect)) {
+                            continue;
+                        }
+                        width = rect.width;
+                    }
+                    // Small hysteresis favors the current parent so resizing near a tie never oscillates.
+                    const score = width + (existingBadge && existingBadge.parentElement === el ? 16 : 0);
+                    if (score > bestScore) {
+                        best = el;
+                        bestScore = score;
+                    }
+                }
+                return best;
+            } catch (_err) {
+                return null;
+            }
+        };
 
         if (isCustomSelector) {
-            const primary = queryPrimaryBar();
+            const primary = queryCustomBar();
             if (primary) {
                 state.barMissing = false;
                 return primary;
@@ -39,12 +76,47 @@
             const spacer = document.querySelector('[data-testid="side-panel-drag-spacer"]');
             if (spacer && spacer.parentElement && typeof spacer.getBoundingClientRect === "function") {
                 const spRect = spacer.getBoundingClientRect();
-                if (isVisibleHeaderRect(spRect) && spRect.width >= 340) {
-                    const tb = document.querySelector(DEFAULT_BAR_SELECTOR);
-                    const tbRect = tb && typeof tb.getBoundingClientRect === "function" ? tb.getBoundingClientRect() : null;
-                    if (!tbRect || spRect.width > tbRect.width) {
-                        state.barMissing = false;
-                        return spacer.parentElement;
+                const badgeInSpacerParent = Boolean(existingBadge && existingBadge.parentElement === spacer.parentElement);
+                const parentRect = typeof spacer.parentElement.getBoundingClientRect === "function"
+                    ? spacer.parentElement.getBoundingClientRect()
+                    : null;
+                const spacerHeaderVisible = isVisibleHeaderRect(spRect) || (
+                    badgeInSpacerParent &&
+                    spRect && spRect.height > 0 && spRect.height <= 72 && spRect.top <= 24 &&
+                    (!parentRect || isVisibleHeaderRect(parentRect))
+                );
+                if (spacerHeaderVisible) {
+                    // Measure spacer capacity independently of whether the badge is currently mounted
+                    // inside spacer.parentElement so mounting/unmounting cannot oscillate across panes.
+                    let effectiveSpacerWidth = spRect.width;
+                    if (badgeInSpacerParent && typeof existingBadge.getBoundingClientRect === "function") {
+                        const bRect = existingBadge.getBoundingClientRect();
+                        if (bRect && typeof bRect.width === "number" && bRect.width > 0) {
+                            let bExtra = 0;
+                            if (typeof window !== "undefined" && typeof window.getComputedStyle === "function") {
+                                try {
+                                    const bCs = window.getComputedStyle(existingBadge);
+                                    if (bCs) {
+                                        bExtra += (parseFloat(bCs.marginLeft) || 0) + (parseFloat(bCs.marginRight) || 0);
+                                    }
+                                    const pCs = window.getComputedStyle(spacer.parentElement);
+                                    if (pCs && /(flex|grid)/i.test(String(pCs.display || ""))) {
+                                        const gap = parseFloat(pCs.columnGap) || parseFloat(pCs.gap) || 0;
+                                        if (gap > 0) bExtra += gap;
+                                    }
+                                } catch (_err) {}
+                            }
+                            effectiveSpacerWidth += bRect.width + bExtra;
+                        }
+                    }
+                    const hysteresis = badgeInSpacerParent ? 16 : 0;
+                    if (effectiveSpacerWidth + hysteresis >= 340) {
+                        const tb = queryWidestBar(DEFAULT_BAR_SELECTOR);
+                        const tbRect = tb && typeof tb.getBoundingClientRect === "function" ? tb.getBoundingClientRect() : null;
+                        if (!tbRect || effectiveSpacerWidth + hysteresis > tbRect.width) {
+                            state.barMissing = false;
+                            return spacer.parentElement;
+                        }
                     }
                 }
             }
@@ -52,7 +124,7 @@
             // Ignore and continue to primary / fallback selectors
         }
         if (!isCustomSelector) {
-            const primary = queryPrimaryBar();
+            const primary = queryWidestBar(BAR_SELECTOR);
             if (primary) {
                 state.barMissing = false;
                 return primary;
@@ -80,6 +152,15 @@
         return null;
     }
 
+    function syncBadgeMarginRight(badge, bar) {
+        if (!badge || !badge.style || !bar) return;
+        const spacer = typeof bar.querySelector === "function"
+            ? bar.querySelector(':scope > [data-testid="side-panel-drag-spacer"]')
+            : null;
+        // Do not let margin-right:auto collapse a sibling flex-1 drag spacer.
+        badge.style.marginRight = spacer ? "4px" : "auto";
+    }
+
     function attachBadgeToBar(badge, bar) {
         const rightToolbar = typeof bar.querySelector === "function"
             ? bar.querySelector(':scope > [data-testid="pane-titlebar-toolbar"]')
@@ -87,6 +168,7 @@
         const spacer = typeof bar.querySelector === "function"
             ? bar.querySelector(':scope > [data-testid="side-panel-drag-spacer"]')
             : null;
+        syncBadgeMarginRight(badge, bar);
         const anchor = rightToolbar || spacer;
         if (anchor && typeof bar.insertBefore === "function") {
             bar.insertBefore(badge, anchor);
