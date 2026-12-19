@@ -38,7 +38,7 @@ def _env_bool(key: str, default: bool) -> bool:
 # 1. SERVER IDENTITY
 # ============================================================================
 SERVER_NAME: str = "antigravity-desktop-live-quota-mcp"
-SERVER_VERSION: str = "1.10.2"
+SERVER_VERSION: str = "1.10.3"
 PROTOCOL_VERSION: str = "2025-11-25"
 
 # ============================================================================

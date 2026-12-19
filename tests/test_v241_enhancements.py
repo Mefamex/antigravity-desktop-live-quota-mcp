@@ -400,6 +400,461 @@ setImmediate(async () => {{
         self.assertNotIn("<b>Reset</b>", html)
         self.assertIn("Overage enabled", html)
 
+    def test_spacer_selection_does_not_oscillate_when_badge_shrinks_spacer(self) -> None:
+        payload = build_injection_js()
+        script = f"""
+const elementsById = new Map();
+const titleBar = {{
+  children: [],
+  appendChild(el) {{ el.parentElement = this; this.children.push(el); if (el.id) elementsById.set(el.id, el); }},
+  insertBefore(el) {{ el.parentElement = this; this.children.push(el); if (el.id) elementsById.set(el.id, el); }},
+  querySelector() {{ return null; }},
+  getBoundingClientRect() {{ return {{ left: 410, top: 4, right: 1030, bottom: 46, width: 620, height: 42 }}; }}
+}};
+const sidePanelBar = {{
+  children: [],
+  appendChild(el) {{ el.parentElement = this; this.children.push(el); if (el.id) elementsById.set(el.id, el); }},
+  insertBefore(el) {{ el.parentElement = this; this.children.push(el); if (el.id) elementsById.set(el.id, el); }},
+  querySelector(sel) {{
+    if (sel === ':scope > [data-testid="side-panel-drag-spacer"]') return sideSpacer;
+    return null;
+  }},
+  getBoundingClientRect() {{ return {{ left: 1030, top: 0, right: 1930, bottom: 46, width: 900, height: 46 }}; }}
+}};
+const sideSpacer = {{
+  parentElement: sidePanelBar,
+  getBoundingClientRect() {{
+    const pill = elementsById.get('agy-live-quota-pill');
+    const shrunk = Boolean(pill && pill.parentElement === sidePanelBar);
+    // Empty spacer is 790px (> titleBar 620px); with 340px badge mounted it shrinks to 450px (< 620px).
+    const w = shrunk ? 450 : 790;
+    return {{ left: shrunk ? 1480 : 1140, top: 4, right: 1930, bottom: 45, width: w, height: 41 }};
+  }}
+}};
+function makeEl(tag) {{
+  return {{
+    tagName: tag.toUpperCase(),
+    style: {{}},
+    children: [],
+    setAttribute() {{}},
+    getAttribute() {{ return null; }},
+    appendChild(c) {{ this.children.push(c); if (c.id) elementsById.set(c.id, c); return c; }},
+    remove() {{ if (this.id) elementsById.delete(this.id); }},
+    getBoundingClientRect() {{ return {{ left: 1140, top: 14, right: 1468, bottom: 36, width: 328, height: 22 }}; }},
+    querySelector() {{ return null; }}
+  }};
+}}
+const resizeCallbacks = [];
+global.window = {{
+  innerWidth: 1930,
+  innerHeight: 1080,
+  __APP_CONFIG__: {{ csrfToken: 'tok' }},
+  addEventListener() {{}},
+  removeEventListener() {{}},
+  getComputedStyle(el) {{
+    if (el && el.id === 'agy-live-quota-pill') {{
+      return {{ flexGrow: '0', display: 'inline-flex', marginLeft: '12px', marginRight: el.style.marginRight || '0px' }};
+    }}
+    return {{ flexGrow: '0', display: 'flex', visibility: 'visible' }};
+  }}
+}};
+global.document = {{
+  head: makeEl('head'),
+  body: makeEl('body'),
+  documentElement: {{ clientWidth: 1930 }},
+  createElement: makeEl,
+  getElementById: (id) => elementsById.get(id) || null,
+  querySelector: (sel) => {{
+    if (sel === '[data-testid="side-panel-drag-spacer"]') return sideSpacer;
+    if (sel === '[class*="@container/titlebar"]') return titleBar;
+    return null;
+  }},
+  querySelectorAll: () => [],
+  addEventListener() {{}},
+  removeEventListener() {{}}
+}};
+global.MutationObserver = class {{ observe() {{}} disconnect() {{}} }};
+global.ResizeObserver = class {{
+  constructor(cb) {{ this.cb = cb; resizeCallbacks.push(cb); }}
+  observe() {{}}
+  disconnect() {{}}
+}};
+global.requestAnimationFrame = (fn) => {{ fn(); return 1; }};
+global.setInterval = () => 1;
+global.clearInterval = () => {{}};
+global.setTimeout = () => 1;
+global.clearTimeout = () => {{}};
+global.fetch = async () => ({{
+  ok: true,
+  status: 200,
+  json: async () => ({{
+    response: {{
+      groups: [{{ displayName: 'Gemini Models', buckets: [{{ window: 'weekly', remainingFraction: 0.7 }}] }}]
+    }}
+  }})
+}});
+{payload};
+setImmediate(async () => {{
+  await new Promise((r) => setImmediate(r));
+  const pill = elementsById.get('agy-live-quota-pill');
+  const firstParentIsSide = Boolean(pill && pill.parentElement === sidePanelBar);
+  // Trigger multiple ResizeObserver cycles and confirm the badge never bounces to titleBar.
+  for (let i = 0; i < 4; i++) {{
+    const cb = resizeCallbacks[resizeCallbacks.length - 1];
+    if (cb) cb();
+  }}
+  const afterParentIsSide = Boolean(pill && pill.parentElement === sidePanelBar);
+  console.log(JSON.stringify({{
+    firstParentIsSide,
+    afterParentIsSide,
+    marginRight: pill ? pill.style.marginRight : null
+  }}));
+}});
+"""
+        out = self._run_node(script)
+        self.assertTrue(out["firstParentIsSide"])
+        self.assertTrue(out["afterParentIsSide"])
+        self.assertEqual(out["marginRight"], "4px")
+
+    def test_hover_card_clamps_left_of_builtin_browser_pane(self) -> None:
+        payload = build_injection_js()
+        script = f"""
+const elementsById = new Map();
+const titleBar = {{
+  children: [],
+  appendChild(el) {{ el.parentElement = this; this.children.push(el); if (el.id) elementsById.set(el.id, el); }},
+  insertBefore(el) {{ el.parentElement = this; this.children.push(el); if (el.id) elementsById.set(el.id, el); }},
+  querySelector() {{ return null; }},
+  getBoundingClientRect() {{ return {{ left: 410, top: 4, right: 838, bottom: 46, width: 428, height: 42 }}; }}
+}};
+const browserPane = {{
+  getBoundingClientRect() {{ return {{ left: 838, top: 46, right: 1924, bottom: 1080, width: 1086, height: 1034 }}; }}
+}};
+function makeEl(tag) {{
+  return {{
+    tagName: tag.toUpperCase(),
+    style: {{}},
+    children: [],
+    offsetWidth: 300,
+    offsetHeight: 180,
+    setAttribute() {{}},
+    getAttribute() {{ return null; }},
+    appendChild(c) {{ this.children.push(c); if (c.id) elementsById.set(c.id, c); return c; }},
+    remove() {{ if (this.id) elementsById.delete(this.id); }},
+    getBoundingClientRect() {{ return {{ left: 720, top: 14, right: 830, bottom: 36, width: 110, height: 22 }}; }},
+    querySelector() {{ return null; }}
+  }};
+}}
+global.window = {{
+  innerWidth: 1932,
+  innerHeight: 1088,
+  __APP_CONFIG__: {{ csrfToken: 'tok' }},
+  addEventListener() {{}},
+  removeEventListener() {{}},
+  getComputedStyle() {{ return {{ flexGrow: '0', display: 'flex', visibility: 'visible' }}; }}
+}};
+global.document = {{
+  head: makeEl('head'),
+  body: makeEl('body'),
+  documentElement: {{ clientWidth: 1932 }},
+  createElement: makeEl,
+  getElementById: (id) => elementsById.get(id) || null,
+  querySelector: (sel) => {{
+    if (sel === '[class*="@container/titlebar"]') return titleBar;
+    if (sel === '[data-testid="builtin-browser-pane"]') return browserPane;
+    return null;
+  }},
+  querySelectorAll: () => [],
+  addEventListener() {{}},
+  removeEventListener() {{}}
+}};
+global.MutationObserver = class {{ observe() {{}} disconnect() {{}} }};
+global.ResizeObserver = class {{ observe() {{}} disconnect() {{}} }};
+global.setInterval = () => 1;
+global.clearInterval = () => {{}};
+global.setTimeout = () => 1;
+global.clearTimeout = () => {{}};
+global.fetch = async () => ({{
+  ok: true,
+  status: 200,
+  json: async () => ({{
+    response: {{
+      groups: [{{ displayName: 'Gemini Models', buckets: [{{ window: 'weekly', remainingFraction: 0.7 }}] }}]
+    }}
+  }})
+}});
+{payload};
+setImmediate(async () => {{
+  await new Promise((r) => setImmediate(r));
+  await new Promise((r) => setImmediate(r));
+  const pill = elementsById.get('agy-live-quota-pill');
+  pill.onmouseenter();
+  const card = elementsById.get('agy-live-quota-pill-card');
+  console.log(JSON.stringify({{ cardLeft: card ? card.style.left : null }}));
+}});
+"""
+        out = self._run_node(script)
+        # 838 (browserPane.left) - 300 (cardW) - 8 = 530px
+        self.assertEqual(out["cardLeft"], "530px")
+
+    def test_cdp_target_filter_rejects_embedded_browser_tabs(self) -> None:
+        from src.detect.cdp import _is_antigravity_app_target
+
+        base = {"type": "page", "webSocketDebuggerUrl": "ws://127.0.0.1:9222/devtools/page/1"}
+        self.assertTrue(_is_antigravity_app_target({
+            **base,
+            "title": "Chat - Antigravity",
+            "url": "http://127.0.0.1:44053/c/abc?tab=browser__1",
+        }))
+        self.assertTrue(_is_antigravity_app_target({
+            **base,
+            "title": "Antigravity",
+            "url": "file:///opt/Antigravity/resources/app/index.html",
+        }))
+        # Embedded external website (even if title contains Antigravity) must be rejected
+        self.assertFalse(_is_antigravity_app_target({
+            **base,
+            "title": "Google",
+            "url": "https://www.google.com/",
+        }))
+        self.assertFalse(_is_antigravity_app_target({
+            **base,
+            "title": "Antigravity Docs",
+            "url": "https://antigravity.google/docs",
+        }))
+        # Local dev server opened inside built-in browser must be rejected
+        self.assertFalse(_is_antigravity_app_target({
+            **base,
+            "title": "Gramaj Hesap",
+            "url": "http://127.0.0.1:4175/",
+        }))
+        # Splash data: URL must be rejected
+        self.assertFalse(_is_antigravity_app_target({
+            **base,
+            "title": "Antigravity",
+            "url": "data:text/html,<html></html>",
+        }))
+        # Edge cases: malformed URL, None ws_url, IPv6 loopback, uppercase FILE scheme
+        self.assertFalse(_is_antigravity_app_target({
+            **base,
+            "title": "Antigravity",
+            "url": "http://[bad/url",
+        }))
+        self.assertFalse(_is_antigravity_app_target({
+            "type": "page",
+            "webSocketDebuggerUrl": None,
+            "title": "Antigravity",
+            "url": "http://127.0.0.1:44053/",
+        }))
+        self.assertTrue(_is_antigravity_app_target({
+            **base,
+            "title": "workspace - antigravity",
+            "url": "http://[::1]:44053/c/abc",
+        }))
+        self.assertTrue(_is_antigravity_app_target({
+            **base,
+            "title": "Antigravity",
+            "url": "FILE:///C:/Antigravity/index.html",
+        }))
+
+    def test_split_chat_panes_prefers_widest_titlebar(self) -> None:
+        payload = build_injection_js()
+        script = f"""
+const elementsById = new Map();
+const narrowChatBar = {{
+  children: [],
+  appendChild(el) {{ el.parentElement = this; this.children.push(el); if (el.id) elementsById.set(el.id, el); }},
+  insertBefore(el) {{ el.parentElement = this; this.children.push(el); if (el.id) elementsById.set(el.id, el); }},
+  querySelector() {{ return null; }},
+  getBoundingClientRect() {{ return {{ left: 410, top: 4, right: 650, bottom: 46, width: 240, height: 42 }}; }}
+}};
+const wideChatBar = {{
+  children: [],
+  appendChild(el) {{ el.parentElement = this; this.children.push(el); if (el.id) elementsById.set(el.id, el); }},
+  insertBefore(el) {{ el.parentElement = this; this.children.push(el); if (el.id) elementsById.set(el.id, el); }},
+  querySelector() {{ return null; }},
+  getBoundingClientRect() {{ return {{ left: 650, top: 4, right: 1920, bottom: 46, width: 1270, height: 42 }}; }}
+}};
+function makeEl(tag) {{
+  return {{
+    tagName: tag.toUpperCase(),
+    style: {{}},
+    children: [],
+    setAttribute() {{}},
+    getAttribute() {{ return null; }},
+    appendChild(c) {{ this.children.push(c); if (c.id) elementsById.set(c.id, c); return c; }},
+    remove() {{ if (this.id) elementsById.delete(this.id); }},
+    getBoundingClientRect() {{ return {{ left: 700, top: 14, right: 1000, bottom: 36, width: 300, height: 22 }}; }},
+    querySelector() {{ return null; }}
+  }};
+}}
+global.window = {{
+  innerWidth: 1920,
+  innerHeight: 1080,
+  __APP_CONFIG__: {{ csrfToken: 'tok' }},
+  addEventListener() {{}},
+  removeEventListener() {{}},
+  getComputedStyle() {{ return {{ flexGrow: '0', display: 'flex', visibility: 'visible' }}; }}
+}};
+global.document = {{
+  head: makeEl('head'),
+  body: makeEl('body'),
+  documentElement: {{ clientWidth: 1920 }},
+  createElement: makeEl,
+  getElementById: (id) => elementsById.get(id) || null,
+  querySelector: (sel) => (sel === '[class*="@container/titlebar"]' ? narrowChatBar : null),
+  querySelectorAll: (sel) => (sel === '[class*="@container/titlebar"]' ? [narrowChatBar, wideChatBar] : []),
+  addEventListener() {{}},
+  removeEventListener() {{}}
+}};
+global.MutationObserver = class {{ observe() {{}} disconnect() {{}} }};
+global.ResizeObserver = class {{ observe() {{}} disconnect() {{}} }};
+global.setInterval = () => 1;
+global.clearInterval = () => {{}};
+global.setTimeout = () => 1;
+global.clearTimeout = () => {{}};
+global.fetch = async () => ({{
+  ok: true,
+  status: 200,
+  json: async () => ({{
+    response: {{
+      groups: [{{ displayName: 'Gemini Models', buckets: [{{ window: 'weekly', remainingFraction: 0.7 }}] }}]
+    }}
+  }})
+}});
+{payload};
+setImmediate(async () => {{
+  await new Promise((r) => setImmediate(r));
+  await new Promise((r) => setImmediate(r));
+  const pill = elementsById.get('agy-live-quota-pill');
+  console.log(JSON.stringify({{
+    inWideBar: Boolean(pill && pill.parentElement === wideChatBar),
+    inNarrowBar: Boolean(pill && pill.parentElement === narrowChatBar)
+  }}));
+}});
+"""
+        out = self._run_node(script)
+        self.assertTrue(out["inWideBar"])
+        self.assertFalse(out["inNarrowBar"])
+
+    def test_offscreen_titlebar_rejected_and_flex_gap_does_not_oscillate(self) -> None:
+        payload = build_injection_js()
+        script = f"""
+const elementsById = new Map();
+const visibleBar = {{
+  children: [],
+  appendChild(el) {{ el.parentElement = this; this.children.push(el); if (el.id) elementsById.set(el.id, el); }},
+  insertBefore(el) {{ el.parentElement = this; this.children.push(el); if (el.id) elementsById.set(el.id, el); }},
+  querySelector() {{ return null; }},
+  getBoundingClientRect() {{ return {{ left: 0, top: 4, right: 620, bottom: 46, width: 620, height: 42 }}; }}
+}};
+const offscreenBar = {{
+  children: [],
+  appendChild(el) {{ el.parentElement = this; this.children.push(el); if (el.id) elementsById.set(el.id, el); }},
+  insertBefore(el) {{ el.parentElement = this; this.children.push(el); if (el.id) elementsById.set(el.id, el); }},
+  querySelector() {{ return null; }},
+  getBoundingClientRect() {{ return {{ left: 1920, top: 4, right: 2820, bottom: 46, width: 900, height: 42 }}; }}
+}};
+const sidePanelBar = {{
+  children: [],
+  appendChild(el) {{ el.parentElement = this; this.children.push(el); if (el.id) elementsById.set(el.id, el); }},
+  insertBefore(el) {{ el.parentElement = this; this.children.push(el); if (el.id) elementsById.set(el.id, el); }},
+  querySelector(sel) {{
+    if (sel === ':scope > [data-testid="side-panel-drag-spacer"]') return sideSpacer;
+    return null;
+  }},
+  getBoundingClientRect() {{ return {{ left: 620, top: 0, right: 1920, bottom: 46, width: 1300, height: 46 }}; }}
+}};
+const sideSpacer = {{
+  parentElement: sidePanelBar,
+  getBoundingClientRect() {{
+    const pill = elementsById.get('agy-live-quota-pill');
+    const shrunk = Boolean(pill && pill.parentElement === sidePanelBar);
+    // Empty spacer 625px (> visibleBar 620px); with 300px badge + 12px margin + 24px flex gap = 289px.
+    const w = shrunk ? 289 : 625;
+    return {{ left: shrunk ? 1100 : 750, top: 4, right: 1800, bottom: 45, width: w, height: 41 }};
+  }}
+}};
+function makeEl(tag) {{
+  return {{
+    tagName: tag.toUpperCase(),
+    style: {{}},
+    children: [],
+    setAttribute() {{}},
+    getAttribute() {{ return null; }},
+    appendChild(c) {{ this.children.push(c); if (c.id) elementsById.set(c.id, c); return c; }},
+    remove() {{ if (this.id) elementsById.delete(this.id); }},
+    getBoundingClientRect() {{ return {{ left: 750, top: 14, right: 1050, bottom: 36, width: 300, height: 22 }}; }},
+    querySelector() {{ return null; }}
+  }};
+}}
+const resizeCallbacks = [];
+global.window = {{
+  innerWidth: 1920,
+  innerHeight: 1080,
+  __APP_CONFIG__: {{ csrfToken: 'tok' }},
+  addEventListener() {{}},
+  removeEventListener() {{}},
+  getComputedStyle(el) {{
+    if (el === sidePanelBar) return {{ display: 'flex', columnGap: '24px', gap: '24px' }};
+    if (el && el.id === 'agy-live-quota-pill') {{
+      return {{ flexGrow: '0', display: 'inline-flex', marginLeft: '12px', marginRight: el.style.marginRight || '0px' }};
+    }}
+    return {{ flexGrow: '0', display: 'flex', visibility: 'visible' }};
+  }}
+}};
+global.document = {{
+  head: makeEl('head'),
+  body: makeEl('body'),
+  documentElement: {{ clientWidth: 1920 }},
+  createElement: makeEl,
+  getElementById: (id) => elementsById.get(id) || null,
+  querySelector: (sel) => {{
+    if (sel === '[data-testid="side-panel-drag-spacer"]') return sideSpacer;
+    if (sel === '[class*="@container/titlebar"]') return visibleBar;
+    return null;
+  }},
+  querySelectorAll: (sel) => (sel === '[class*="@container/titlebar"]' ? [visibleBar, offscreenBar] : []),
+  addEventListener() {{}},
+  removeEventListener() {{}}
+}};
+global.MutationObserver = class {{ observe() {{}} disconnect() {{}} }};
+global.ResizeObserver = class {{
+  constructor(cb) {{ this.cb = cb; resizeCallbacks.push(cb); }}
+  observe() {{}}
+  disconnect() {{}}
+}};
+global.requestAnimationFrame = (fn) => {{ fn(); return 1; }};
+global.setInterval = () => 1;
+global.clearInterval = () => {{}};
+global.setTimeout = () => 1;
+global.clearTimeout = () => {{}};
+global.fetch = async () => ({{
+  ok: true,
+  status: 200,
+  json: async () => ({{
+    response: {{
+      groups: [{{ displayName: 'Gemini Models', buckets: [{{ window: 'weekly', remainingFraction: 0.7 }}] }}]
+    }}
+  }})
+}});
+{payload};
+setImmediate(async () => {{
+  await new Promise((r) => setImmediate(r));
+  await new Promise((r) => setImmediate(r));
+  const parents = [];
+  for (let i = 0; i < 4; i++) {{
+    const cb = resizeCallbacks[resizeCallbacks.length - 1];
+    if (cb) cb();
+    const pill = elementsById.get('agy-live-quota-pill');
+    parents.push(pill && pill.parentElement === sidePanelBar ? 'side' : (pill && pill.parentElement === offscreenBar ? 'offscreen' : 'visible'));
+  }}
+  console.log(JSON.stringify({{ parents }}));
+}});
+"""
+        out = self._run_node(script)
+        self.assertEqual(out["parents"], ["side", "side", "side", "side"])
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -46,6 +46,52 @@
         if (bubble && typeof bubble.remove === "function") bubble.remove();
     }
 
+    function getBrowserOcclusionRight(anchor, popupWidth, popupTop, popupHeight) {
+        const vw = window.innerWidth || 0;
+        let effectiveRight = vw;
+        let occluded = false;
+        try {
+            let panes = [];
+            if (typeof document.querySelectorAll === "function") {
+                panes = Array.from(document.querySelectorAll('[data-testid="builtin-browser-pane"]') || []);
+            }
+            if (panes.length === 0) {
+                const single = document.querySelector('[data-testid="builtin-browser-pane"]');
+                if (single) panes = [single];
+            }
+            for (const pane of panes) {
+                if (!pane || typeof pane.getBoundingClientRect !== "function") continue;
+                if (typeof window !== "undefined" && typeof window.getComputedStyle === "function") {
+                    try {
+                        const cs = window.getComputedStyle(pane);
+                        if (cs && (cs.display === "none" || cs.visibility === "hidden")) continue;
+                    } catch (_err) {}
+                }
+                const rect = pane.getBoundingClientRect();
+                if (!rect || !Number.isFinite(rect.left) || !Number.isFinite(rect.right) ||
+                    !Number.isFinite(rect.top) || !Number.isFinite(rect.bottom) ||
+                    !Number.isFinite(rect.width) || !Number.isFinite(rect.height)) {
+                    continue;
+                }
+                if (rect.width <= 0 || rect.height <= 0 || rect.left <= 16) continue;
+                // Ignore a browser pane positioned completely to the left of the anchor
+                if (anchor && Number.isFinite(anchor.left) && rect.right <= anchor.left) continue;
+                // Ignore a browser pane that does not overlap the popup vertically
+                if (Number.isFinite(popupTop) && Number.isFinite(popupHeight) && popupHeight > 0) {
+                    if (popupTop + popupHeight <= rect.top || popupTop >= rect.bottom) continue;
+                }
+                const popupRight = (anchor && Number.isFinite(anchor.left) ? anchor.left : 0) + (popupWidth || 0);
+                if (popupRight > rect.left - 8 || (anchor && anchor.left >= rect.left - 8)) {
+                    effectiveRight = effectiveRight > 0 ? Math.min(effectiveRight, rect.left) : rect.left;
+                    occluded = true;
+                }
+            }
+        } catch (_err) {
+            // Fall back to viewport width
+        }
+        return { effectiveRight, occluded };
+    }
+
     function maybeShowUpdateBubble(badge) {
         if (!state.active || !badge || !document.body) return;
         if (document.getElementById(CARD_ID)) return;
@@ -76,10 +122,12 @@
         bubble.innerHTML = escapeHtml(label);
         document.body.appendChild(bubble);
         const anchor = badge.getBoundingClientRect();
-        const vw = window.innerWidth || 0;
         const bw = bubble.offsetWidth || 160;
-        const maxLeft = vw > 0 ? Math.max(8, vw - bw - 8) : anchor.left;
-        bubble.style.top = `${Math.round(anchor.bottom + 6)}px`;
+        const bh = bubble.offsetHeight || 28;
+        const top = anchor.bottom + 6;
+        const { effectiveRight } = getBrowserOcclusionRight(anchor, bw, top, bh);
+        const maxLeft = effectiveRight > 0 ? Math.max(8, effectiveRight - bw - 8) : anchor.left;
+        bubble.style.top = `${Math.round(top)}px`;
         bubble.style.left = `${Math.round(Math.max(8, Math.min(anchor.left, maxLeft)))}px`;
         if (typeof setTimeout === "function") {
             state.bubbleTimerId = setTimeout(() => {
@@ -354,16 +402,26 @@
             }
         }
         const anchor = badge.getBoundingClientRect();
-        const vw = window.innerWidth || 0;
         const vh = window.innerHeight || 0;
         const cardW = card.offsetWidth || 0;
         const cardH = card.offsetHeight || 0;
-        const maxLeft = vw > 0 ? Math.max(8, vw - cardW - 8) : anchor.left;
         let top = anchor.bottom + 6;
         if (vh > 0 && cardH > 0 && top + cardH > vh - 8) {
             const aboveTop = anchor.top - cardH - 6;
             top = aboveTop >= 8 ? aboveTop : Math.max(8, vh - cardH - 8);
         }
+        const { effectiveRight, occluded } = getBrowserOcclusionRight(anchor, cardW, top, cardH);
+        if (occluded && effectiveRight > 16 && cardW > effectiveRight - 16) {
+            card.style.maxWidth = `${Math.max(120, Math.floor(effectiveRight - 16))}px`;
+            card.style.overflowX = "auto";
+        } else {
+            card.style.maxWidth = "calc(100vw - 16px)";
+            card.style.overflowX = "hidden";
+        }
+        const effectiveCardW = occluded && effectiveRight > 16
+            ? Math.min(cardW, Math.max(120, Math.floor(effectiveRight - 16)))
+            : cardW;
+        const maxLeft = effectiveRight > 0 ? Math.max(8, effectiveRight - effectiveCardW - 8) : anchor.left;
         card.style.top = `${Math.round(top)}px`;
         card.style.left = `${Math.round(Math.max(8, Math.min(anchor.left, maxLeft)))}px`;
     }

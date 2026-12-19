@@ -4,6 +4,15 @@
 
 ---
 
+### [2026-12-19 20:06] - 47. v1.10.3 Split-Pane Ping-Pong, Yerleşik Tarayıcı Kart Kırpılması ve CDP Hedef Filtresi Düzeltmeleri
+- **Split-pane osilasyon (ping-pong) düzeltmesi (`src/ui/js/04_layout.js`, `src/ui/js/05_badge_lifecycle.js`):** Sağda yerleşik tarayıcı veya belge açıkken badge'in `side-panel-drag-spacer`'ı daraltıp sol ↔ sağ zıplaması çözüldü (`effectiveSpacerWidth` artık badge genişliği + margin + flex/grid `gap` değerini hesaba katarak badge'in varlığından bağımsız ölçülür, `16px` histerezis uygulanır ve `syncBadgeMarginRight` ile spacer yanında `marginRight: "4px"` korunur).
+- **Çoklu sohbet penceresinde en geniş başlık barı seçimi (`src/ui/js/04_layout.js`):** `queryWidestBar()` eklendi; yan yana 2+ sohbet penceresi açıkken `isVisibleHeaderRect` ile görünür ve en geniş `@container/titlebar` (`+16px` histerezis) seçilir, ekran dışı veya `0` genişlikli adaylar elenir. Özel `AGY_TARGET_BAR_SELECTOR` ilk DOM eşleşmesini korur.
+- **Yerleşik tarayıcı `WebContentsView` kart/balon koruması (`src/ui/js/02_card.js`):** `getBrowserOcclusionRight()` ile `[data-testid="builtin-browser-pane"]` görünür ve çakışıyorsa hover kartı ve güncelleme baloncuğu `pane.left - 8` soluna clamp edilir; dar sol panellerde `maxWidth` + `overflowX: auto` uygulanır.
+- **CDP hedef filtresi sıkılaştırması (`src/detect/cdp.py`):** `_is_antigravity_app_target()` eklendi; yalnızca loopback (`127.0.0.1`/`localhost`/`::1`) veya `file:`/`vscode-file:` URL'li ve başlığında `antigravity` geçen gerçek pencere hedefleri kabul edilir, bozuk URL (`ValueError`) ve yerleşik tarayıcı sekmeleri (`google.com`, yerel dev sunucular) güvenle reddedilir.
+- **Doğrulama:** Bağımsız kod incelemesi bulguları giderildi, `tests/test_v241_enhancements.py` içine 5 yeni regresyon testi eklendi; `make verify` (`127` birim testi + `8/8` entegrasyon) -> `ALL_OK`.
+
+---
+
 ### [2026-12-17 00:59] - 46. v1.10.2 Antigravity 2.41.1 Uyumluluk İyileştirmeleri (`@container/titlebar`, `bankedResets`/`overageInfo`, `GetUserQuotaSummary` Fallback, Dinamik Kart Başlıkları)
 - **Varsayılan başlık barı seçicisi & split-view önceliği (`config.py`, `src/ui/payload.py`, `src/ui/js/04_layout.js`, `README*.md`):** `DEFAULT_TARGET_BAR_SELECTOR` `[class*="@container/titlebar"]` olarak güncellendi (`[data-testid="title-menu-bar"]` fallback listesinde korundu). Varsayılan seçicide split-view `side-panel-drag-spacer` önceliği korunurken, özel `AGY_TARGET_BAR_SELECTOR` geçersiz kılmalarında özel seçici önce değerlendirilir (`--dom-report` artık `target_bar_selector_matches: true`).
 - **İsteğe bağlı `bankedResets` & `overageInfo.enabled` desteği (`src/models.py`, `src/quota_client.py`, `src/ui/js/02_card.js`, `src/ui/js/03_quota.js`):** Antigravity 2.41.1 `language_server` proto şemasından doğrulanan `bankedResets` ve dış zarf `overageInfo.enabled` alanları defansif olarak ayrıştırılıp yalnızca aktif/mevcut olduğunda hover kartında (`escapeHtml` korumalı) ve `QuotaReport` içinde gösterilir; yokken arayüz değişmez.
@@ -157,21 +166,3 @@
 - **DOM Fallback (`src/ui_payload.py`):** Yüksekliği `0` olan (gizli) yedek başlık elemanları artık reddediliyor; `build_check_badge_js` da `json.dumps` kullanıyor.
 - **Windows Bildirimi (`src/notifier.py`):** PowerShell betiği `-Command` yerine `-EncodedCommand` (Base64 UTF-16LE) ile geçiriliyor (komut satırı tırnak sorunları ortadan kalktı); stderr çözümlemesi `errors="replace"`.
 - **Testler:** 4 yeni regresyon testi (Node.js headless DOM davranış testi dahil) → toplam 30 birim testi + `verify_all.py --strict-cdp` ALL_OK.
-
----
-
-### [2026-12-02 23:03] - 32. v1.5.0 Windows Bildirimleri, Protokol Sertleştirme, Ayrıştırılmış Watcher ve DOM Dayanıklılığı
-- **Windows 11 Masaüstü Bildirimleri (`src/notifier.py`, `main.py`):**
-  - Sıfır harici bağımlılıkla `powershell.exe` üzerinden WinRT `ToastNotificationManager` (`NotifyIcon` balon fallback'li, `CREATE_NO_WINDOW`, ortam değişkeni tabanlı injection korumalı ve XML escape'li) desteği eklendi; `--test-notify` çapraz platform hale getirildi.
-- **Ayrıştırılmış Mimari & Rate-Limit Korumaları (`src/ui_watcher.py`, `config.py`, `src/quota_client.py`, `src/ui_payload.py`):**
-  - `AGY_UI_INJECTION_ENABLED=false` ayarı artık yalnızca CDP arayüz enjeksiyonunu kapatır; `AGY_ENABLE_NOTIFICATIONS=true` iken arka plan lider bildirimleri bağımsız çalışır.
-  - `WATCHER_CHECK_INTERVAL_SEC` varsayılanı `8s` → `20s` yapıldı; `FORCE_REFRESH_COOLDOWN_SEC` (`5s`) hem tarayıcı tıklama (`CLICK_COOLDOWN_MS`) hem de Python `fetch_live_quota(force_refresh=True)` çağrılarına uygulandı.
-  - Argon'un `Gemini Models` içine birleştirildiği yanıtlarda eski `Argon: 100%` satırının gizlenmesi sağlandı.
-- **Protokol & Güvenlik Sertleştirme (`src/cdp_client.py`, `src/mcp_stdio.py`):**
-  - RFC-6455 `Sec-WebSocket-Accept` SHA-1 doğrulaması, HTTP `101` sonrası trailing frame byte'larını koruyan `leftover` tamponu, `16 MiB` frame / `64 KiB` header sınırları ve temiz `Close` (`0x08`) kapanışı eklendi.
-  - MCP `initialize` için gerçek sürüm müzakeresi (`SUPPORTED_PROTOCOL_VERSIONS`), standart JSON-RPC 2.0 hata kodları (`-32700`, `-32600`, `-32602`), tool exception koruması, MCP 2025-11-25 `annotations` ve safe-by-default `clean_scratch_cache` (`dry_run=true`) uygulandı.
-- **DOM Seçici Dayanıklılığı (`config.py`, `src/ui_payload.py`):**
-  - `AGY_TARGET_BAR_SELECTOR` env override desteği, `json.dumps` ile güvenli JS gömme ve `findTargetBar()` fallback seçici zinciri eklendi.
-- **Test, Sürüm ve Yayın:**
-  - `Makefile` `test`/`verify`/`update` hedefleri 26 birim testini (`tests/test_windows_and_v234.py`) ve 8 aşamalı `tests/verify_all.py` paketini birlikte koşturacak şekilde güncellendi.
-  - `config.py`, `pyproject.toml`, `.codex-plugin/plugin.json`, `SECURITY.md`, `README.md`, `README.tr.md` ve `tests/verify_all.py` `1.5.0` sürümüne senkronize edildi.

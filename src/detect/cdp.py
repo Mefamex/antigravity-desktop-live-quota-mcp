@@ -73,6 +73,36 @@ def _resolve_cdp_port_and_file(
     return (None, port_file, any_exists)
 
 
+def _is_antigravity_app_target(target: dict[str, Any]) -> bool:
+    """
+    Returns True only for real Antigravity Desktop workbench windows.
+    Explicitly rejects embedded browser tabs (e.g. external websites or user local dev
+    servers opened inside the built-in browser pane), malformed URLs, and splash data: URLs.
+    """
+    if target.get("type") != "page":
+        return False
+    ws_url = target.get("webSocketDebuggerUrl")
+    if not isinstance(ws_url, str) or not ws_url.strip():
+        return False
+    title = target.get("title")
+    if not isinstance(title, str) or "antigravity" not in title.lower():
+        return False
+    page_url = target.get("url")
+    if not isinstance(page_url, str) or not page_url.strip():
+        return False
+    try:
+        parsed = urlparse(page_url)
+        scheme = (parsed.scheme or "").lower()
+        host = (parsed.hostname or "").lower()
+    except ValueError:
+        return False
+    if scheme in ("file", "vscode-file"):
+        return True
+    if scheme in ("http", "https"):
+        return host in _LOOPBACK_HOSTS
+    return False
+
+
 def _fetch_cdp_targets_on_port(cdp_port: int) -> list[dict[str, Any]]:
     """Lists valid Antigravity window targets from the given local CDP port."""
     url = f"http://127.0.0.1:{cdp_port}/json/list"
@@ -83,20 +113,7 @@ def _fetch_cdp_targets_on_port(cdp_port: int) -> list[dict[str, Any]]:
     except Exception:
         return []
 
-    valid_pages: list[dict[str, Any]] = []
-    for t in targets:
-        if t.get("type") != "page":
-            continue
-        page_url = str(t.get("url", ""))
-        title = str(t.get("title", ""))
-        ws_url = str(t.get("webSocketDebuggerUrl", ""))
-        if not ws_url:
-            continue
-        # Select only real Antigravity app windows (skip splash data: URLs)
-        if page_url.startswith("http") or "Antigravity" in title:
-            valid_pages.append(t)
-
-    return valid_pages
+    return [t for t in targets if isinstance(t, dict) and _is_antigravity_app_target(t)]
 
 
 def discover_cdp_page_targets(
