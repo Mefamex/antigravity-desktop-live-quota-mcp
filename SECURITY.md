@@ -42,6 +42,7 @@ Updates never close or restart Antigravity Desktop; they refresh the injected UI
 
 - `clean_scratch_cache` defaults to `dry_run=true` and `older_than_hours=24` to protect active sessions. It walks only `scratch/` subdirectories with `followlinks=False`, checks `S_ISREG`, and skips POSIX symlinks as well as Windows NTFS directory junctions / reparse points.
 - `cdp_evaluate` validates strict `HTTP/... 101` WebSocket upgrades, verifies `Sec-WebSocket-Accept`, caps frames at `16 MiB`, and enforces a monotonic total read deadline.
+- CDP target discovery (`_is_antigravity_app_target` in `src/detect/cdp.py`) injects only into real Antigravity Desktop workbench windows (loopback `http`/`https` or `file:`/`vscode-file:` URLs with `antigravity` in the window title), explicitly rejecting embedded browser tabs (external websites and local dev servers) as well as malformed URLs.
 
 ## Reporting a Vulnerability
 

@@ -80,6 +80,11 @@
 1. **Varsayılan `@container/titlebar` & Split-View Önceliği (`config.py`, `src/ui/js/04_layout.js`):** Varsayılan `TARGET_BAR_SELECTOR` `[class*="@container/titlebar"]` yapıldığında `findTargetBar()` içinde birincil seçicinin doğrudan eşleşip split-view `side-panel-drag-spacer` kontrolünü atlamaması için varsayılan seçicide önce görünür/geniş `side-panel-drag-spacer`, özel `AGY_TARGET_BAR_SELECTOR` verildiğinde ise önce özel seçici değerlendirilir; eski `[data-testid="title-menu-bar"]` fallback listesinde korunur.
 2. **`GetUserQuotaSummary` 404/501 Yedeği & Proto Zarf Ayrımı (`src/quota_client.py`, `src/ui/js/03_quota.js`, `src/ui/js/02_card.js`):** `language_server` ikilisinden doğrulanan yeni `GetUserQuotaSummaryResponse` yanıtı `summary` zarfıyla sarmalanır; `overageInfo` (`enabled`) dış zarfta, `bankedResets` ise `response` içindedir. Bağlantı/zaman aşımı hatalarında çift gecikme yaratmamak için `GetUserQuotaSummary` yedeği yalnızca HTTP `404`/`501` veya ConnectRPC `unimplemented` yanıtında tetiklenir ve başarılı olunca aktif yol olarak hatırlanır.
 
+### v1.10.3 Split-Pane Kararlılığı, Yerleşik Tarayıcı Koruması ve CDP Hedef Filtresi (PR #22)
+1. **Badge'den Bağımsız `side-panel-drag-spacer` Ölçümü & Çoklu Sohbet Barı (`src/ui/js/04_layout.js`, `src/ui/js/05_badge_lifecycle.js`):** Rozet `side-panel-drag-spacer` barına takılınca kendi genişliği + `margin-right: auto` + flex `gap` yüzünden `spacer`'ı daraltıp sol ↔ sağ ping-pong döngüsüne giriyordu. `effectiveSpacerWidth` artık rozetin genişliğini, yatay kenar boşluklarını ve ebeveyn flex/grid `gap`'ini ekleyerek (+`16px` histerezis) rozetin varlığından bağımsız ölçülür; `syncBadgeMarginRight` spacer yanında `marginRight: "4px"` uygular. Yan yana 2+ sohbet penceresinde `queryWidestBar()` görünür (`isVisibleHeaderRect`) ve en geniş `@container/titlebar`'ı seçer; özel `AGY_TARGET_BAR_SELECTOR` ilk DOM eşleşmesini korur.
+2. **Yerleşik Tarayıcı `WebContentsView` Katmanı (`src/ui/js/02_card.js`):** Electron'un `[data-testid="builtin-browser-pane"]` bileşeni native `WebContentsView` olduğundan herhangi bir HTML `z-index`'inin üstünde çizilir ve hover kartını keser. `getBrowserOcclusionRight()` görünür ve çakışan tarayıcı paneli varken kartı ve güncelleme baloncuğunu `pane.left - 8` soluna clamp eder (dar sol panellerde `maxWidth` + `overflowX: auto` ile).
+3. **Sıkı CDP Hedef Filtresi (`src/detect/cdp.py`):** Yerleşik tarayıcıda açılan dış web sayfaları (`https://www.google.com/`) ve yerel dev sunucuları (`http://127.0.0.1:4175/`) da CDP `/json/list` içinde `type: "page"` olarak listelenir. `_is_antigravity_app_target()` yalnızca loopback (`127.0.0.1`/`localhost`/`::1`) veya `file:`/`vscode-file:` URL'ine sahip ve başlığında `antigravity` geçen gerçek pencere hedeflerini kabul eder; bozuk URL'lerde `ValueError` yakalanır.
+
 ---
 
 ## 2. Denenip Vazgeçilen Yollar (Discarded Approaches)
@@ -142,7 +147,7 @@
 
 - **Tahminle Koda Girme:** Emin olmadığın API parametrelerini tahmin etmek yerine doğrudan ikili dosyayı veya protokolü incele (`strings /opt/Antigravity/resources/bin/language_server`).
 - **Idempotency Şarttır:** Tarayıcıya enjekte edilen her script, kendisinden önce çalışan zamanlayıcıları (`clearInterval`), bekleyen `requestAnimationFrame` yeniden bağlama isteklerini (`reattachFrameId` üzerinden `cancelAnimationFrame`) ve gözlemcileri (`disconnect`) temizlemelidir. `MutationObserver` yalnızca `requestAnimationFrame` ile debounce edilerek çalışmalı; asla çift döngü veya hafıza sızıntısı bırakılamaz. Olay işleyicileri de eski `state`'e bağlı kalır; önceki rozet elemanı yeniden kullanılmaz, kaldırılır.
-- **Her Değişiklik Canlı Kanıtla Kapanır:** Kod yazıldıktan sonra mutlaka `make test` koşturulmalı ve açık Antigravity penceresindeki DOM durumu CDP ile kontrol edilmelidir.
+- **Her Değişiklik Canlı Kanıtla Kapanır:** Kod yazıldıktan sonra mutlaka `make verify` koşturulmalı ve açık Antigravity penceresindeki DOM durumu CDP ile kontrol edilmelidir.
 
 ---
 

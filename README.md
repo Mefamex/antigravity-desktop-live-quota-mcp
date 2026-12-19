@@ -13,8 +13,25 @@
 
 Google Antigravity Desktop hides your Gemini, Claude and GPT quotas behind menus. This tool puts them where you can always see them: a live badge in the window's title bar with remaining percentages, reset countdowns and the model you're using right now. It is also a zero-dependency MCP server, so your AI agents can query the same quota data.
 
+|              |                                                              |
+| ------------ | ------------------------------------------------------------ |
+| **Author**   | [Mefamex (Mehmet Akif Akkoç)](https://github.com/Mefamex)    |
+| **Website**  | [https://www.mefamex.com](https://www.mefamex.com)           |
+| **License**  | MIT                                                          |
+| **Created**  | 2026-11-07                                                   |
+| **Updated**  | 2026-12-19                                                   |
+| **Stack**    | Python 3.10–3.15, pure standard library (zero dependencies)  |
+| **Platform** | Linux (Arch, Ubuntu, Wayland/X11) & Windows 11               |
+| **Status**   | 🧪 Active / Beta (v1.10.3 - Linux & Windows 11)              |
+
 <p align="center">
-  <img src="assets/preview.png" alt="Live quota badge in the Antigravity Desktop title bar" width="100%">
+  <img src="assets/preview.png" alt="Live quota badge in the Antigravity Desktop title bar (full tier)" width="100%"><br>
+  <img src="assets/tier-active.png" alt="Active-only adaptive badge tier" width="100%"><br>
+  <img src="assets/tier-compact.png" alt="Compact adaptive badge tier" width="100%">
+</p>
+
+<p align="center">
+  <img src="assets/hover-card.png" alt="Detailed quota hover card showing weekly and 5-hour limits, reset countdowns, and clock times" width="420">
 </p>
 
 ```bash
@@ -24,15 +41,6 @@ make install   # then fully restart Antigravity Desktop once
 ```
 
 > **What is Antigravity?** [Google Antigravity](https://antigravity.google/) is Google's agentic IDE / desktop app for working with AI coding agents (Gemini, Claude, GPT). Its usage is limited by rolling 5-hour and weekly quotas per model group.
-
-|              |                                                              |
-| ------------ | ------------------------------------------------------------ |
-| **Author**   | [Mefamex (Mehmet Akif Akkoç)](https://github.com/Mefamex)    |
-| **Website**  | [https://www.mefamex.com](https://www.mefamex.com)           |
-| **License**  | MIT                                                          |
-| **Stack**    | Python 3.10–3.15, pure standard library (zero dependencies)  |
-| **Platform** | Linux (Arch, Ubuntu, Wayland/X11) & Windows 11               |
-| **Status**   | 🧪 Active / Beta (v1.10.3 - Linux & Windows 11)              |
 
 ---
 

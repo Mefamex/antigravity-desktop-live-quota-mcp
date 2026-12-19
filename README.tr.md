@@ -9,6 +9,10 @@
 [![Platform](https://img.shields.io/badge/platform-Linux%20%7C%20Windows%2011-lightgrey.svg)](#4-teknoloji-yığını-ve-gereksinimler-tech-stack--prerequisites)
 [![M8ven Score](https://m8ven.ai/badge/mcp/mefamex-antigravity-desktop-live-quota-mcp-x4iar3?v=a81c4f72c2b6e121537554a860f6ce40)](https://m8ven.ai/mcp/mefamex-antigravity-desktop-live-quota-mcp-x4iar3?s=readme)
 
+**AI model kotalarını tek bakışta görün — doğrudan Antigravity başlık çubuğunda.**
+
+Google Antigravity Desktop (2.x) uygulamasında menüler altında gizli kalan canlı yapay zekâ model kotalarını, sıfırlanma geri sayımlarını ve aktif seçili modeli doğrudan pencerenin üst başlık çubuğuna (`@container/titlebar` / `[data-testid="title-menu-bar"]`) enjekte eden, sıfır bağımlılıklı hafif bir Model Context Protocol (MCP) sunucusudur. Harici bir sistem servisi veya paket yöneticisi yükü getirmeden yapay zekâ ajanlarına anlık kota telemetrisi sağlar.
+
 |              |                                                               |
 | ------------ | ------------------------------------------------------------- |
 | **Author**   | [Mefamex (Mehmet Akif Akkoç)](https://github.com/Mefamex)      |
@@ -20,7 +24,21 @@
 | **Platform** | Linux (Arch, Ubuntu, Wayland/X11) & Windows 11                |
 | **Status**   | 🧪 Aktif / Beta (v1.10.3 - Linux & Windows 11)                |
 
-Google Antigravity Desktop (2.x) uygulamasında menüler altında gizli kalan canlı yapay zekâ model kotalarını, sıfırlanma geri sayımlarını ve aktif seçili modeli doğrudan pencerenin üst başlık çubuğuna (`@container/titlebar` / `[data-testid="title-menu-bar"]`) enjekte eden, sıfır bağımlılıklı hafif bir Model Context Protocol (MCP) sunucusudur. Harici bir sistem servisi veya paket yöneticisi yükü getirmeden yapay zekâ ajanlarına anlık kota telemetrisi sağlar.
+<p align="center">
+  <img src="assets/preview.png" alt="Antigravity Desktop Live Quota Badge (tam kademe)" width="100%"><br>
+  <img src="assets/tier-active.png" alt="Yalnızca aktif model adaptif rozet kademesi" width="100%"><br>
+  <img src="assets/tier-compact.png" alt="Kompakt adaptif rozet kademesi" width="100%">
+</p>
+
+<p align="center">
+  <img src="assets/hover-card.png" alt="Haftalık ve 5 saatlik kotaları, geri sayımları ve sıfırlanma saatlerini gösteren detaylı hover kartı" width="420">
+</p>
+
+```bash
+git clone https://github.com/Mefamex/antigravity-desktop-live-quota-mcp.git
+cd antigravity-desktop-live-quota-mcp
+make install   # ardından Antigravity Desktop'ı bir kez tamamen yeniden başlatın
+```
 
 ---
 
@@ -36,12 +54,6 @@ Google Antigravity Desktop (2.x) uygulamasında menüler altında gizli kalan ca
          └── language_server   ──> [ quota_client.py ] ────────┴──> [ başlık çubuğu ]
               (ConnectRPC)           (forceRefresh=true)            (Canlı Rozet)
 ```
-
-### Arayüz Önizlemesi
-
-<p align="center">
-  <img src="assets/preview.png" alt="Antigravity Desktop Live Quota Badge" width="100%">
-</p>
 
 ### Kritik Mimari Metrikleri
 
