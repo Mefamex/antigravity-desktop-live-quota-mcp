@@ -15,11 +15,11 @@
             // requiring whitespace or end-of-string after the dot keeps version dots like "2.5" intact.
             .replace(/\.(?:\s+.*)?$/, '')
             .trim();
-        const effortRe = /(?:\s*\((?:low|medium|high|minimal)\)|\s+(?:low|medium|high|minimal))\s*$/i;
+        const effortRe = /(?:\s*\((?:low|medium|high|xhigh|minimal)\)|\s+(?:low|medium|high|xhigh|minimal))\s*$/i;
         while (effortRe.test(normalized)) {
             normalized = normalized.replace(effortRe, '').trim();
         }
-        return normalized.replace(/^(?:low|medium|high|minimal)$/i, '').trim().toLowerCase();
+        return normalized.replace(/^(?:low|medium|high|xhigh|minimal)$/i, '').trim().toLowerCase();
     }
 
     function detectActiveModelGroup(quota) {
@@ -62,7 +62,7 @@
                         return descCandidates.some(c => t.includes(c.text));
                     })
                     : null;
-                const fallbackBtnRe = /\b(?:neon|carbon|hydrogen|orchestrator|flash|pro|argon|claude|gpt|sonnet|opus)\b/;
+                const fallbackBtnRe = /\b(?:neon|carbon|helium|hydrogen|orchestrator|flash|pro|argon|claude|gpt|sonnet|opus)\b/;
                 const anyBtn = dynBtn || buttons.find(b => {
                     const t = (b.innerText || '').toLowerCase();
                     return fallbackBtnRe.test(t);
@@ -93,7 +93,7 @@
 
             if (lower.includes('argon')) return 'argon';
             if (lower.includes('claude') || /\bgpt\b/.test(lower) || lower.includes('sonnet') || lower.includes('opus')) return 'claude';
-            if (lower.includes('flash') || lower.includes('gemini') || /\bpro\b/.test(lower) || lower.includes('neon') || /\bcarbon\b/.test(lower) || lower.includes('hydrogen') || lower.includes('orchestrator')) return 'gemini';
+            if (lower.includes('flash') || lower.includes('gemini') || /\bpro\b/.test(lower) || lower.includes('neon') || /\bcarbon\b/.test(lower) || lower.includes('helium') || lower.includes('hydrogen') || lower.includes('orchestrator')) return 'gemini';
         } catch (_err) {}
         return '';
     }
