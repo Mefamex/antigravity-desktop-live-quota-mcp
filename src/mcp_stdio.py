@@ -323,7 +323,7 @@ def _handle_tool_call(
 
     if name == "update_server":
         check_only = _get_bool_arg(arguments, "check_only", False)
-        result = run_self_update(check_only=check_only, lock=lock, watch_only=False, auto_reload=True)
+        result = run_self_update(check_only=check_only, lock=lock, auto_reload=True)
         return (not result.get("ok", False), result)
 
     raise ToolInputError(f"Unknown tool: {name}")
@@ -452,8 +452,8 @@ def run_stdio_server(lock: LeaderLock) -> None:
     configure_utf8_stdio()
     if sys.stdin is None:
         log.warning(
-            "MCP Stdio server cannot read from sys.stdin (None, e.g. pythonw.exe without a pipe; "
-            "use --watch-only for headless background mode). Exiting cleanly."
+            "MCP Stdio server cannot read from sys.stdin (None, e.g. pythonw.exe without a pipe). "
+            "Launch this server via Antigravity's mcp_config.json instead. Exiting cleanly."
         )
         return
     log.info("MCP Stdio server started, waiting for client messages...")

@@ -20,9 +20,8 @@ from src.logger import get_logger
 from src.update import git_updater, reload as update_reload, state as update_state, zip_updater
 from src.update.git_updater import _git, _has_diverged
 from src.update.reload import (
-    _resolve_pythonw_path,
+    _detect_legacy_windows_startup_vbs,
     reload_service_after_update,
-    respawn_watch_only_daemon,
 )
 from src.update.state import (
     _CrossProcessUpdateLock,
@@ -48,12 +47,6 @@ from src.update_check import check_for_update, is_newer, parse_version
 log = get_logger("self-update")
 
 
-def _refresh_windows_startup_launcher(repo_dir: Path) -> bool:
-    return update_reload._refresh_windows_startup_launcher(
-        repo_dir, resolve_pythonw_fn=_resolve_pythonw_path
-    )
-
-
 def _safe_extract_release_zip(zip_path: Path, staging_dir: Path) -> Path:
     return zip_updater._safe_extract_release_zip(
         zip_path, staging_dir, max_extracted_bytes=_MAX_EXTRACTED_BYTES
@@ -70,7 +63,6 @@ def _finalize_successful_update(
     new_version: str | None,
     *,
     commits: str | None = None,
-    watch_only: bool = False,
     auto_reload: bool = True,
 ) -> dict[str, Any]:
     return update_reload._finalize_successful_update(
@@ -78,7 +70,6 @@ def _finalize_successful_update(
         old_version,
         new_version,
         commits=commits,
-        watch_only=watch_only,
         auto_reload=auto_reload,
         reload_fn=reload_service_after_update,
     )
@@ -89,7 +80,6 @@ def run_self_update(
     check_only: bool = False,
     *,
     lock: LeaderLock | None = None,
-    watch_only: bool = False,
     auto_reload: bool = True,
 ) -> dict[str, Any]:
     """
@@ -101,7 +91,7 @@ def run_self_update(
       on clean `main` without overwriting local edits.
     - For non-Git (ZIP) installations: downloads and safely applies the latest GitHub release archive
       with atomic replace and rollback.
-    - Refreshes the UI injection (and requests a clean restart of only our `--watch-only` daemon).
+    - Refreshes the UI injection immediately without closing or restarting Antigravity Desktop.
     """
     old_version = read_version_from_disk(repo_dir) or config.SERVER_VERSION
 
@@ -131,7 +121,6 @@ def run_self_update(
             return git_updater.run_git_update(
                 repo_dir,
                 old_version,
-                watch_only=watch_only,
                 auto_reload=auto_reload,
                 finalize_fn=_finalize_successful_update,
             )
@@ -162,7 +151,6 @@ def run_self_update(
             repo_dir,
             old_version,
             new_version,
-            watch_only=watch_only,
             auto_reload=auto_reload,
         )
 
@@ -191,20 +179,18 @@ __all__ = [
     "_UpdateError",
     "_apply_staged_release",
     "_atomic_copy_file",
+    "_detect_legacy_windows_startup_vbs",
     "_download_release_archive",
     "_fetch_latest_release_info",
     "_finalize_successful_update",
     "_git",
     "_has_diverged",
-    "_refresh_windows_startup_launcher",
-    "_resolve_pythonw_path",
     "_result",
     "_safe_extract_release_zip",
     "_validate_download_url",
     "get_update_operation_status",
     "read_version_from_disk",
     "reload_service_after_update",
-    "respawn_watch_only_daemon",
     "run_self_update",
     "set_update_operation_status",
     "subprocess",
