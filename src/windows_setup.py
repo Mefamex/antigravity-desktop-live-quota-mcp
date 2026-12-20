@@ -7,6 +7,7 @@ from __future__ import annotations
 import json
 import os
 import shutil
+import stat
 import subprocess
 import sys
 import tempfile
@@ -179,16 +180,81 @@ def register_mcp_config(
     }
 
 
+_LEGACY_STARTUP_VBS_NAME = "antigravity-live-quota-mcp.vbs"
+
+
+def detect_legacy_windows_startup_vbs() -> Path | None:
+    """
+    Returns the deprecated Windows Startup `.vbs` path if an entry exists on disk
+    (regular file or symlink), or `None` if absent/inaccessible. Never raises `OSError`.
+    """
+    if sys.platform != "win32":
+        return None
+    appdata = os.environ.get("APPDATA", "")
+    if not appdata:
+        return None
+    vbs = Path(appdata) / "Microsoft" / "Windows" / "Start Menu" / "Programs" / "Startup" / _LEGACY_STARTUP_VBS_NAME
+    try:
+        st = os.lstat(vbs)
+    except OSError:
+        return None
+    if stat.S_ISREG(st.st_mode) or stat.S_ISLNK(st.st_mode):
+        return vbs
+    return None
+
+
+def remove_legacy_windows_startup_vbs() -> dict[str, Any]:
+    """
+    Removes the deprecated Windows login watcher `.vbs` if it still exists in the user's
+    Startup folder. Refuses symlinks and handles `OSError`/`FileNotFoundError` cleanly.
+    """
+    vbs = detect_legacy_windows_startup_vbs()
+    if vbs is None:
+        return {"found": False, "removed": False, "path": None}
+    try:
+        st = os.lstat(vbs)
+    except FileNotFoundError:
+        return {"found": False, "removed": False, "path": None}
+    except OSError as exc:
+        return {"found": True, "removed": False, "path": str(vbs), "error": str(exc)}
+    if not stat.S_ISREG(st.st_mode):
+        return {
+            "found": True,
+            "removed": False,
+            "path": str(vbs),
+            "error": "Refusing to remove non-regular file (symlink/reparse point).",
+        }
+    try:
+        vbs.unlink()
+        return {
+            "found": True,
+            "removed": True,
+            "path": str(vbs),
+            "note": (
+                "Removed deprecated Windows startup launcher (.vbs). "
+                "Stop any lingering background pythonw.exe process or reboot once so Antigravity Desktop manages the MCP server directly."
+            ),
+        }
+    except FileNotFoundError:
+        return {"found": False, "removed": False, "path": None}
+    except OSError as exc:
+        return {
+            "found": True,
+            "removed": False,
+            "path": str(vbs),
+            "error": str(exc),
+        }
+
+
 def install_windows(
     repo_dir: Path | None = None,
     mcp_config_path: Path | None = None,
     enable_cdp: bool = True,
-    install_startup: bool = False,
 ) -> dict[str, Any]:
     """
     One-command Windows setup: registers the MCP server in `mcp_config.json`,
-    optionally patches Antigravity Desktop `.lnk` shortcuts for CDP, and optionally
-    installs the silent Windows login watcher launcher.
+    optionally patches Antigravity Desktop `.lnk` shortcuts for CDP, and cleans up
+    any deprecated Windows Startup `.vbs` launcher.
     """
     if sys.platform != "win32":
         return {
@@ -210,51 +276,17 @@ def install_windows(
         cdp_script = resolved_repo / "scripts" / "enable-cdp.ps1"
         cdp_res = enable_cdp_windows(script_path=cdp_script if cdp_script.is_file() else None)
 
-    startup_res: dict[str, Any] | None = None
-    if install_startup:
-        cmd_script = resolved_repo / "scripts" / "install-windows-startup.cmd"
-        if not cmd_script.is_file():
-            startup_res = {"ok": False, "error": f"Startup script not found: {cmd_script}"}
-        else:
-            env = dict(os.environ)
-            try:
-                pythonw = Path(sys.executable).with_name("pythonw.exe")
-                if not pythonw.is_file():
-                    pythonw = Path(sys.executable).resolve().with_name("pythonw.exe")
-                if pythonw.is_file():
-                    env["PYTHONW_PATH"] = str(pythonw)
-            except OSError:
-                pass
-            try:
-                proc = subprocess.run(
-                    ["cmd", "/c", str(cmd_script)],
-                    stdin=subprocess.DEVNULL,
-                    capture_output=True,
-                    text=True,
-                    errors="replace",
-                    timeout=30.0,
-                    env=env,
-                    creationflags=int(getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000)),
-                )
-                combined_out = "\n".join(
-                    part for part in ((proc.stdout or "").strip(), (proc.stderr or "").strip()) if part
-                )
-                startup_res = {
-                    "ok": proc.returncode == 0,
-                    "output": combined_out,
-                }
-            except (OSError, subprocess.SubprocessError) as exc:
-                startup_res = {"ok": False, "error": str(exc)}
+    legacy_startup = remove_legacy_windows_startup_vbs()
 
     overall_ok = bool(mcp_res.get("ok"))
     if cdp_res is not None:
         overall_ok = overall_ok and bool(cdp_res.get("ok"))
-    if startup_res is not None:
-        overall_ok = overall_ok and bool(startup_res.get("ok"))
 
-    return {
+    result: dict[str, Any] = {
         "ok": overall_ok,
         "mcp_config": mcp_res,
         "cdp": cdp_res,
-        "startup": startup_res,
     }
+    if legacy_startup.get("found"):
+        result["legacy_startup"] = legacy_startup
+    return result

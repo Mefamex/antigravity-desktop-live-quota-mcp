@@ -69,7 +69,6 @@ def run_git_update(
     repo_dir: Path,
     old_version: str,
     *,
-    watch_only: bool = False,
     auto_reload: bool = True,
     finalize_fn: Callable[..., dict[str, Any]],
 ) -> dict[str, Any]:
@@ -132,6 +131,5 @@ def run_git_update(
         old_version,
         new_version,
         commits=commits,
-        watch_only=watch_only,
         auto_reload=auto_reload,
     )

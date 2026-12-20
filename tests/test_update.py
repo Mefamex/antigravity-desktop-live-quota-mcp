@@ -461,7 +461,7 @@ class TestSelfUpdate(_StateDirMixin, unittest.TestCase):
 
         # Clean main fast-forwards cleanly
         with patch.object(self_update, "reload_service_after_update",
-                          return_value={"ui_reinjected": True, "restart_daemon": False}) as reload_mock:
+                          return_value={"ui_reinjected": True}) as reload_mock:
             ok_res = self_update.run_self_update(repo_dir=clone, auto_reload=True)
         self.assertTrue(ok_res["ok"], ok_res)
         self.assertEqual(ok_res["status"], "updated")
@@ -545,7 +545,7 @@ class TestSelfUpdate(_StateDirMixin, unittest.TestCase):
             "_fetch_latest_release_info",
             return_value=("2.0.0", "https://api.github.com/repos/Mefamex/antigravity-desktop-live-quota-mcp/zipball/v2.0.0"),
         ), patch.object(self_update, "_download_release_archive", side_effect=fake_download), \
-                patch.object(self_update, "reload_service_after_update", return_value={"ui_reinjected": True, "restart_daemon": False}) as reload_mock:
+                patch.object(self_update, "reload_service_after_update", return_value={"ui_reinjected": True}) as reload_mock:
             result = self_update.run_self_update(repo_dir=self.install_dir, auto_reload=True)
 
         self.assertTrue(result["ok"], result)
@@ -645,25 +645,23 @@ class TestSelfUpdate(_StateDirMixin, unittest.TestCase):
         self.assertEqual(result["new_version"], "1.1.0")
         self.assertEqual(self_update.read_version_from_disk(self.install_dir), "1.0.0")
 
-    def test_refresh_windows_startup_launcher_runs_updated_installer(self) -> None:
+    def test_finalize_warns_when_legacy_windows_startup_vbs_exists(self) -> None:
         appdata = Path(self._tmp.name) / "AppData"
         startup = appdata / "Microsoft" / "Windows" / "Start Menu" / "Programs" / "Startup"
         startup.mkdir(parents=True)
-        (startup / "antigravity-live-quota-mcp.vbs").write_text("old", encoding="utf-8")
-        (self.install_dir / "scripts").mkdir()
-        (self.install_dir / "scripts" / "install-windows-startup.cmd").write_text("@echo off", encoding="utf-8")
-        ok = MagicMock(returncode=0, stdout="", stderr="")
-        with patch.object(self_update.sys, "platform", "win32"), \
+        vbs = startup / "antigravity-live-quota-mcp.vbs"
+        vbs.write_text("legacy", encoding="utf-8")
+        with patch.object(self_update.update_reload.sys, "platform", "win32"), \
                 patch.dict(os.environ, {"APPDATA": str(appdata)}), \
-                patch.object(self_update.subprocess, "run", return_value=ok) as run:
-            self.assertTrue(self_update._refresh_windows_startup_launcher(self.install_dir))
-        args, kwargs = run.call_args
-        self.assertEqual(args[0], ["cmd", "/c", str(self.install_dir / "scripts" / "install-windows-startup.cmd")])
-        self.assertIs(kwargs.get("stdin"), subprocess.DEVNULL)
-        with patch.object(self_update.sys, "platform", "linux"), \
-                patch.object(self_update.subprocess, "run") as run2:
-            self.assertFalse(self_update._refresh_windows_startup_launcher(self.install_dir))
-        run2.assert_not_called()
+                patch.object(self_update, "reload_service_after_update", return_value={"ui_reinjected": True}):
+            res = self_update._finalize_successful_update(self.install_dir, "1.0.0", "1.1.0")
+        self.assertTrue(res["ok"])
+        self.assertIn("deprecated Windows startup launcher", res["message"])
+        self.assertIn(str(vbs), res["message"])
+        with patch.object(self_update.update_reload.sys, "platform", "linux"), \
+                patch.object(self_update, "reload_service_after_update", return_value={"ui_reinjected": True}):
+            res_linux = self_update._finalize_successful_update(self.install_dir, "1.0.0", "1.1.0")
+        self.assertNotIn("deprecated Windows startup launcher", res_linux["message"])
 
     def test_mcp_update_server_schema_and_dispatch(self) -> None:
         tool = next(t for t in mcp_stdio.TOOLS_SCHEMA if t["name"] == "update_server")
@@ -675,7 +673,7 @@ class TestSelfUpdate(_StateDirMixin, unittest.TestCase):
         with patch.object(mcp_stdio, "run_self_update",
                           return_value={"ok": True, "status": "up_to_date", "message": "m"}) as run:
             is_error, result = mcp_stdio._handle_tool_call("update_server", {"check_only": True}, fake_lock)
-        run.assert_called_once_with(check_only=True, lock=fake_lock, watch_only=False, auto_reload=True)
+        run.assert_called_once_with(check_only=True, lock=fake_lock, auto_reload=True)
         self.assertFalse(is_error)
         with self.assertRaises(mcp_stdio.ToolInputError):
             mcp_stdio._handle_tool_call("update_server", {"check_only": "yes"}, MagicMock())

@@ -73,7 +73,6 @@ def _result(
     new: str | None = None,
     commits: str | None = None,
     reloaded: bool = False,
-    restart_daemon: bool = False,
 ) -> dict[str, Any]:
     return {
         "ok": ok,
@@ -83,7 +82,6 @@ def _result(
         "new_version": new,
         "commits": commits,
         "reloaded": reloaded,
-        "restart_daemon": restart_daemon,
     }
 
 

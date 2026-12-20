@@ -22,7 +22,7 @@ Google Antigravity Desktop (2.x) uygulamasında menüler altında gizli kalan ca
 | **Updated**  | 2026-12-20                                                    |
 | **Stack**    | Python 3.10–3.15 (Sıfır Harici Bağımlılık / Pure Python Stdlib) |
 | **Platform** | Linux (Arch, Ubuntu, Wayland/X11) & Windows 11                |
-| **Status**   | 🧪 Aktif / Beta (v1.10.3 - Linux & Windows 11)                |
+| **Status**   | 🧪 Aktif / Beta (v1.10.4 - Linux & Windows 11)                |
 
 <p align="center">
   <img src="assets/preview.png" alt="Antigravity Desktop Live Quota Badge (tam kademe)" width="100%"><br>
@@ -130,7 +130,7 @@ make install
 ```powershell
 # Tek komutla kurulum (mcp_config.json kaydı, CDP kısayolları ve rozet enjeksiyonu):
 .\scripts\install.ps1
-# Veya doğrudan Python CLI üzerinden (--skip-cdp ve --with-startup destekler):
+# Veya doğrudan Python CLI üzerinden (--skip-cdp destekler):
 python -B main.py --install-windows
 
 # Antigravity Desktop uygulamasını tamamen kapatıp yeniden açın, ardından doğrulayın:
@@ -139,7 +139,6 @@ python -B main.py --inject
 # İsterseniz sonradan kısayollardan CDP bayrağını kaldırmak için:
 python -B main.py --disable-cdp-windows
 ```
-İsteğe bağlı arka plan otomatik başlatma için `.\scripts\install.ps1 -WithStartup` veya `scripts\install-windows-startup.cmd` çalıştırılabilir (`pythonw.exe -B main.py --watch-only` ile arka planda çalışır).
 
 ### 3. Manuel Kurulum Alternatifi
 Dilerseniz `~/.gemini/config/mcp_config.json` dosyası içerisindeki `"mcpServers"` bloğuna doğrudan şu girdiyi ekleyebilirsiniz:
@@ -163,7 +162,7 @@ Sunucu günde bir kez GitHub'da yeni sürüm olup olmadığına bakar (arka plan
 Hem **Click to Update** düğmesi hem de `update_server` MCP aracı aynı korumalı Python güncelleme çekirdeğini (`src/self_update.py`) kullanır:
 - **Git kurulumları:** Güvenli `git fetch origin main` + `git merge --ff-only` çalıştırır (`main` dalında değilse, izlenen dosyalarda yerel değişiklik varsa veya geçmiş ayrıştıysa hiçbir şeye dokunmadan reddeder).
 - **Git dışı (ZIP) kurulumlar:** Resmi GitHub sürüm arşivini HTTPS üzerinden alan adı/yönlendirme/boyut/Zip-Slip korumalarıyla indirir, POSIX `+x` izinlerini koruyarak atomik olarak uygular ve hata durumunda otomatik geri alır.
-- **Uygulamayı zorla kapatmaz:** Canlı rozeti anında yeniler (ve yalnızca kendi `--watch-only` arka plan sürecini yeniden başlatır). MCP stdio modunda yeni Python kodunun yüklenmesi için uygun bir anda Antigravity Desktop'ı yeniden başlatabilirsiniz.
+- **Uygulamayı zorla kapatmaz:** Canlı rozeti anında yeniler. Yeni Python kodunun yüklenmesi için uygun bir anda Antigravity Desktop'ı yeniden başlatabilirsiniz.
 
 Elle güncellemek için depo klasöründe `git pull` yapabilirsiniz. Sürüm kontrolünü kapatmak için `AGY_UPDATE_CHECK=false` ayarlayın.
 
@@ -273,3 +272,11 @@ Antigravity içindeki yapay zekâ ajanları (veya herhangi bir MCP stdio istemci
 
 Bu proje **MIT Lisansı** altında açık kaynak olarak yayınlanmıştır.  
 Tüm hakları saklıdır © 2026 [Mefamex](https://www.mefamex.com).
+
+---
+
+> **Geçiş notu (`v1.10.4` — Eski Windows Startup başlatıcısı kaldırıldı):** Bağımsız Windows başlangıç izleyicisi (`scripts/install-windows-startup.cmd`, `-WithStartup`, `--with-startup` ve `--watch-only`) kaldırıldı. Sunucu artık yalnızca standart, Antigravity Desktop tarafından açılıp kapatılan bir MCP stdio süreci olarak çalışır (arka planda eski kodu tutan hayalet `pythonw.exe` süreci oluşmaz). Daha önce Windows başlangıcına kurduysanız `.\scripts\install.ps1` komutunu bir kez yeniden çalıştırarak eski `.vbs` dosyasını otomatik sildirebilir veya PowerShell'de elle kaldırıp varsa çalışan eski süreci kapatabilirsiniz:
+> ```powershell
+> Remove-Item "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\Startup\antigravity-live-quota-mcp.vbs" -ErrorAction SilentlyContinue
+> Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -like '*main.py*--watch-only*' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force }
+> ```

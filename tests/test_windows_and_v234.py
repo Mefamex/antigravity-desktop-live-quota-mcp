@@ -21,7 +21,6 @@ if str(ROOT) not in sys.path:
 os.environ.setdefault("AGY_UPDATE_CHECK", "0")  # never hit the network from tests
 
 import config
-import main as app_main
 from src import (
     cdp_client,
     discovery,
@@ -968,51 +967,13 @@ class TestWindowsV161Regressions(unittest.TestCase):
 
 
 class TestAuditFindingsFixes(unittest.TestCase):
-    """Regression tests for the 8 audit findings (watch-only/stdin None, logs, CDP, PS UTF-8, loopback, scratch)."""
+    """Regression tests for the 8 audit findings (stdin None, logs, CDP, PS UTF-8, loopback, scratch)."""
 
-    def test_run_stdio_server_handles_stdin_none_cleanly_and_watch_only_mode(self) -> None:
-        # 1. sys.stdin is None (pythonw.exe without a pipe) must return cleanly without TypeError
+    def test_run_stdio_server_handles_stdin_none_cleanly(self) -> None:
+        # sys.stdin is None (e.g. headless pythonw.exe without a pipe) must return cleanly without TypeError
         fake_lock = MagicMock(spec=lock.LeaderLock)
         with patch.object(sys, "stdin", None):
             mcp_stdio.run_stdio_server(fake_lock)
-
-        # 2. main.py --watch-only starts watcher, skips run_stdio_server, and exits cleanly when watcher finishes
-        class _InstantWatcher:
-            def __init__(self, lock: object) -> None:
-                self.started = False
-                self.stopped = False
-
-            def start(self) -> None:
-                self.started = True
-
-            def is_alive(self) -> bool:
-                return False
-
-            def stop(self) -> None:
-                self.stopped = True
-
-        created: list[_InstantWatcher] = []
-
-        def _make_watcher(lock: object, **_kwargs: object) -> _InstantWatcher:
-            w = _InstantWatcher(lock)
-            created.append(w)
-            return w
-
-        with patch.object(sys, "argv", ["main.py", "--watch-only"]), patch.object(
-            app_main, "UIWatcherThread", side_effect=_make_watcher
-        ), patch.object(app_main, "run_stdio_server") as mock_stdio, patch.object(
-            app_main.signal, "signal"
-        ):
-            rc = app_main.main()
-        self.assertEqual(rc, 0)
-        mock_stdio.assert_not_called()
-        self.assertEqual(len(created), 1)
-        self.assertTrue(created[0].started)
-        self.assertTrue(created[0].stopped)
-
-        # 3. scripts/install-windows-startup.cmd launches main.py with --watch-only
-        cmd_script = (ROOT / "scripts" / "install-windows-startup.cmd").read_text(encoding="utf-8")
-        self.assertIn("--watch-only", cmd_script)
 
     def test_extract_from_logs_prefers_newest_token_and_port(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

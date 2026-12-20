@@ -8,19 +8,18 @@ from __future__ import annotations
 import json
 import logging
 import os
-import subprocess
 import sys
 import tempfile
 import unittest
 from pathlib import Path
-from unittest.mock import MagicMock, patch
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parent.parent
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 import config
-from src import discovery, logger as agy_logger, self_update, windows_setup
+from src import discovery, logger as agy_logger, windows_setup
 
 
 class TestCdpDiagnoseFastPath(unittest.TestCase):
@@ -199,56 +198,86 @@ class TestWindowsInstallerAndConfig(unittest.TestCase):
         self.assertFalse(res["ok"])
         self.assertIn("only supported on Windows", res["error"])
 
-    def test_install_windows_orchestrates_mcp_cdp_and_startup(self) -> None:
+    def test_install_windows_orchestrates_mcp_cdp_and_cleans_legacy_startup(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
-            cfg_path = Path(tmp) / "mcp_config.json"
-            ok_proc = MagicMock(returncode=0, stdout="[SUCCESS] Created", stderr="")
+            tmp_path = Path(tmp)
+            cfg_path = tmp_path / "mcp_config.json"
+            appdata = tmp_path / "AppData"
+            startup = appdata / "Microsoft" / "Windows" / "Start Menu" / "Programs" / "Startup"
+            startup.mkdir(parents=True)
+            legacy_vbs = startup / "antigravity-live-quota-mcp.vbs"
+            legacy_vbs.write_text("legacy", encoding="utf-8")
             with patch.object(windows_setup.sys, "platform", "win32"), \
-                    patch.object(windows_setup, "enable_cdp_windows", return_value={"ok": True, "patched": ["a.lnk"]}) as mock_cdp, \
-                    patch.object(windows_setup.subprocess, "run", return_value=ok_proc) as mock_run:
+                    patch.dict(os.environ, {"APPDATA": str(appdata)}), \
+                    patch.object(windows_setup, "enable_cdp_windows", return_value={"ok": True, "patched": ["a.lnk"]}) as mock_cdp:
                 res = windows_setup.install_windows(
                     repo_dir=ROOT,
                     mcp_config_path=cfg_path,
                     enable_cdp=True,
-                    install_startup=True,
                 )
             self.assertTrue(res["ok"], res)
             mock_cdp.assert_called_once()
-            mock_run.assert_called_once()
             self.assertTrue(cfg_path.is_file())
+            self.assertFalse(legacy_vbs.exists())
+            self.assertTrue(res["legacy_startup"]["removed"])
 
 
-class TestStartupLauncherAndSelfUpdate(unittest.TestCase):
-    def test_install_windows_startup_cmd_resolves_pythonw_and_skips_windowsapps(self) -> None:
-        cmd_text = (ROOT / "scripts" / "install-windows-startup.cmd").read_text(encoding="utf-8")
-        self.assertIn("PYTHONW_PATH", cmd_text)
-        self.assertIn("WindowsApps", cmd_text)
-        self.assertIn("--watch-only", cmd_text)
+class TestLegacyWindowsStartupRemoved(unittest.TestCase):
+    def test_install_windows_startup_cmd_is_removed(self) -> None:
+        self.assertFalse((ROOT / "scripts" / "install-windows-startup.cmd").exists())
+        ps_text = (ROOT / "scripts" / "install.ps1").read_text(encoding="utf-8")
+        self.assertNotIn("WithStartup", ps_text)
+        self.assertNotIn("with-startup", ps_text)
 
-    def test_refresh_startup_launcher_passes_pythonw_path_when_present(self) -> None:
+    def test_legacy_startup_vbs_edge_cases(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             tmp_path = Path(tmp)
             appdata = tmp_path / "AppData"
             startup = appdata / "Microsoft" / "Windows" / "Start Menu" / "Programs" / "Startup"
             startup.mkdir(parents=True)
-            (startup / "antigravity-live-quota-mcp.vbs").write_text("old", encoding="utf-8")
-            repo = tmp_path / "repo"
-            (repo / "scripts").mkdir(parents=True)
-            (repo / "scripts" / "install-windows-startup.cmd").write_text("@echo off", encoding="utf-8")
-            fake_py_dir = tmp_path / "py"
-            fake_py_dir.mkdir()
-            fake_pythonw = fake_py_dir / "pythonw.exe"
-            fake_pythonw.write_bytes(b"")
 
-            ok = MagicMock(returncode=0, stdout="", stderr="")
-            with patch.object(self_update.sys, "platform", "win32"), \
-                    patch.object(self_update, "_resolve_pythonw_path", return_value=str(fake_pythonw)), \
-                    patch.dict(os.environ, {"APPDATA": str(appdata)}), \
-                    patch.object(self_update.subprocess, "run", return_value=ok) as run:
-                self.assertTrue(self_update._refresh_windows_startup_launcher(repo))
+            # 1. APPDATA unset or missing .vbs -> returns None / found=False
+            with patch.object(windows_setup.sys, "platform", "win32"), \
+                    patch.dict(os.environ, {"APPDATA": ""}, clear=False):
+                self.assertIsNone(windows_setup.detect_legacy_windows_startup_vbs())
+            with patch.object(windows_setup.sys, "platform", "win32"), \
+                    patch.dict(os.environ, {"APPDATA": str(appdata)}, clear=False):
+                self.assertIsNone(windows_setup.detect_legacy_windows_startup_vbs())
+                self.assertEqual(windows_setup.remove_legacy_windows_startup_vbs()["found"], False)
 
-            _, kwargs = run.call_args
-            self.assertEqual(kwargs["env"]["PYTHONW_PATH"], str(fake_pythonw))
+            # 2. lstat OSError (e.g. denied ACL) -> gracefully returns None
+            with patch.object(windows_setup.sys, "platform", "win32"), \
+                    patch.dict(os.environ, {"APPDATA": str(appdata)}, clear=False), \
+                    patch.object(windows_setup.os, "lstat", side_effect=PermissionError("denied")):
+                self.assertIsNone(windows_setup.detect_legacy_windows_startup_vbs())
+
+            # 3. Symlink guard -> refuses to remove non-regular file
+            target = tmp_path / "real.vbs"
+            target.write_text("keep", encoding="utf-8")
+            vbs_link = startup / "antigravity-live-quota-mcp.vbs"
+            try:
+                vbs_link.symlink_to(target)
+                with patch.object(windows_setup.sys, "platform", "win32"), \
+                        patch.dict(os.environ, {"APPDATA": str(appdata)}, clear=False):
+                    res_sym = windows_setup.remove_legacy_windows_startup_vbs()
+                self.assertTrue(res_sym["found"])
+                self.assertFalse(res_sym["removed"])
+                self.assertIn("non-regular", res_sym["error"])
+                self.assertTrue(target.exists())
+                vbs_link.unlink()
+            except OSError:
+                pass
+
+            # 4. Locked/PermissionError on unlink -> best-effort error without crashing
+            vbs = startup / "antigravity-live-quota-mcp.vbs"
+            vbs.write_text("legacy", encoding="utf-8")
+            with patch.object(windows_setup.sys, "platform", "win32"), \
+                    patch.dict(os.environ, {"APPDATA": str(appdata)}, clear=False), \
+                    patch.object(Path, "unlink", side_effect=PermissionError("locked")):
+                res_err = windows_setup.remove_legacy_windows_startup_vbs()
+            self.assertTrue(res_err["found"])
+            self.assertFalse(res_err["removed"])
+            self.assertIn("locked", res_err["error"])
 
 
 if __name__ == "__main__":

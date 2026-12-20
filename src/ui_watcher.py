@@ -269,10 +269,9 @@ class UIWatcherThread(threading.Thread):
     Runs with `daemon=True`; terminates immediately when the main MCP process exits.
     """
 
-    def __init__(self, lock: LeaderLock, watch_only: bool = False) -> None:
+    def __init__(self, lock: LeaderLock) -> None:
         super().__init__(name="agy-ui-watcher", daemon=True)
         self.lock = lock
-        self._watch_only = watch_only
         self._stop_event = threading.Event()
         self._was_leader = False
         self._cdp_warning_logged = False
@@ -280,7 +279,6 @@ class UIWatcherThread(threading.Thread):
         self._last_notify_check_ts = 0.0
         self._window_update_seqs: dict[str, int] = {}
         self._update_worker: threading.Thread | None = None
-        self.restart_requested = False
         self._notifier = QuotaNotifier()
 
     def _detect_new_update_request(self, seq_map: dict[str, int]) -> bool:
@@ -308,14 +306,10 @@ class UIWatcherThread(threading.Thread):
 
     def _run_ui_triggered_update(self) -> None:
         """Executes the shared Python self-update core in response to a UI click signal."""
-        res = run_self_update(
+        run_self_update(
             lock=self.lock,
-            watch_only=self._watch_only,
             auto_reload=True,
         )
-        if self._watch_only and res.get("status") == "updated" and res.get("restart_daemon"):
-            self.restart_requested = True
-            self._stop_event.set()
 
     def stop(self) -> None:
         """Stops the watcher loop, waits briefly for an active update worker, and releases the lock."""

@@ -23,7 +23,6 @@ sys.dont_write_bytecode = True
 import argparse
 import json
 import signal
-import threading
 from typing import Any
 
 from src.discovery import diagnose_cdp_status, discover_cdp_page_targets, discover_language_servers
@@ -33,7 +32,7 @@ from src.mcp_stdio import configure_utf8_stdio, run_stdio_server
 from src.notifier import is_notification_backend_available, send_desktop_notification
 from src.quota_client import fetch_live_quota
 from src.scratch_cleaner import clean_scratch_cache
-from src.self_update import get_update_operation_status, respawn_watch_only_daemon
+from src.self_update import get_update_operation_status
 from src.ui_watcher import UIWatcherThread, collect_dom_report, inject_into_all_windows, probe_badge_status
 from src.update_check import get_update_state, update_notice_text
 from src.windows_setup import disable_cdp_windows, enable_cdp_windows, install_windows
@@ -131,9 +130,9 @@ def _run_cli_disable_cdp_windows() -> int:
     return 0 if res.get("ok") else 1
 
 
-def _run_cli_install_windows(enable_cdp: bool = True, install_startup: bool = False) -> int:
-    """Registers the MCP server in `mcp_config.json` and optionally configures CDP/startup on Windows."""
-    res = install_windows(enable_cdp=enable_cdp, install_startup=install_startup)
+def _run_cli_install_windows(enable_cdp: bool = True) -> int:
+    """Registers the MCP server in `mcp_config.json` and optionally configures CDP shortcuts on Windows."""
+    res = install_windows(enable_cdp=enable_cdp)
     sys.stdout.write(json.dumps(res, ensure_ascii=False, indent=2) + "\n")
     return 0 if res.get("ok") else 1
 
@@ -189,11 +188,6 @@ def main() -> int:
         help="With --install-windows: register mcp_config.json only without patching .lnk shortcuts.",
     )
     parser.add_argument(
-        "--with-startup",
-        action="store_true",
-        help="With --install-windows: also install the silent Windows login watcher (.vbs).",
-    )
-    parser.add_argument(
         "--dry-run",
         action="store_true",
         help="Report files and sizes to be cleaned without deleting anything.",
@@ -203,11 +197,6 @@ def main() -> int:
         type=float,
         default=0.0,
         help="Only clean scratch files older than this many hours (default: 0 = all).",
-    )
-    parser.add_argument(
-        "--watch-only",
-        action="store_true",
-        help="Run only the background UI/notification watcher without MCP stdio (for headless startup launchers).",
     )
     args = parser.parse_args()
 
@@ -233,42 +222,25 @@ def main() -> int:
         return _run_cli_disable_cdp_windows()
 
     if args.install_windows:
-        return _run_cli_install_windows(
-            enable_cdp=not args.skip_cdp,
-            install_startup=args.with_startup,
-        )
+        return _run_cli_install_windows(enable_cdp=not args.skip_cdp)
 
     # Default: MCP Stdio Server + Background UI Watcher with Leader Election
     leader_lock = LeaderLock()
-    watcher = UIWatcherThread(lock=leader_lock, watch_only=args.watch_only)
-    stop_event = threading.Event()
-    shutdown_by_signal = False
+    watcher = UIWatcherThread(lock=leader_lock)
 
     def _graceful_shutdown(signum: int, _frame: Any) -> None:
-        nonlocal shutdown_by_signal
         log.info(f"Signal received ({signum}), shutting down cleanly...")
-        shutdown_by_signal = True
-        stop_event.set()
         watcher.stop()
-        if not args.watch_only:
-            sys.exit(0)
+        sys.exit(0)
 
     signal.signal(signal.SIGINT, _graceful_shutdown)
     signal.signal(signal.SIGTERM, _graceful_shutdown)
 
     watcher.start()
     try:
-        if args.watch_only:
-            log.info("Running in --watch-only mode (no MCP stdio loop).")
-            while not stop_event.is_set() and watcher.is_alive():
-                stop_event.wait(timeout=1.0)
-        else:
-            run_stdio_server(lock=leader_lock)
+        run_stdio_server(lock=leader_lock)
     finally:
-        stop_event.set()
         watcher.stop()
-        if args.watch_only and not shutdown_by_signal and getattr(watcher, "restart_requested", False):
-            respawn_watch_only_daemon(lock=leader_lock)
 
     return 0
 

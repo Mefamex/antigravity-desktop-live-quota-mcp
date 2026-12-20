@@ -12,7 +12,7 @@
 - assets/                # README ve sosyal önizleme görselleri
 - docs/                  # Çalışma belgeleri: görevler, notlar, bu harita
     - archive/           # Eski kayıtlar (başlangıçta okunmaz)
-- scripts/               # Windows kurulum, CDP kısayolu ve başlangıç betikleri
+- scripts/               # Windows kurulum, CDP kısayolu ve yardımcı betikler
 - src/                   # Sunucu modülleri
     - ui/                # Rozet/kart JS kaynakları (js/*.js) ve payload birleştirici
     - update/            # Git, ZIP, kilit/durum ve reload alt modülleri

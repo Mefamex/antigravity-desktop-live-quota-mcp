@@ -3,8 +3,7 @@
 # optionally enables CDP on Antigravity Desktop shortcuts, and triggers a badge check.
 
 param(
-    [switch]$SkipCdp,
-    [switch]$WithStartup
+    [switch]$SkipCdp
 )
 
 $ErrorActionPreference = "Stop"
@@ -42,7 +41,6 @@ if (-not $pythonExe) {
 
 $cliArgs = @("-B", $mainPy, "--install-windows")
 if ($SkipCdp) { $cliArgs += "--skip-cdp" }
-if ($WithStartup) { $cliArgs += "--with-startup" }
 
 & $pythonExe @cliArgs
 $rc = $LASTEXITCODE

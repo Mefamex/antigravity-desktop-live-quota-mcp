@@ -4,6 +4,14 @@
 
 ---
 
+### [2026-12-20 14:58] - 49. v1.10.4 Saf MCP Yaşam Döngüsü: Windows Startup `.vbs` ve `--watch-only` Kaldırıldı
+- **Bağımsız arka plan başlatıcısı kaldırıldı (`scripts/install-windows-startup.cmd`, `scripts/install.ps1`, `main.py`, `src/ui_watcher.py`, `src/self_update.py`, `src/update/`):** Eski Windows login `.vbs` başlatıcısı (`-WithStartup`, `--with-startup`) ve `--watch-only` / `respawn_watch_only_daemon()` kodu tamamen kaldırıldı; sunucu artık tüm platformlarda yalnızca host (Antigravity Desktop) tarafından başlatılıp kapatılan standart bir MCP stdio süreci olarak çalışır.
+- **Eski kurulumlar için güvenli temizlik & uyarı (`src/windows_setup.py`, `src/update/reload.py`):** Ortak `detect_legacy_windows_startup_vbs()` (`os.lstat` + `OSError` korumalı) ve `remove_legacy_windows_startup_vbs()` (symlink reddi, `FileNotFoundError` TOCTOU koruması) eklendi; `--install-windows` eski `.vbs` dosyasını otomatik temizler, `update_server` ise diskte varsa kullanıcıyı uyarır.
+- **Belgeler & sürüm (`v1.10.4`):** `README.md`, `README.tr.md`, `SECURITY.md`, `AGENTS.md`, `docs/NOTES.md` ve `docs/STRUCTURE.md` altına geçiş/kaldırma notu ve PowerShell temizleme komutu eklendi; tüm sürüm dosyaları `1.10.4`'e senkronize edildi.
+- **Doğrulama:** Bağımsız Pro kod incelemesi bulguları giderildi; `make verify` (`128` birim testi + `8/8` entegrasyon) ve `verify_all.py --strict-cdp` -> `ALL_OK`.
+
+---
+
 ### [2026-12-20 14:23] - 48. Antigravity 2.42.0 Rutin Kontrolü ve `Gemini Helium` / `XHigh` Model Algılama (Issue #23, PR #24)
 - **Model & efor soneki desteği (`src/ui/js/03_quota.js`, PR #24):** Antigravity Desktop `2.42.0` ile gelen `Gemini Helium` modeli `fallbackBtnRe` ve Gemini anahtar kelime yedeğine, `XHigh` efor seviyesi ise `normalizeModelLabel()` sonek temizleme regex'lerine eklendi.
 - **Testler (`tests/test_v241_enhancements.py`):** Boş grup açıklaması altında hem `aria-label` (`Helium (XHigh)`) hem buton-tarama yedeği (`Helium XHigh`) için `test_helium_and_xhigh_active_model_detection` eklendi.
@@ -150,17 +158,3 @@
   - `QuotaNotifier` içine `exhausted_notified` takibi eklendi: `0%` olan havuz için tek seferlik `🛑 AI Quota Exhausted` bildirimi gönderilip kota `> 0%` olana kadar susturuluyor; aynı grupta `weekly=0` iken `5h=0` için çift bildirim atılmıyor.
 - **Testler (`tests/test_windows_and_v234.py`):** A1–A8 (Node.js headless DOM) ve B1–B5 (Python `QuotaNotifier`) senaryo testleri eklendi.
 - **Sürüm & Dokümantasyon (`v1.6.0`):** `v1.6.0` sürümü yayınlandı; `README.md`, `README.tr.md`, `NOTES.md`, `SECURITY.md`, `config.py`, `pyproject.toml`, `.codex-plugin/plugin.json` ve `tests/verify_all.py` tam senkronize edildi (`AGY_TARGET_BAR_SELECTOR`, `0 < pct <= 15` eşiği ve yeni UX özellikleri dahil).
-
----
-
-### [2026-12-02 23:51] - 34. Şeffaf CDP Onay Akışı ve Geri Alma (`disable-cdp`)
-- **Etkileşimli Kurulum, Otomatik `mcp_config.json` Senkronu & Güvenli Non-Interactive Varsayılan (`install.sh`):**
-  - `install.sh` kurulum sırasında yerel `127.0.0.1` CDP dengesini ve gerçekçi yerel tehdit modeli bağlamını açıklayan bilgilendirme notu gösterir ve etkileşimli terminalde `[Y/n]` onayı sorar (Enter = canlı rozet dahil kurulum, `n` = sadece MCP + masaüstü bildirimleri).
-  - Etkileşimsiz (non-interactive) kabuklarda sessizce CDP açılmaz; otomasyon için `--with-cdp` ve `--no-cdp` (`--no-cdp-launcher` alias) bayrakları eklendi.
-  - `--disable-cdp` bayrağı ve `Makefile`'a `make disable-cdp` hedefi eklendi (MCP kaydına dokunmadan yalnızca marker'lı `.desktop` ve `~/.local/bin/antigravity` wrapper'ını temizler, varsa `.bak` yedeğini geri yükler).
-  - `sync_mcp_ui_injection()` ile CDP kapatıldığında (`n`, `--no-cdp`, `--disable-cdp`, non-interactive) `mcp_config.json` içine `AGY_UI_INJECTION_ENABLED=false` otomatik yazılır (mevcut kullanıcı env değişkenleri korunur); `--with-cdp` / `make enable-cdp` çalıştırıldığında geri açılır.
-- **Aktif Oturum Koruması (`src/mcp_stdio.py`):**
-  - `clean_scratch_cache` MCP aracında `older_than_hours` varsayılanı `0` → `24` saate çıkarılarak aktif oturumların ara çıktılarının kazara silinmesi önlendi.
-- **Windows CDP Geri Alma (`scripts/disable-cdp.ps1`, `scripts/enable-cdp.ps1`, `src/windows_setup.py`, `main.py`):**
-  - Windows `.lnk` kısayollarındaki `--remote-debugging-port` bayrağını yanındaki diğer bayraklara dokunmadan (`(?:=\S+|\s+\d+)?`, `$scArgs`) temizleyen `scripts/disable-cdp.ps1` ve `python -B main.py --disable-cdp-windows` eklendi.
-- **Dokümantasyon & Testler:** `README.md`, `README.tr.md`, `SECURITY.md` güncellendi; izole `HOME` üzerinde `install.sh` (`--with-cdp`, `--no-cdp`, `--disable-cdp`, non-interactive) ve `disable_cdp_windows` testleri eklendi.

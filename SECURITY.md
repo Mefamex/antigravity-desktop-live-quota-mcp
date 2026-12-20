@@ -36,7 +36,7 @@ On explicit user action (clicking **Click to Update** in the hover card or askin
 - **Git checkouts (`.git` present):** runs a guarded `git fetch origin main` + `git merge --ff-only FETCH_HEAD`. It refuses, changing nothing, if not on `main`, if tracked files have local edits, or if local commits have diverged from `origin/main`.
 - **Non-Git (ZIP) installations:** downloads the official GitHub release zipball strictly over HTTPS (port 443, no userinfo) from allowlisted hosts (`api.github.com`, `github.com`, `codeload.github.com`) scoped to this repository, with redirect validation, 25 MiB compressed / 50 MiB extracted / 2000-entry caps, Zip-Slip and symlink rejection, POSIX executable-bit preservation, atomic file-by-file `os.replace`, and automatic rollback on failure.
 
-Updates never close or restart Antigravity Desktop; they refresh the injected UI badge (and respawn only our own `--watch-only` daemon when applicable).
+Updates never close or restart Antigravity Desktop; they refresh the injected UI badge immediately, and the host-managed MCP stdio process loads the new Python code on the next Antigravity Desktop restart.
 
 ## Local Filesystem Safety
 
@@ -53,3 +53,7 @@ If you discover a security vulnerability in this project, please report it respo
 3. **Response:** You will receive an acknowledgment within 48 hours.
 
 Please do not open public issues for security vulnerabilities until a patch is released.
+
+---
+
+> **Deprecation Note (`v1.10.4`):** The legacy Windows Startup `.vbs` launcher (`scripts/install-windows-startup.cmd`, `-WithStartup`, `--watch-only`) has been removed so no standalone background `pythonw.exe` process persists outside Antigravity Desktop. If you installed it previously, delete `%APPDATA%\Microsoft\Windows\Start Menu\Programs\Startup\antigravity-live-quota-mcp.vbs` (or re-run `.\scripts\install.ps1`) and stop any lingering `pythonw.exe` watcher process.

@@ -102,6 +102,10 @@
    - *Denenen:* 513px genişliğinde, model isimlerini uzun yazan ve sağa yaslanan rozet.
    - *Neden Elendi:* Pencerenin arama kutusu ve pencere kontrolleriyle çakıştı. Sola yaslandı, isimler kısaltıldı (`⚡G:`, `Ar:`, `C:`), dinamik geri sayım eklendi ve genişlik ~400px'e çekildi.
 
+5. **Bağımsız Windows Startup `.vbs` ve `--watch-only` Arka Plan Süreci (`v1.10.4`'te kaldırıldı):**
+   - *Denenen:* Windows oturum açılışında `pythonw.exe -B main.py --watch-only` başlatan `scripts/install-windows-startup.cmd` / `-WithStartup` `.vbs` başlatıcısı.
+   - *Neden Elendi:* Standart bir stdio MCP sunucusunun yaşam döngüsü yalnızca host (Antigravity Desktop) tarafından yönetilmelidir. Bağımsız `pythonw.exe` süreci Antigravity kapatıldığında dahi RAM'de kalıp `LeaderLock`'ı tuttuğu için güncelleme sonrası eski kodun yeni açılan pencerelere tekrar enjekte edilmesine yol açtı ve kurulum ajanlarının kafasını karıştırdı. Tamamen kaldırıldı; `--install-windows` eski `.vbs` dosyasını otomatik siler, `update_server` ise diskte varsa uyarır.
+
 ---
 
 ## 3. Doğrulanmış Sistem Sınırları ve Eşikler (Verified Constraints)

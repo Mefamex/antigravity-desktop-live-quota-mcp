@@ -22,7 +22,7 @@ Google Antigravity Desktop hides your Gemini, Claude and GPT quotas behind menus
 | **Updated**  | 2026-12-20                                                   |
 | **Stack**    | Python 3.10–3.15, pure standard library (zero dependencies)  |
 | **Platform** | Linux (Arch, Ubuntu, Wayland/X11) & Windows 11               |
-| **Status**   | 🧪 Active / Beta (v1.10.3 - Linux & Windows 11)              |
+| **Status**   | 🧪 Active / Beta (v1.10.4 - Linux & Windows 11)              |
 
 <p align="center">
   <img src="assets/preview.png" alt="Live quota badge in the Antigravity Desktop title bar (full tier)" width="100%"><br>
@@ -134,7 +134,7 @@ make install
 ```powershell
 # One-command install (registers mcp_config.json, enables CDP shortcuts, and triggers badge injection):
 .\scripts\install.ps1
-# Or via Python CLI directly (supports --skip-cdp and --with-startup):
+# Or via Python CLI directly (supports --skip-cdp):
 python -B main.py --install-windows
 
 # Fully close and reopen Antigravity Desktop, then verify:
@@ -143,7 +143,6 @@ python -B main.py --inject
 # To undo the shortcut CDP flag later while keeping MCP tools:
 python -B main.py --disable-cdp-windows
 ```
-To start it automatically in the background (runs `pythonw.exe -B main.py --watch-only`), pass `-WithStartup` to `.\scripts\install.ps1` or run `scripts\install-windows-startup.cmd`.
 
 ### 3. Manual setup (alternative)
 Add this entry to the `"mcpServers"` block in `~/.gemini/config/mcp_config.json`:
@@ -167,7 +166,7 @@ The server checks GitHub once a day for a new release (never downloads or modifi
 Both **Click to Update** and the `update_server` MCP tool share the same guarded Python update core (`src/self_update.py`):
 - **Git checkouts:** runs a safe `git fetch origin main` + `git merge --ff-only` (refuses without changing anything if not on `main`, if tracked files have local edits, or if history has diverged).
 - **Non-Git (ZIP) installations:** downloads the official GitHub release archive over HTTPS with strict host/redirect/size/Zip-Slip checks, atomic file replacement, POSIX `+x` preservation, and automatic rollback on failure.
-- **No app restart forced:** refreshes the live UI badge immediately (and restarts only our own `--watch-only` daemon if running). In MCP stdio mode, restart Antigravity Desktop when convenient so the MCP server process loads the new Python code.
+- **No app restart forced:** refreshes the live UI badge immediately. Restart Antigravity Desktop when convenient so the host-managed MCP server process loads the new Python code.
 
 Manual alternative: `git pull` in the repo folder. Turn off update checks with `AGY_UPDATE_CHECK=false`.
 
@@ -260,3 +259,11 @@ Released under the **MIT License** - see [`LICENSE`](./LICENSE).
 Issues and pull requests are welcome. If this saves you a few clicks, a ⭐ helps others find it.
 
 © 2026 [Mefamex](https://www.mefamex.com)
+
+---
+
+> **Migration note (`v1.10.4` — Legacy Windows Startup launcher removed):** The old standalone Windows login watcher (`scripts/install-windows-startup.cmd`, `-WithStartup`, `--with-startup`, and `--watch-only`) has been removed so the server runs strictly as a standard host-managed MCP stdio process (started and stopped automatically by Antigravity Desktop, with no lingering background `pythonw.exe` holding stale code). If you previously installed it on Windows, re-run `.\scripts\install.ps1` (which automatically deletes the old `.vbs`) or remove it manually in PowerShell and stop any lingering `pythonw.exe` process:
+> ```powershell
+> Remove-Item "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\Startup\antigravity-live-quota-mcp.vbs" -ErrorAction SilentlyContinue
+> Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -like '*main.py*--watch-only*' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force }
+> ```
