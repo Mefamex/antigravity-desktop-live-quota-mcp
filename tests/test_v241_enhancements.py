@@ -855,6 +855,86 @@ setImmediate(async () => {{
         out = self._run_node(script)
         self.assertEqual(out["parents"], ["side", "side", "side", "side"])
 
+    def test_helium_and_xhigh_active_model_detection(self) -> None:
+        payload = build_injection_js()
+        script = f"""
+const elementsById = new Map();
+const titleBar = {{
+  children: [],
+  appendChild(el) {{ el.parentElement = this; this.children.push(el); if (el.id) elementsById.set(el.id, el); }},
+  insertBefore(el) {{ el.parentElement = this; this.children.push(el); if (el.id) elementsById.set(el.id, el); }},
+  querySelector() {{ return null; }},
+  getBoundingClientRect() {{ return {{ left: 0, top: 4, right: 1200, bottom: 46, width: 1200, height: 42 }}; }}
+}};
+let modelBtnMode = 'aria';
+const ariaBtn = {{
+  getAttribute(k) {{ return k === 'aria-label' ? 'Select model, current: Helium (XHigh). Applies to /btw' : null; }},
+  innerText: ''
+}};
+const fallbackBtn = {{ innerText: 'Helium XHigh' }};
+global.window = {{
+  innerWidth: 1400, innerHeight: 900,
+  __APP_CONFIG__: {{ csrfToken: 'tok' }},
+  addEventListener() {{}}, removeEventListener() {{}}
+}};
+global.document = {{
+  head: {{ appendChild() {{}} }},
+  body: {{ appendChild(el) {{ if (el.id) elementsById.set(el.id, el); }} }},
+  getElementById: (id) => elementsById.get(id) || null,
+  createElement: (tag) => ({{
+    tagName: tag.toUpperCase(), id: '', style: {{}}, innerHTML: '', tabIndex: 0,
+    setAttribute() {{}}, getAttribute() {{ return null; }},
+    remove() {{ if (this.id) elementsById.delete(this.id); }},
+    getBoundingClientRect() {{ return {{ left: 100, top: 10, right: 320, bottom: 32, width: 220, height: 22 }}; }}
+  }}),
+  querySelector: (sel) => {{
+    if (sel === '[class*="@container/titlebar"]') return titleBar;
+    if (sel.includes('model-selector-trigger')) return modelBtnMode === 'aria' ? ariaBtn : null;
+    return null;
+  }},
+  querySelectorAll: (sel) => {{
+    if (sel === '[class*="@container/titlebar"]') return [titleBar];
+    if (sel === 'button') return modelBtnMode === 'fallback' ? [fallbackBtn] : [];
+    return [];
+  }},
+  addEventListener() {{}}, removeEventListener() {{}}
+}};
+global.MutationObserver = class {{ observe() {{}} disconnect() {{}} }};
+global.ResizeObserver = class {{ observe() {{}} disconnect() {{}} }};
+global.requestAnimationFrame = (fn) => {{ fn(); return 1; }};
+global.setInterval = () => 1;
+global.clearInterval = () => {{}};
+global.setTimeout = () => 1;
+global.clearTimeout = () => {{}};
+global.fetch = async () => ({{
+  ok: true,
+  status: 200,
+  json: async () => ({{
+    response: {{
+      groups: [
+        {{ displayName: 'Gemini Models', description: '', buckets: [{{ window: 'weekly', remainingFraction: 0.9 }}] }},
+        {{ displayName: 'Claude and GPT models', description: '', buckets: [{{ window: 'weekly', remainingFraction: 0.8 }}] }}
+      ]
+    }}
+  }})
+}});
+{payload};
+setImmediate(async () => {{
+  await new Promise((r) => setImmediate(r));
+  await new Promise((r) => setImmediate(r));
+  const ariaGroup = global.window.__AGY_QUOTA_STATE__.activeGroup;
+  modelBtnMode = 'fallback';
+  {payload};
+  await new Promise((r) => setImmediate(r));
+  await new Promise((r) => setImmediate(r));
+  const fallbackGroup = global.window.__AGY_QUOTA_STATE__.activeGroup;
+  console.log(JSON.stringify({{ ariaGroup, fallbackGroup }}));
+}});
+"""
+        out = self._run_node(script)
+        self.assertEqual(out["ariaGroup"], "gemini")
+        self.assertEqual(out["fallbackGroup"], "gemini")
+
 
 if __name__ == "__main__":
     unittest.main()
