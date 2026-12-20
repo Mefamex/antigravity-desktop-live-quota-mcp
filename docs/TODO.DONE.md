@@ -4,6 +4,13 @@
 
 ---
 
+### [2026-12-20 14:23] - 48. Antigravity 2.42.0 Rutin Kontrolü ve `Gemini Helium` / `XHigh` Model Algılama (Issue #23, PR #24)
+- **Model & efor soneki desteği (`src/ui/js/03_quota.js`, PR #24):** Antigravity Desktop `2.42.0` ile gelen `Gemini Helium` modeli `fallbackBtnRe` ve Gemini anahtar kelime yedeğine, `XHigh` efor seviyesi ise `normalizeModelLabel()` sonek temizleme regex'lerine eklendi.
+- **Testler (`tests/test_v241_enhancements.py`):** Boş grup açıklaması altında hem `aria-label` (`Helium (XHigh)`) hem buton-tarama yedeği (`Helium XHigh`) için `test_helium_and_xhigh_active_model_detection` eklendi.
+- **Rutin kontrol & doğrulama:** Antigravity `2.42.0` ikilisindeki RPC/proto sembolleri, DOM başlık barı (`@container/titlebar`), sürüm senkronu ve markdown bağlantıları doğrulandı; `make verify` (`128` birim testi + `8/8` entegrasyon) ve `verify_all.py --strict-cdp` -> `ALL_OK`. Yalnızca kenar durum düzeltmesi olduğu için yeni release (`v1.10.4`) bir sonraki anlamlı değişiklikle birleştirilmek üzere bekletildi.
+
+---
+
 ### [2026-12-19 20:06] - 47. v1.10.3 Split-Pane Ping-Pong, Yerleşik Tarayıcı Kart Kırpılması ve CDP Hedef Filtresi Düzeltmeleri
 - **Split-pane osilasyon (ping-pong) düzeltmesi (`src/ui/js/04_layout.js`, `src/ui/js/05_badge_lifecycle.js`):** Sağda yerleşik tarayıcı veya belge açıkken badge'in `side-panel-drag-spacer`'ı daraltıp sol ↔ sağ zıplaması çözüldü (`effectiveSpacerWidth` artık badge genişliği + margin + flex/grid `gap` değerini hesaba katarak badge'in varlığından bağımsız ölçülür, `16px` histerezis uygulanır ve `syncBadgeMarginRight` ile spacer yanında `marginRight: "4px"` korunur).
 - **Çoklu sohbet penceresinde en geniş başlık barı seçimi (`src/ui/js/04_layout.js`):** `queryWidestBar()` eklendi; yan yana 2+ sohbet penceresi açıkken `isVisibleHeaderRect` ile görünür ve en geniş `@container/titlebar` (`+16px` histerezis) seçilir, ekran dışı veya `0` genişlikli adaylar elenir. Özel `AGY_TARGET_BAR_SELECTOR` ilk DOM eşleşmesini korur.
@@ -157,12 +164,3 @@
 - **Windows CDP Geri Alma (`scripts/disable-cdp.ps1`, `scripts/enable-cdp.ps1`, `src/windows_setup.py`, `main.py`):**
   - Windows `.lnk` kısayollarındaki `--remote-debugging-port` bayrağını yanındaki diğer bayraklara dokunmadan (`(?:=\S+|\s+\d+)?`, `$scArgs`) temizleyen `scripts/disable-cdp.ps1` ve `python -B main.py --disable-cdp-windows` eklendi.
 - **Dokümantasyon & Testler:** `README.md`, `README.tr.md`, `SECURITY.md` güncellendi; izole `HOME` üzerinde `install.sh` (`--with-cdp`, `--no-cdp`, `--disable-cdp`, non-interactive) ve `disable_cdp_windows` testleri eklendi.
-
----
-
-### [2026-12-02 23:25] - 33. v1.5.0 Sonrası Öz-İnceleme Düzeltmeleri
-- **MCP Hata Semantiği (`src/mcp_stdio.py`):** MCP 2025-11-25 (SEP-1303) gereği argüman doğrulama hataları artık JSON-RPC `-32602` yerine `isError: true` tool sonucu olarak dönüyor (model hatayı görüp düzeltebilir); bilinmeyen tool adı ise `-32602` protokol hatası. Boolean argümanlar sıkı tip kontrollü (`"false"`/`""`/`0` gibi boolean dışı değerler artık sessizce `bool()` ile dönüştürülemiyor), şemada olmayan argümanlar reddediliyor, `older_than_hours` için `NaN`/`inf`/`bool` engellendi.
-- **Rate-Limit Doğruluğu (`src/quota_client.py`, `src/ui_payload.py`):** `force_refresh` bekleme slotu karar anında atomik olarak ayrılıyor (eşzamanlı çağrı yarışı kapandı); hem Python hem rozet tıklamasında başarısız istekler de bekleme süresine tabi.
-- **DOM Fallback (`src/ui_payload.py`):** Yüksekliği `0` olan (gizli) yedek başlık elemanları artık reddediliyor; `build_check_badge_js` da `json.dumps` kullanıyor.
-- **Windows Bildirimi (`src/notifier.py`):** PowerShell betiği `-Command` yerine `-EncodedCommand` (Base64 UTF-16LE) ile geçiriliyor (komut satırı tırnak sorunları ortadan kalktı); stderr çözümlemesi `errors="replace"`.
-- **Testler:** 4 yeni regresyon testi (Node.js headless DOM davranış testi dahil) → toplam 30 birim testi + `verify_all.py --strict-cdp` ALL_OK.

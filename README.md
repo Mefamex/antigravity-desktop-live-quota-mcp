@@ -19,7 +19,7 @@ Google Antigravity Desktop hides your Gemini, Claude and GPT quotas behind menus
 | **Website**  | [https://www.mefamex.com](https://www.mefamex.com)           |
 | **License**  | MIT                                                          |
 | **Created**  | 2026-11-07                                                   |
-| **Updated**  | 2026-12-19                                                   |
+| **Updated**  | 2026-12-20                                                   |
 | **Stack**    | Python 3.10–3.15, pure standard library (zero dependencies)  |
 | **Platform** | Linux (Arch, Ubuntu, Wayland/X11) & Windows 11               |
 | **Status**   | 🧪 Active / Beta (v1.10.3 - Linux & Windows 11)              |
