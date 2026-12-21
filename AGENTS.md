@@ -52,7 +52,7 @@ If you are an AI agent **installing, configuring, testing, or using** this proje
 | `src/windows_setup.py` | Windows 11 one-command installer (`--install-windows`), MCP config & CDP shortcut helper |
 | `install.sh` | Linux one-command installer, CDP opt-in/opt-out (`--with-cdp`, `--no-cdp`, `--disable-cdp`) |
 | `scripts/install.ps1` | Windows 11 one-command installer (`-SkipCdp`) |
-| `tests/test_*.py` | Unit test suite (UI/CDP, update, Windows ergonomics, security hardening) |
+| `tests/test_*.py` | Unit test suite (UI/CDP, update, Windows ergonomics, security hardening, repo integrity) |
 | `tests/verify_all.py` | 8-stage end-to-end verification suite |
 
 ### Verification Commands

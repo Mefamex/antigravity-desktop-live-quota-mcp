@@ -4,6 +4,14 @@
 
 ---
 
+### [2026-12-21 23:38] - 50. Repo Bütünlük Testleri, 2.42.0 Model Regresyonları ve Markdown Denetimi
+- **Repo bütünlük birim testleri (`tests/test_repo_integrity.py`):** `config.SERVER_VERSION` değerinin `pyproject.toml`, `.codex-plugin/plugin.json`, `SECURITY.md`, `README.md`, `README.tr.md` ve `tests/verify_all.py` ile senkron olduğunu; izlenen tüm Markdown dosyalarındaki yerel dosya/görsel bağlantıları ile iç `#anchor` başlık referanslarının kırık olmadığını ve `README.md` / `README.tr.md` yerel görsel sırasının birebir eşleştiğini CI üzerinde otomatik doğrulayan 3 test eklendi.
+- **2.42.0 model algılama regresyon testi (`tests/test_v241_enhancements.py`):** `Gemini Hydrogen (High)`, `Orchestrator (Neon)`, `Orchestrator (Carbon)`, `Claude Opus 5.5 (XHigh)`, `Claude Sonnet 5.5` ve `Hydrogen XHigh` için `detectActiveModelGroup` Node.js regresyon testi eklendi.
+- **Dokümantasyon & arşivleme (`docs/TODO.DONE.md`, `docs/archive/todo.done/2026-12.md`, `AGENTS.md`):** Tüm `.md` dosyaları link/anchor/görsel paritesi açısından doğrulandı (`0` kırık bağlantı); 35. kayıt `2026-12` arşivine taşındı.
+- **Doğrulama:** `make verify` (`132` birim testi + `8/8` entegrasyon) ve `verify_all.py --strict-cdp` -> `ALL_OK`.
+
+---
+
 ### [2026-12-20 14:58] - 49. v1.10.4 Saf MCP Yaşam Döngüsü: Windows Startup `.vbs` ve `--watch-only` Kaldırıldı
 - **Bağımsız arka plan başlatıcısı kaldırıldı (`scripts/install-windows-startup.cmd`, `scripts/install.ps1`, `main.py`, `src/ui_watcher.py`, `src/self_update.py`, `src/update/`):** Eski Windows login `.vbs` başlatıcısı (`-WithStartup`, `--with-startup`) ve `--watch-only` / `respawn_watch_only_daemon()` kodu tamamen kaldırıldı; sunucu artık tüm platformlarda yalnızca host (Antigravity Desktop) tarafından başlatılıp kapatılan standart bir MCP stdio süreci olarak çalışır.
 - **Eski kurulumlar için güvenli temizlik & uyarı (`src/windows_setup.py`, `src/update/reload.py`):** Ortak `detect_legacy_windows_startup_vbs()` (`os.lstat` + `OSError` korumalı) ve `remove_legacy_windows_startup_vbs()` (symlink reddi, `FileNotFoundError` TOCTOU koruması) eklendi; `--install-windows` eski `.vbs` dosyasını otomatik temizler, `update_server` ise diskte varsa kullanıcıyı uyarır.
@@ -147,14 +155,3 @@
 - **Windows Testlerde `WinError 206` Düzeltmesi (`tests/test_windows_and_v234.py`, `tests/verify_all.py`):** Tüm headless Node.js testleri uzun JS payload'ını komut satırı argümanı (`node -e ...`) yerine UTF-8 `stdin` (`node -`) üzerinden iletecek şekilde güncellendi.
 - **Windows Zorunlu Kilit (`msvcrt.locking`) PID Okuma Düzeltmesi (`src/lock.py`, `tests/verify_all.py`):** `LeaderLock`, kilitli `lock_path` yanında kilitsiz `.pid` sidecar dosyası (`self.pid_path`) yazar ve `read_holder_pid()` Windows'ta `WinError 33` (`PermissionError`) alındığında `.pid` dosyasına düşer; `verify_all.py` UTF-8 subprocess/konsol ve bekleme döngüleriyle sağlamlaştırıldı.
 - **Doğrulama:** `make verify` (36/36 birim testi + 8/8 entegrasyon aşaması) ve `--strict-cdp` -> `ALL_OK` (`v1.6.1`).
-
----
-
-### [2026-12-03 00:11] - 35. Tükenen Kota UX İyileştirmesi (Aktif Grup Odaklı Pulse, Soluk/Kompakt Gösterim ve Tek Seferlik Bildirim)
-- **Aktif Grup Odaklı Pulse & Sakin Tükenme Gösterimi (`src/ui_payload.py`):**
-  - Kritik yanıp sönme (pulse) efekti artık yalnızca aktif seçili model grubunun (veya aktif grup belirsizse haftalık `0%` olmamış grupların) `0 < pct <= PULSE_THRESHOLD` (bitmek üzere) kotaları için tetikleniyor; pasif veya `0%` olmuş gruplar barı günlerce yanıp söndürmüyor.
-  - Haftalık kotası `0%` olan gruplar (ör. Claude/GPT) soluk (`opacity: 0.45`) ve kompakt (yalnızca haftalık sıfırlanma süresi, anlamsız `5h` gizli) görünüyor; aktif seçili model `0%` ise yanıp sönme yerine sabit kırmızı kenarlık gösteriliyor.
-- **Tek Seferlik Tükenme Bildirimi (`src/notifier.py`):**
-  - `QuotaNotifier` içine `exhausted_notified` takibi eklendi: `0%` olan havuz için tek seferlik `🛑 AI Quota Exhausted` bildirimi gönderilip kota `> 0%` olana kadar susturuluyor; aynı grupta `weekly=0` iken `5h=0` için çift bildirim atılmıyor.
-- **Testler (`tests/test_windows_and_v234.py`):** A1–A8 (Node.js headless DOM) ve B1–B5 (Python `QuotaNotifier`) senaryo testleri eklendi.
-- **Sürüm & Dokümantasyon (`v1.6.0`):** `v1.6.0` sürümü yayınlandı; `README.md`, `README.tr.md`, `NOTES.md`, `SECURITY.md`, `config.py`, `pyproject.toml`, `.codex-plugin/plugin.json` ve `tests/verify_all.py` tam senkronize edildi (`AGY_TARGET_BAR_SELECTOR`, `0 < pct <= 15` eşiği ve yeni UX özellikleri dahil).

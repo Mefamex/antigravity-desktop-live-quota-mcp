@@ -935,6 +935,109 @@ setImmediate(async () => {{
         self.assertEqual(out["ariaGroup"], "gemini")
         self.assertEqual(out["fallbackGroup"], "gemini")
 
+    def test_v242_models_active_group_detection(self) -> None:
+        payload = build_injection_js()
+        script = f"""
+const elementsById = new Map();
+const titleBar = {{
+  children: [],
+  appendChild(el) {{ el.parentElement = this; this.children.push(el); if (el.id) elementsById.set(el.id, el); }},
+  insertBefore(el) {{ el.parentElement = this; this.children.push(el); if (el.id) elementsById.set(el.id, el); }},
+  querySelector() {{ return null; }},
+  getBoundingClientRect() {{ return {{ left: 0, top: 4, right: 1200, bottom: 46, width: 1200, height: 42 }}; }}
+}};
+let currentMode = 'aria';
+let currentLabel = '';
+const ariaBtn = {{
+  getAttribute(k) {{ return k === 'aria-label' ? currentLabel : null; }},
+  innerText: ''
+}};
+const fallbackBtn = {{
+  get innerText() {{ return currentLabel; }}
+}};
+global.window = {{
+  innerWidth: 1400, innerHeight: 900,
+  __APP_CONFIG__: {{ csrfToken: 'tok' }},
+  addEventListener() {{}}, removeEventListener() {{}}
+}};
+global.document = {{
+  head: {{ appendChild() {{}} }},
+  body: {{ appendChild(el) {{ if (el.id) elementsById.set(el.id, el); }} }},
+  getElementById: (id) => elementsById.get(id) || null,
+  createElement: (tag) => ({{
+    tagName: tag.toUpperCase(), id: '', style: {{}}, innerHTML: '', tabIndex: 0,
+    setAttribute() {{}}, getAttribute() {{ return null; }},
+    remove() {{ if (this.id) elementsById.delete(this.id); }},
+    getBoundingClientRect() {{ return {{ left: 100, top: 10, right: 320, bottom: 32, width: 220, height: 22 }}; }}
+  }}),
+  querySelector: (sel) => {{
+    if (sel === '[class*="@container/titlebar"]') return titleBar;
+    if (sel.includes('model-selector-trigger')) return currentMode === 'aria' ? ariaBtn : null;
+    return null;
+  }},
+  querySelectorAll: (sel) => {{
+    if (sel === '[class*="@container/titlebar"]') return [titleBar];
+    if (sel === 'button') return currentMode === 'fallback' ? [fallbackBtn] : [];
+    return [];
+  }},
+  addEventListener() {{}}, removeEventListener() {{}}
+}};
+global.MutationObserver = class {{ observe() {{}} disconnect() {{}} }};
+global.ResizeObserver = class {{ observe() {{}} disconnect() {{}} }};
+global.requestAnimationFrame = (fn) => {{ fn(); return 1; }};
+global.cancelAnimationFrame = () => {{}};
+global.setInterval = () => 1;
+global.clearInterval = () => {{}};
+global.setTimeout = () => 1;
+global.clearTimeout = () => {{}};
+global.fetch = async () => ({{
+  ok: true,
+  status: 200,
+  json: async () => ({{
+    response: {{
+      groups: [
+        {{ displayName: 'Gemini Models', description: '', buckets: [{{ window: 'weekly', remainingFraction: 0.9 }}] }},
+        {{ displayName: 'Claude and GPT models', description: '', buckets: [{{ window: 'weekly', remainingFraction: 0.8 }}] }}
+      ]
+    }}
+  }})
+}});
+
+function runPayload() {{
+  {payload};
+}}
+
+const cases = [
+  ['aria', 'Select model, current: Gemini Hydrogen (High). Applies to /btw'],
+  ['aria', 'Select model, current: Orchestrator (Neon). Applies to /btw'],
+  ['aria', 'Select model, current: Orchestrator (Carbon)'],
+  ['aria', 'Select model, current: Claude Opus 5.5 (XHigh). Applies to /btw'],
+  ['fallback', 'Claude Sonnet 5.5'],
+  ['fallback', 'Hydrogen XHigh']
+];
+
+(async () => {{
+  const results = [];
+  for (const [mode, label] of cases) {{
+    currentMode = mode;
+    currentLabel = label;
+    runPayload();
+    await new Promise((r) => setImmediate(r));
+    await new Promise((r) => setImmediate(r));
+    results.push(global.window.__AGY_QUOTA_STATE__.activeGroup);
+  }}
+  console.log(JSON.stringify({{ results }}));
+}})().catch((err) => {{
+  console.error(err);
+  process.exit(1);
+}});
+"""
+        out = self._run_node(script)
+        self.assertEqual(
+            out["results"],
+            ["gemini", "gemini", "gemini", "claude", "claude", "gemini"],
+        )
+
 
 if __name__ == "__main__":
     unittest.main()
