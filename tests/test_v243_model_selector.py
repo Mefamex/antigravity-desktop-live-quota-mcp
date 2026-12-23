@@ -260,6 +260,56 @@ const cases = {cases_json};
             ["gemini", "claude", "argon", "claude", "argon", "gemini"],
         )
 
+    def test_trailing_sentence_and_prefix_isolation_regressions(self) -> None:
+        cases = [
+            # Trailing sentence containing a colon + keyword must be stripped BEFORE lastColon slicing:
+            {
+                "ariaLabel": "Select model, current: UnknownModel (Extra High). Note: Pro tip",
+                "innerText": "",
+            },
+            # Localized labels with trailing ASCII or CJK sentence containing a second colon:
+            {
+                "ariaLabel": "Model seç, mevcut: Quartz (Extra High). Not: /btw",
+                "innerText": "",
+            },
+            {
+                "ariaLabel": "モデルを選択、現在：Quartz (Extra High)。補足：/btw",
+                "innerText": "",
+            },
+            # Prefix containing a model keyword ('Pro') must NOT override innerText when afterColon is unrecognized:
+            {
+                "ariaLabel": "Pro model seç, mevcut: Bilinmeyen",
+                "innerText": "Claude Sonnet 5.5",
+            },
+            # Standard English label still matches cleanly via afterColon:
+            {
+                "ariaLabel": "Select model, current: Gemini Neon (Extra)",
+                "innerText": "",
+            },
+            # Non-string aria-label mock return must not throw on .lastIndexOf():
+            {
+                "ariaLabel": 12345,
+                "innerText": "Gemini Neon (Extra High)",
+            },
+            # When trigger button has non-empty unrecognized innerText, do NOT scan unrelated page buttons:
+            {
+                "ariaLabel": "Modeli değiştir",
+                "innerText": "UnknownModel",
+                "fallbackButtons": ["Upgrade to Pro"],
+            },
+            # When trigger button has whitespace-only innerText, page button scan still works:
+            {
+                "ariaLabel": "Modeli değiştir",
+                "innerText": "   ",
+                "fallbackButtons": ["Settings", "Claude Sonnet 5.5"],
+            },
+        ]
+        results = self._run_detection_cases(cases)
+        self.assertEqual(
+            results,
+            ["", "gemini", "gemini", "claude", "gemini", "gemini", "", "claude"],
+        )
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -6,14 +6,20 @@
         return '';
     }
 
-    function normalizeModelLabel(rawLabel) {
-        let normalized = String(rawLabel || '')
+    function stripTrailingSentence(rawLabel) {
+        return String(rawLabel || '')
             .replace(/\s+/g, ' ')
             .trim()
-            .replace(/^select model,\s*current:\s*/i, '')
             // Antigravity 2.39+ appends sentences such as ". Applies to /btw and ..." or a trailing ".";
-            // requiring whitespace or end-of-string after the dot keeps version dots like "2.5" intact.
-            .replace(/\.(?:\s+.*)?$/, '')
+            // CJK locales may use full-width "。...". Requiring whitespace or end-of-string after "."
+            // keeps version dots like "2.5" intact.
+            .replace(/(?:\.(?:\s+.*)?|\u3002.*)$/, '')
+            .trim();
+    }
+
+    function normalizeModelLabel(rawLabel) {
+        let normalized = stripTrailingSentence(rawLabel)
+            .replace(/^select model,\s*current:\s*/i, '')
             .trim();
         const effortRe = /(?:\s*\((?:low|medium|high|xhigh|extra\s+high|extra|minimal)\)|\s+(?:low|medium|high|xhigh|extra\s+high|extra|minimal))\s*$/i;
         while (effortRe.test(normalized)) {
@@ -78,22 +84,28 @@
             const btn = document.querySelector(
                 'button[data-testid="model-selector-trigger"], button[aria-label*="Select model, current:"]'
             );
+            let skipButtonScan = false;
             if (btn) {
-                const ariaLabel = typeof btn.getAttribute === 'function' ? (btn.getAttribute('aria-label') || '') : '';
-                if (ariaLabel) {
-                    const directMatch = matchLabelToGroup(ariaLabel, descCandidates, nameCandidates);
-                    if (directMatch) return directMatch;
-                    const lastColon = Math.max(ariaLabel.lastIndexOf(':'), ariaLabel.lastIndexOf('\uFF1A'));
+                const rawAria = typeof btn.getAttribute === 'function' ? btn.getAttribute('aria-label') : '';
+                const cleanedAria = stripTrailingSentence(rawAria);
+                const innerText = String(btn.innerText || '').trim();
+                if (cleanedAria) {
+                    const lastColon = Math.max(cleanedAria.lastIndexOf(':'), cleanedAria.lastIndexOf('\uFF1A'));
                     if (lastColon !== -1) {
-                        const afterColonMatch = matchLabelToGroup(ariaLabel.slice(lastColon + 1), descCandidates, nameCandidates);
+                        const afterColonMatch = matchLabelToGroup(cleanedAria.slice(lastColon + 1), descCandidates, nameCandidates);
                         if (afterColonMatch) return afterColonMatch;
+                    } else {
+                        const directMatch = matchLabelToGroup(cleanedAria, descCandidates, nameCandidates);
+                        if (directMatch) return directMatch;
                     }
                 }
-                if (btn.innerText) {
-                    const textMatch = matchLabelToGroup(btn.innerText, descCandidates, nameCandidates);
+                if (innerText) {
+                    const textMatch = matchLabelToGroup(innerText, descCandidates, nameCandidates);
                     if (textMatch) return textMatch;
+                    skipButtonScan = true;
                 }
             }
+            if (skipButtonScan) return '';
 
             const buttons = Array.from(document.querySelectorAll('button'));
             const dynBtn = descCandidates.length > 0
