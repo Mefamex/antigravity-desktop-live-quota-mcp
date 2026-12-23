@@ -101,6 +101,7 @@
         if (window.__AGY_UPDATE_BUBBLE_SHOWN_VERSION__ === bubbleKey) return;
         window.__AGY_UPDATE_BUBBLE_SHOWN_VERSION__ = bubbleKey;
         hideBubble();
+        const palette = getThemePalette(state.isLightTheme);
         const bubble = document.createElement("div");
         bubble.id = BUBBLE_ID;
         bubble.style.cssText = [
@@ -110,10 +111,10 @@
             "box-sizing: border-box",
             "padding: 6px 10px",
             "border-radius: 8px",
-            "background: #1f2023",
-            "border: 1px solid rgba(147, 197, 253, 0.45)",
-            "box-shadow: 0 6px 20px rgba(0, 0, 0, 0.45)",
-            "color: #dbeafe",
+            `background: ${palette.bubbleBg}`,
+            `border: 1px solid ${palette.bubbleBorder}`,
+            `box-shadow: ${palette.bubbleShadow}`,
+            `color: ${palette.bubbleText}`,
             "font: 11px/1.35 ui-sans-serif, system-ui, -apple-system, sans-serif",
             "white-space: nowrap"
         ].join(";");
@@ -154,6 +155,7 @@
     }
 
     function buildQuotaExtrasHtml(quota) {
+        const palette = getThemePalette(state.isLightTheme);
         const extras = [];
         const rawResets = Array.isArray(quota && quota.bankedResets) ? quota.bankedResets : [];
         const activeResets = rawResets.filter((r) => {
@@ -172,35 +174,36 @@
                 const expLeftMin = Number.isFinite(expMs) ? (expMs - Date.now()) / 60000 : null;
                 const expText = (expLeftMin !== null && expLeftMin > 0) ? ` · ${formatDuration(expLeftMin)}` : "";
                 const statusChip = r.claimable === true
-                    ? '<span style="margin-left:6px; padding:1px 5px; border-radius:9999px; font-size:9.5px; font-weight:600; color:#4ade80; background:rgba(74,222,128,0.16);">ready</span>'
+                    ? `<span style="margin-left:6px; padding:1px 5px; border-radius:9999px; font-size:9.5px; font-weight:600; color:${palette.readyChipColor}; background:${palette.readyChipBg};">ready</span>`
                     : "";
                 const reasonRaw = String(r.ineligibleReason || "").trim();
                 const showReason = r.claimable !== true && reasonRaw && !/UNSPECIFIED$/i.test(reasonRaw);
                 const reasonHtml = showReason
-                    ? `<div style="margin-top:2px; font-size:10px; color:#9ca3af; width:0; min-width:100%; white-space:normal; word-break:break-word;">${escapeHtml(reasonRaw)}</div>`
+                    ? `<div style="margin-top:2px; font-size:10px; color:${palette.cardMuted}; width:0; min-width:100%; white-space:normal; word-break:break-word;">${escapeHtml(reasonRaw)}</div>`
                     : "";
-                return `<div style="margin-top:3px; color:#e5e7eb; width:0; min-width:100%; white-space:normal; word-break:break-word;">${escapeHtml(label + countSuffix + expText)}${statusChip}${reasonHtml}</div>`;
+                return `<div style="margin-top:3px; color:${palette.cardValue}; width:0; min-width:100%; white-space:normal; word-break:break-word;">${escapeHtml(label + countSuffix + expText)}${statusChip}${reasonHtml}</div>`;
             }).join("");
             extras.push(
-                `<div style="margin-top:8px; padding-top:7px; border-top:1px solid rgba(255,255,255,0.09); font-size:11px;">`
-                + `<div style="font-size:10px; font-weight:600; color:#9ca3af;">Banked resets</div>`
+                `<div style="margin-top:8px; padding-top:7px; border-top:1px solid ${palette.rowDivider}; font-size:11px;">`
+                + `<div style="font-size:10px; font-weight:600; color:${palette.cardMuted};">Banked resets</div>`
                 + items
                 + `</div>`
             );
         }
         if (quota && quota.overageInfo && typeof quota.overageInfo === "object" && quota.overageInfo.enabled === true) {
-            const topBorder = extras.length > 0 ? "margin-top:6px;" : "margin-top:8px; padding-top:7px; border-top:1px solid rgba(255,255,255,0.09);";
+            const topBorder = extras.length > 0 ? "margin-top:6px;" : `margin-top:8px; padding-top:7px; border-top:1px solid ${palette.rowDivider};`;
             extras.push(
-                `<div style="${topBorder} font-size:11px; color:#93c5fd;">Overage enabled</div>`
+                `<div style="${topBorder} font-size:11px; color:${palette.updateAccent};">Overage enabled</div>`
             );
         }
         return extras.join("");
     }
 
     function buildCardHtml(quota, activeGroup) {
+        const palette = getThemePalette(state.isLightTheme);
         const WINDOWS = { "5h": "5 hour", weekly: "Weekly" };
         const HISTORY_KEYS = { gemini: "g5h", claude: "c5h" };
-        const MUTED = "color:#9ca3af;";
+        const MUTED = `color:${palette.cardMuted};`;
         const CELL = "padding:3px 0 3px 18px; text-align:right; white-space:nowrap;";
 
         const groups = (quota.groups || [])
@@ -223,37 +226,37 @@
             const weeklyEmpty = buckets.some(b => b.window === "weekly" && b.pct === 0);
             const isActive = g.key !== "" && g.key === activeGroup;
 
-            const top = index > 0 ? "border-top:1px solid rgba(255,255,255,0.09); padding:9px 0 3px;" : "padding:0 0 3px;";
+            const top = index > 0 ? `border-top:1px solid ${palette.rowDivider}; padding:9px 0 3px;` : "padding:0 0 3px;";
             const chip = isActive
-                ? '<span style="margin-left:7px; padding:1px 6px; border-radius:9999px; font-size:10px; font-weight:600; color:#93c5fd; background:rgba(96,165,250,0.18);">active</span>'
+                ? `<span style="margin-left:7px; padding:1px 6px; border-radius:9999px; font-size:10px; font-weight:600; color:${palette.activeChipColor}; background:${palette.activeChipBg};">active</span>`
                 : "";
-            let html = `<tr><td colspan="5" style="${top} font-weight:600; color:#f3f4f6;">${escapeHtml(formatGroupTitle(g))}${chip}</td></tr>`;
+            let html = `<tr><td colspan="5" style="${top} font-weight:600; color:${palette.cardHeading};">${escapeHtml(formatGroupTitle(g))}${chip}</td></tr>`;
 
             buckets.forEach((b, i) => {
                 // The 5-hour limit does not apply while the weekly one is used up
                 const idle = weeklyEmpty && b.window !== "weekly";
                 const last = i === buckets.length - 1 && index < groups.length - 1 ? "padding-bottom:9px;" : "";
-                const color = pickColor(b.pct);
+                const color = pickColor(b.pct, state.isLightTheme);
                 const leftMin = b.resetMs === null ? null : (b.resetMs - Date.now()) / 60000;
                 html += `<tr style="${idle ? "opacity:0.4;" : ""}">`
                     + `<td style="padding:3px 0; ${MUTED} white-space:nowrap; ${last}">${escapeHtml(WINDOWS[b.window] || b.window)}</td>`
-                    + `<td style="padding:3px 0 3px 18px; ${last}"><div style="width:72px; height:4px; border-radius:2px; background:rgba(255,255,255,0.12); overflow:hidden;"><div style="width:${Math.max(0, Math.min(100, b.pct))}%; height:100%; background:${color};"></div></div></td>`
+                    + `<td style="padding:3px 0 3px 18px; ${last}"><div style="width:72px; height:4px; border-radius:2px; background:${palette.barTrack}; overflow:hidden;"><div style="width:${Math.max(0, Math.min(100, b.pct))}%; height:100%; background:${color};"></div></div></td>`
                     + `<td style="${CELL} padding-left:10px; font-weight:700; color:${color}; ${last}">${b.pct}%</td>`
-                    + `<td style="${CELL} color:#e5e7eb; ${last}">${leftMin === null ? "-" : formatDuration(leftMin)}</td>`
+                    + `<td style="${CELL} color:${palette.cardValue}; ${last}">${leftMin === null ? "-" : formatDuration(leftMin)}</td>`
                     + `<td style="${CELL} ${MUTED} ${last}">${leftMin === null ? "-" : formatClock(b.resetMs)}</td>`
                     + `</tr>`;
                 // Pace warning only when the quota would run out before it resets
                 if (b.window === "5h" && !idle && HISTORY_KEYS[g.key]) {
                     const emptyMin = estimateMinutesToEmpty(HISTORY_KEYS[g.key], b.pct);
                     if (emptyMin !== null && leftMin !== null && emptyMin < leftMin) {
-                        html += `<tr><td colspan="5" style="padding:1px 0 4px; color:#fbbf24;">Runs out in ~${formatDuration(emptyMin)} at this pace</td></tr>`;
+                        html += `<tr><td colspan="5" style="padding:1px 0 4px; color:${palette.paceWarn};">Runs out in ~${formatDuration(emptyMin)} at this pace</td></tr>`;
                     }
                 }
             });
             return html;
         }).join("");
 
-        const head = `<tr style="font-size:10px; color:#6b7280;"><td colspan="3"></td>`
+        const head = `<tr style="font-size:10px; color:${palette.cardSubMuted};"><td colspan="3"></td>`
             + `<td style="${CELL} padding-top:0;">Resets in</td><td style="${CELL} padding-top:0;">At</td></tr>`;
         const meta = getUpdateMeta();
         const showButton = meta.available && !meta.updatedForCurrent;
@@ -263,29 +266,19 @@
                 ? (meta.version ? `Update available: v${meta.version}` : "Update available")
                 : String(window.__AGY_UPDATE_NOTICE__ || ""));
         const notice = noticeText
-            ? `<div style="margin-top:8px; color:#93c5fd; width:0; min-width:100%; white-space:normal; word-break:break-word;">${escapeHtml(noticeText)}</div>`
+            ? `<div style="margin-top:8px; color:${palette.updateAccent}; width:0; min-width:100%; white-space:normal; word-break:break-word;">${escapeHtml(noticeText)}</div>`
             : "";
         let updateActionHtml = "";
         if (meta.available || (meta.statusState && meta.statusState !== "idle")) {
             const isUpdating = meta.statusState === "updating" || meta.statusState === "in_progress" || state.localUpdatePending;
             const btnLabel = isUpdating ? "Updating..." : "Click to Update";
             const btnHtml = showButton
-                ? `<button id="${UPDATE_BTN_ID}" type="button"${isUpdating ? " disabled" : ""} style="margin-top:6px; width:100%; padding:5px 10px; border-radius:6px; border:1px solid rgba(147,197,253,0.45); background:${isUpdating ? "rgba(96,165,250,0.10)" : "rgba(96,165,250,0.22)"}; color:#dbeafe; font:600 11px/1.2 ui-sans-serif, system-ui, sans-serif; cursor:${isUpdating ? "wait" : "pointer"}; opacity:${isUpdating ? "0.65" : "1"};">${btnLabel}</button>`
+                ? `<button id="${UPDATE_BTN_ID}" type="button"${isUpdating ? " disabled" : ""} style="margin-top:6px; width:100%; padding:5px 10px; border-radius:6px; border:1px solid ${palette.updateBtnBorder}; background:${isUpdating ? palette.updateBtnUpdatingBg : palette.updateBtnBg}; color:${palette.updateBtnText}; font:600 11px/1.2 ui-sans-serif, system-ui, sans-serif; cursor:${isUpdating ? "wait" : "pointer"}; opacity:${isUpdating ? "0.65" : "1"};">${btnLabel}</button>`
                 : "";
             const helperHtml = showButton
-                ? `<div style="margin-top:4px; font-size:9.5px; color:#6b7280; opacity:0.85; width:0; min-width:100%; white-space:normal; word-break:break-word;">Or ask your AI agent: &quot;update live-quota&quot;</div>`
+                ? `<div style="margin-top:4px; font-size:9.5px; color:${palette.cardSubMuted}; opacity:0.85; width:0; min-width:100%; white-space:normal; word-break:break-word;">Or ask your AI agent: &quot;update live-quota&quot;</div>`
                 : "";
-            const statusColors = {
-                updating: "#93c5fd",
-                updated: "#4ade80",
-                up_to_date: "#9ca3af",
-                git_repo: "#fbbf24",
-                refused: "#fbbf24",
-                diverged: "#fbbf24",
-                in_progress: "#93c5fd",
-                error: "#f87171",
-            };
-            const stColor = statusColors[meta.statusState] || "#9ca3af";
+            const stColor = palette.statusColors[meta.statusState] || palette.cardMuted;
             const statusHtml = meta.statusMessage
                 ? `<div role="status" aria-live="polite" data-agy-update-status="${escapeHtml(meta.statusState)}" style="margin-top:5px; font-size:10px; color:${stColor}; width:0; min-width:100%; white-space:normal; word-break:break-word;">${escapeHtml(meta.statusMessage)}</div>`
                 : "";
@@ -296,7 +289,7 @@
         const extrasHtml = buildQuotaExtrasHtml(quota);
         return `<table style="border-collapse:collapse; border-spacing:0; width:100%;">${head}${rows}</table>`
             + extrasHtml
-            + `<div style="margin-top:8px; padding-top:7px; border-top:1px solid rgba(255,255,255,0.09); font-size:10px; color:#6b7280;">Click to refresh</div>`
+            + `<div style="margin-top:8px; padding-top:7px; border-top:1px solid ${palette.rowDivider}; font-size:10px; color:${palette.cardSubMuted};">Click to refresh</div>`
             + updateActionHtml;
     }
 
@@ -331,6 +324,7 @@
     function showCard(badge) {
         if (!state.active || !state.cardHtml || !document.body) return;
         hideBubble();
+        const palette = getThemePalette(state.isLightTheme);
         let card = document.getElementById(CARD_ID);
         if (!card) {
             card = document.createElement("div");
@@ -348,10 +342,10 @@
                 "overflow: hidden",
                 "padding: 11px 14px 9px",
                 "border-radius: 10px",
-                "background: #1f2023",
-                "border: 1px solid rgba(255, 255, 255, 0.14)",
-                "box-shadow: 0 8px 28px rgba(0, 0, 0, 0.45)",
-                "color: #d1d5db",
+                `background: ${palette.cardBg}`,
+                `border: 1px solid ${palette.cardBorder}`,
+                `box-shadow: ${palette.cardShadow}`,
+                `color: ${palette.cardText}`,
                 "font: 12px/1.35 ui-sans-serif, system-ui, -apple-system, sans-serif",
                 "font-variant-numeric: tabular-nums"
             ].join(";");
@@ -376,6 +370,10 @@
             };
             document.body.appendChild(card);
         }
+        card.style.background = palette.cardBg;
+        card.style.border = `1px solid ${palette.cardBorder}`;
+        card.style.boxShadow = palette.cardShadow;
+        card.style.color = palette.cardText;
         card.style.pointerEvents = "auto";
         if (state.lastRenderedCardHtml !== state.cardHtml) {
             card.innerHTML = state.cardHtml;
