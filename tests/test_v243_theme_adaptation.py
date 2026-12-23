@@ -27,6 +27,7 @@ def _run_node(script: str) -> subprocess.CompletedProcess[str]:
         input=script,
         text=True,
         encoding="utf-8",
+        errors="replace",
         capture_output=True,
         timeout=15,
     )
@@ -177,8 +178,8 @@ async function runScenario(opts) {
     },
     querySelector(sel) {
       if (sel === '[data-testid="title-menu-bar"]') return barEl;
-      if (sel === 'button[data-testid="model-selector-trigger"]') {
-        return { textContent: "Gemini 3 Pro", getAttribute() { return "Gemini 3 Pro"; } };
+      if (sel && sel.includes('model-selector-trigger')) {
+        return { textContent: "Gemini 3 Pro", innerText: "Gemini 3 Pro", getAttribute() { return "Gemini 3 Pro"; } };
       }
       return null;
     },
@@ -243,10 +244,12 @@ async function runScenario(opts) {
   // 1. theme-light class on documentElement
   const s1 = await runScenario({ docClass: "antigravity theme-light" });
   assert.equal(s1.sandbox.window.__AGY_QUOTA_STATE__.isLightTheme, true);
+  assert.equal(s1.sandbox.window.__AGY_QUOTA_STATE__.activeGroup, "gemini");
   const b1 = s1.nodes["agy-live-quota-pill"];
   assert.equal(b1.style.background, "rgba(0, 0, 0, 0.06)");
   assert.equal(b1.style.color, "#1f2937");
   assert.ok(b1.innerHTML.includes("#1d4ed8"), b1.innerHTML);
+  assert.ok(b1.innerHTML.includes("rgba(29,78,216,0.12)"), b1.innerHTML);
   assert.ok(!b1.innerHTML.includes("text-shadow"), b1.innerHTML);
   // Light-mode WCAG-friendly percentage colors
   assert.ok(b1.innerHTML.includes("#15803d"), b1.innerHTML);
@@ -267,6 +270,8 @@ async function runScenario(opts) {
   assert.equal(c1.style.color, "#1f2937");
   assert.ok(c1.innerHTML.includes("#111827"), c1.innerHTML);
   assert.ok(c1.innerHTML.includes("#1d4ed8"), c1.innerHTML);
+  assert.ok(c1.innerHTML.includes(">active<"), c1.innerHTML);
+  assert.ok(c1.innerHTML.includes("rgba(29, 78, 216, 0.12)"), c1.innerHTML);
 
   // 2. data-theme="light" on documentElement
   const s2 = await runScenario({ docAttrs: { "data-theme": "light" } });

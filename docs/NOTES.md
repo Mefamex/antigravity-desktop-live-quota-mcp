@@ -90,6 +90,10 @@
 - **Bu proje için anlamı:** Duyuru yalnızca **CLI** içindir; Antigravity **Desktop** başlık barında yerleşik kota göstergesinden söz edilmiyor, rozetin varlık sebebi sürüyor.
 - **İleride bakılacak:** CLI'ın bu veriyi hangi yerel RPC / uç noktadan aldığı incelenirse `src/quota_client.py` için resmi ve daha kararlı bir alternatif veri kaynağı veya yanıt şeması doğrulaması olabilir. Desktop ileride yerleşik gösterge eklerse rozet varsayılanının yeniden değerlendirilmesi gerekir.
 
+### Antigravity 2.43.0 Hazırlık Kararları (PR #26 & PR #27, 2026-12-24)
+1. **`Extra` / `Extra High` Soneki ve i18n Seçici İzolasyonu (`src/ui/js/03_quota.js`):** Antigravity 2.43.0'da eklenen 4. düşünme seviyesi (`Extra` / `Extra High`) ve yerelleştirme başlangıcı nedeniyle `stripTrailingSentence()` önce `. ...` ve CJK `。...` ek cümlelerini keser; iki nokta (`:` / `：`) varsa yalnızca son iki noktadan sonraki model bölümü eşleştirilir, böylece yerelleştirilmiş önekteki kelimeler (`pro`, `flash` vb.) `btn.innerText` yedeğini ezemez.
+2. **Otomatik Light/Dark Tema Uyumu (`src/ui/js/01_state.js`, `02_card.js`, `05_badge_lifecycle.js`):** `/theme` özel tema eklentileri ve açık tema preset'leri için `detectLightTheme(bar)` önce `documentElement`/`body` tema sınıflarını (`theme-light`, `data-theme`, `colorScheme`), sonuçsuzsa `getComputedStyle` üzerinden opak arka plan parlaklığını (`> 150`) kontrol eder; eski minimal mock'larda güvenle koyu temaya (`false`) düşer. Koyu tema renkleri birebir korunurken açık temada yüksek kontrastlı palet ve WCAG uyumlu yüzde renkleri (`#15803d`, `#a16207`, `#dc2626`) uygulanır; özel `AGY_COLOR_*` kullanıcı renkleri bozulmaz.
+
 ---
 
 ## 2. Denenip Vazgeçilen Yollar (Discarded Approaches)

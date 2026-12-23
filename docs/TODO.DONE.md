@@ -4,6 +4,14 @@
 
 ---
 
+### [2026-12-24 02:08] - 52. Antigravity 2.43.0 Hazırlık: `Extra`/`Extra High` + i18n Seçici & Otomatik Light/Dark Tema Uyumu (PR #26, PR #27)
+- **Model seçici sertleştirmesi (`src/ui/js/03_quota.js`, `tests/test_v243_model_selector.py`, PR #26):** Antigravity Desktop `2.43.0` ile gelen `Extra` / `Extra High` thinking sonekleri `normalizeModelLabel()` içine eklendi; `stripTrailingSentence()` ile `. ...` ve CJK `。...` cümleleri `lastColon` (`:` / `：`) öncesinde temizlenir, yerelleştirilmiş önekler izole edilip eşleşme yoksa `btn.innerText` yedeğine düşülür.
+- **Otomatik Light/Dark tema uyumu (`src/ui/js/01_state.js`, `02_card.js`, `05_badge_lifecycle.js`, `tests/test_v243_theme_adaptation.py`, PR #27):** Antigravity `2.43.0` Custom Theme Plugins (`/theme`) ve açık tema preset'leri için `detectLightTheme(bar)` ve `getThemePalette(isLight)` eklendi; koyu tema renkleri birebir korunurken açık temada yüksek kontrastlı rozet/kart/baloncuk paleti ve WCAG uyumlu yüzde renkleri (`#15803d`, `#a16207`, `#dc2626`) uygulanır (özel kullanıcı renkleri korunur, canlı tema geçişinde mevcut rozet ve kart anında güncellenir).
+- **Çapraz kontrol & test düzeltmesi (`tests/test_v243_theme_adaptation.py`):** Sabit `qa-reviewer` (`Pro`) incelemeleri + `13/13` CI sonrası yeni bir `Pro` alt ajanla yapılan çapraz kontrolde yakalanan compound selector mock açığı kapatıldı (`activeGroup === "gemini"` ve kart `>active<` çipi doğrulaması eklendi). 37. kayıt `2026-12` arşivine taşındı.
+- **Doğrulama:** `make verify` (`141` birim testi + `8/8` entegrasyon) ve `verify_all.py --strict-cdp` -> `ALL_OK`.
+
+---
+
 ### [2026-12-23 21:10] - 51. Markdown Denetimi, v1.10.4 Kalıntı Atıfları ve Antigravity CLI Kota Notu
 - **Kaldırılan Windows başlangıç özelliğine eski atıflar (`README.md`, `README.tr.md`, `docs/NOTES.md`):** Belge haritasındaki `scripts/install.ps1` satırından "isteğe bağlı başlangıç kurulumu" çıkarıldı; NOTES v1.4.0 ve v1.7.0 maddelerine VBS başlatıcının `v1.10.4`'te kaldırıldığı notu düşüldü.
 - **`update_server` açıklaması (`README.md`, `README.tr.md`, `docs/NOTES.md`):** Eski "`git pull --ff-only`" ifadesi gerçek davranışla (`git fetch` + `git merge --ff-only`, Git dışı kurulumlarda doğrulanmış ZIP) eşlendi.
@@ -142,15 +150,3 @@
 - **`update_server` aracı (`src/self_update.py`):** "live-quota güncelle" denince güvenli `git pull --ff-only`; git deposu değilse, `main` dışındaysa veya yerel değişiklik varsa reddeder; Windows başlangıç dosyasını yeniler.
 - **Belgeler:** README/README.tr "Güncelleme" bölümü, SECURITY.md dış istek bölümü, AGENTS.md yerel kalma kuralı, NOTES.md kararları.
 - **Doğrulama:** `make verify` -> `ALL_OK` (`v1.7.0`).
-
----
-
-### [2026-12-06 08:30] - 37. v1.6.2 Denetim Düzeltmeleri ve M8ven Rozeti
-- **Windows sessiz başlangıç (`main.py`, `src/mcp_stdio.py`, `scripts/install-windows-startup.cmd`):** `--watch-only` modu eklendi; `pythonw.exe` ile `sys.stdin is None` olduğunda MCP döngüsü çökmeden çıkıyor ve başlangıç betiği bu modu kullanıyor.
-- **Log keşfi (`src/discovery.py`):** `_extract_from_logs()` artık en eski değil en yeni oturumun token ve portunu seçiyor.
-- **Windows performansı (`src/discovery.py`):** `diagnose_cdp_status()` süreç bilgisini PowerShell ile 3 yerine 1 kez sorguluyor.
-- **Windows kod sayfası (`src/discovery.py`, `src/windows_setup.py`, `scripts/*-cdp.ps1`):** PowerShell çıktısı UTF-8'e zorlandı; Türkçe karakterli yollar artık kaybolmuyor.
-- **Güvenlik (`src/cdp_client.py`, `src/discovery.py`):** CDP WebSocket ve `AGY_BROWSER_WS_URL` için loopback dışı host reddediliyor.
-- **Temizlik (`src/scratch_cleaner.py`, `Makefile`, `AGENTS.md`):** Silme sayaçları ve klasör listesi düzeltildi, kullanılmayan importlar kaldırıldı, `delCache` `.lock.pid` dosyasını da siliyor, `AGENTS.md` sabit adı `SERVER_VERSION` olarak düzeltildi.
-- **README:** İki README'ye M8ven Trust Index rozeti eklendi; `README.tr.md`'ye İngilizce README'deki rozet satırı eklendi.
-- **Doğrulama:** `make verify` (42/42 birim testi + 8/8 entegrasyon aşaması) -> `ALL_OK` (`v1.6.2`).
