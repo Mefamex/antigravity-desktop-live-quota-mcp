@@ -6,20 +6,54 @@
         return '';
     }
 
-    function normalizeModelLabel(rawLabel) {
-        let normalized = String(rawLabel || '')
+    function stripTrailingSentence(rawLabel) {
+        return String(rawLabel || '')
             .replace(/\s+/g, ' ')
             .trim()
-            .replace(/^select model,\s*current:\s*/i, '')
             // Antigravity 2.39+ appends sentences such as ". Applies to /btw and ..." or a trailing ".";
-            // requiring whitespace or end-of-string after the dot keeps version dots like "2.5" intact.
-            .replace(/\.(?:\s+.*)?$/, '')
+            // CJK locales may use full-width "。...". Requiring whitespace or end-of-string after "."
+            // keeps version dots like "2.5" intact.
+            .replace(/(?:\.(?:\s+.*)?|\u3002.*)$/, '')
             .trim();
-        const effortRe = /(?:\s*\((?:low|medium|high|xhigh|minimal)\)|\s+(?:low|medium|high|xhigh|minimal))\s*$/i;
+    }
+
+    function normalizeModelLabel(rawLabel) {
+        let normalized = stripTrailingSentence(rawLabel)
+            .replace(/^select model,\s*current:\s*/i, '')
+            .trim();
+        const effortRe = /(?:\s*\((?:low|medium|high|xhigh|extra\s+high|extra|minimal)\)|\s+(?:low|medium|high|xhigh|extra\s+high|extra|minimal))\s*$/i;
         while (effortRe.test(normalized)) {
             normalized = normalized.replace(effortRe, '').trim();
         }
-        return normalized.replace(/^(?:low|medium|high|xhigh|minimal)$/i, '').trim().toLowerCase();
+        return normalized.replace(/^(?:low|medium|high|xhigh|extra\s+high|extra|minimal)$/i, '').trim().toLowerCase();
+    }
+
+    function matchLabelToGroup(rawLabel, descCandidates, nameCandidates) {
+        const lower = normalizeModelLabel(rawLabel);
+        if (!lower) return '';
+
+        for (const c of descCandidates) {
+            if (lower === c.text) return c.group;
+        }
+        for (const c of nameCandidates) {
+            if (lower === c.text) return c.group;
+        }
+
+        const allCandidates = descCandidates.concat(nameCandidates).sort((a, b) => b.text.length - a.text.length);
+        for (const c of allCandidates) {
+            if (lower.includes(c.text)) return c.group;
+        }
+
+        if (lower.length >= 3) {
+            for (const c of descCandidates) {
+                if (c.text.includes(lower)) return c.group;
+            }
+        }
+
+        if (lower.includes('argon')) return 'argon';
+        if (lower.includes('claude') || /\bgpt\b/.test(lower) || lower.includes('sonnet') || lower.includes('opus')) return 'claude';
+        if (lower.includes('flash') || lower.includes('gemini') || /\bpro\b/.test(lower) || lower.includes('neon') || /\bcarbon\b/.test(lower) || lower.includes('helium') || lower.includes('hydrogen') || lower.includes('orchestrator')) return 'gemini';
+        return '';
     }
 
     function detectActiveModelGroup(quota) {
@@ -50,50 +84,44 @@
             const btn = document.querySelector(
                 'button[data-testid="model-selector-trigger"], button[aria-label*="Select model, current:"]'
             );
-            let label = btn ? (btn.getAttribute('aria-label') || btn.innerText || '') : '';
-            if (btn && !normalizeModelLabel(label) && btn.innerText) {
-                label = btn.innerText;
-            }
-            if (!label) {
-                const buttons = Array.from(document.querySelectorAll('button'));
-                const dynBtn = descCandidates.length > 0
-                    ? buttons.find(b => {
-                        const t = (b.innerText || '').toLowerCase();
-                        return descCandidates.some(c => t.includes(c.text));
-                    })
-                    : null;
-                const fallbackBtnRe = /\b(?:neon|carbon|helium|hydrogen|orchestrator|flash|pro|argon|claude|gpt|sonnet|opus)\b/;
-                const anyBtn = dynBtn || buttons.find(b => {
-                    const t = (b.innerText || '').toLowerCase();
-                    return fallbackBtnRe.test(t);
-                });
-                if (anyBtn) label = anyBtn.innerText || '';
-            }
-
-            const lower = normalizeModelLabel(label);
-            if (!lower) return '';
-
-            for (const c of descCandidates) {
-                if (lower === c.text) return c.group;
-            }
-            for (const c of nameCandidates) {
-                if (lower === c.text) return c.group;
-            }
-
-            const allCandidates = descCandidates.concat(nameCandidates).sort((a, b) => b.text.length - a.text.length);
-            for (const c of allCandidates) {
-                if (lower.includes(c.text)) return c.group;
-            }
-
-            if (lower.length >= 3) {
-                for (const c of descCandidates) {
-                    if (c.text.includes(lower)) return c.group;
+            let skipButtonScan = false;
+            if (btn) {
+                const rawAria = typeof btn.getAttribute === 'function' ? btn.getAttribute('aria-label') : '';
+                const cleanedAria = stripTrailingSentence(rawAria);
+                const innerText = String(btn.innerText || '').trim();
+                if (cleanedAria) {
+                    const lastColon = Math.max(cleanedAria.lastIndexOf(':'), cleanedAria.lastIndexOf('\uFF1A'));
+                    if (lastColon !== -1) {
+                        const afterColonMatch = matchLabelToGroup(cleanedAria.slice(lastColon + 1), descCandidates, nameCandidates);
+                        if (afterColonMatch) return afterColonMatch;
+                    } else {
+                        const directMatch = matchLabelToGroup(cleanedAria, descCandidates, nameCandidates);
+                        if (directMatch) return directMatch;
+                    }
+                }
+                if (innerText) {
+                    const textMatch = matchLabelToGroup(innerText, descCandidates, nameCandidates);
+                    if (textMatch) return textMatch;
+                    skipButtonScan = true;
                 }
             }
+            if (skipButtonScan) return '';
 
-            if (lower.includes('argon')) return 'argon';
-            if (lower.includes('claude') || /\bgpt\b/.test(lower) || lower.includes('sonnet') || lower.includes('opus')) return 'claude';
-            if (lower.includes('flash') || lower.includes('gemini') || /\bpro\b/.test(lower) || lower.includes('neon') || /\bcarbon\b/.test(lower) || lower.includes('helium') || lower.includes('hydrogen') || lower.includes('orchestrator')) return 'gemini';
+            const buttons = Array.from(document.querySelectorAll('button'));
+            const dynBtn = descCandidates.length > 0
+                ? buttons.find(b => {
+                    const t = (b.innerText || '').toLowerCase();
+                    return descCandidates.some(c => t.includes(c.text));
+                })
+                : null;
+            const fallbackBtnRe = /\b(?:neon|carbon|helium|hydrogen|orchestrator|flash|pro|argon|claude|gpt|sonnet|opus)\b/;
+            const anyBtn = dynBtn || buttons.find(b => {
+                const t = (b.innerText || '').toLowerCase();
+                return fallbackBtnRe.test(t);
+            });
+            if (anyBtn) {
+                return matchLabelToGroup(anyBtn.innerText || '', descCandidates, nameCandidates);
+            }
         } catch (_err) {}
         return '';
     }
