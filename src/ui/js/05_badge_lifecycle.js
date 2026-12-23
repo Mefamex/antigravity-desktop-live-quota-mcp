@@ -2,6 +2,9 @@
         if (!state.active) return false;
         const bar = findTargetBar();
         if (!bar) return false;
+        const isLight = detectLightTheme(bar);
+        state.isLightTheme = isLight;
+        const palette = getThemePalette(isLight);
         ensureResizeObserver(bar);
         const layoutTier = resolveLayoutTier(getAvailableBarWidth(bar));
         state.layoutTier = layoutTier;
@@ -35,9 +38,9 @@
                 "font-family: inherit, ui-sans-serif, system-ui, -apple-system, sans-serif",
                 "padding: 2.5px clamp(8px, 1vw, 12px)",
                 "border-radius: 9999px",
-                "background: rgba(255, 255, 255, 0.07)",
-                "border: 1px solid rgba(255, 255, 255, 0.12)",
-                "color: #d1d5db",
+                `background: ${palette.badgeBg}`,
+                `border: 1px solid ${palette.badgeBorder}`,
+                `color: ${palette.badgeText}`,
                 "line-height: 1.2",
                 "app-region: no-drag",
                 "-webkit-app-region: no-drag",
@@ -49,12 +52,12 @@
             badge.onmouseenter = () => {
                 state.badgeHovered = true;
                 cancelScheduledHideCard();
-                badge.style.background = "rgba(255, 255, 255, 0.13)";
+                badge.style.background = getThemePalette(state.isLightTheme).badgeHoverBg;
                 showCard(badge);
             };
             badge.onmouseleave = () => {
                 state.badgeHovered = false;
-                badge.style.background = "rgba(255, 255, 255, 0.07)";
+                badge.style.background = getThemePalette(state.isLightTheme).badgeBg;
                 scheduleHideCard();
             };
             // A mouse click must not move focus here: Space/Enter would then refresh instead of
@@ -66,11 +69,11 @@
                 // Keyboard focus only: returning to the window also restores focus and fires this
                 if (typeof badge.matches === "function" && !badge.matches(":focus-visible")) return;
                 cancelScheduledHideCard();
-                badge.style.background = "rgba(255, 255, 255, 0.13)";
+                badge.style.background = getThemePalette(state.isLightTheme).badgeHoverBg;
                 showCard(badge);
             };
             badge.onblur = (ev) => {
-                badge.style.background = "rgba(255, 255, 255, 0.07)";
+                badge.style.background = getThemePalette(state.isLightTheme).badgeBg;
                 const card = document.getElementById(CARD_ID);
                 const nextFocus = ev && ev.relatedTarget;
                 if (card && nextFocus && typeof card.contains === "function" && card.contains(nextFocus)) {
@@ -108,7 +111,7 @@
                         }
                         state.fetchTimerId = setInterval(updateCycle, POLL_MS);
                         renderBadge(state.lastQuota);
-                        badge.style.borderColor = "rgba(96, 165, 250, 0.8)";
+                        badge.style.borderColor = getThemePalette(state.isLightTheme).badgeFlashBorder;
                         if (state.flashTimerId && typeof clearTimeout === "function") {
                             clearTimeout(state.flashTimerId);
                         }
@@ -118,7 +121,7 @@
                             if (state.lastQuota) {
                                 renderBadge(state.lastQuota);
                             } else {
-                                badge.style.borderColor = "rgba(255, 255, 255, 0.12)";
+                                badge.style.borderColor = getThemePalette(state.isLightTheme).badgeBorder;
                             }
                         }, 350);
                     }
@@ -131,7 +134,11 @@
             attachBadgeToBar(badge, bar);
         }
 
+        badge.style.background = state.badgeHovered ? palette.badgeHoverBg : palette.badgeBg;
+        badge.style.color = palette.badgeText;
+
         if (!quota) {
+            badge.style.borderColor = palette.badgeBorder;
             badge.innerHTML = "<span>⚡ Quota: Loading...</span>";
             return true;
         }
@@ -257,32 +264,25 @@
             badge.style.animation = "agy-quota-pulse 2s infinite ease-in-out";
         } else if (activeExhausted) {
             badge.style.animation = "none";
-            badge.style.borderColor = "rgba(248, 113, 113, 0.55)";
+            badge.style.borderColor = palette.badgeExhaustedBorder;
         } else {
             badge.style.animation = "none";
-            badge.style.borderColor = "rgba(255, 255, 255, 0.12)";
+            badge.style.borderColor = palette.badgeBorder;
         }
 
         const isGActive = activeGroup === 'gemini';
         const isArActive = activeGroup === 'argon';
         const isCActive = activeGroup === 'claude';
 
-        const gLabelStyle = isGActive
-            ? "color:#93c5fd; font-weight:700; background:rgba(96,165,250,0.2); padding:1px 4px; border-radius:4px; text-shadow:0 0 6px rgba(147,197,253,0.7);"
-            : "color:#9ca3af; font-weight:500; opacity:0.8;";
+        const inactiveGroupStyle = `color:${palette.inactiveGroup}; font-weight:500; opacity:0.8;`;
+        const gLabelStyle = isGActive ? palette.gActiveStyle : inactiveGroupStyle;
+        const arLabelStyle = isArActive ? palette.arActiveStyle : inactiveGroupStyle;
+        const cLabelStyle = isCActive ? palette.cActiveStyle : inactiveGroupStyle;
 
-        const arLabelStyle = isArActive
-            ? "color:#7dd3fc; font-weight:700; background:rgba(56,189,248,0.2); padding:1px 4px; border-radius:4px; text-shadow:0 0 6px rgba(125,211,252,0.7);"
-            : "color:#9ca3af; font-weight:500; opacity:0.8;";
-
-        const cLabelStyle = isCActive
-            ? "color:#d8b4fe; font-weight:700; background:rgba(192,132,252,0.2); padding:1px 4px; border-radius:4px; text-shadow:0 0 6px rgba(216,180,254,0.7);"
-            : "color:#9ca3af; font-weight:500; opacity:0.8;";
-
-        const timeTagStyle = "color:#e2e8f0; font-size:9.5px; font-weight:500; opacity:0.95; margin-left:1px;";
+        const timeTagStyle = `color:${palette.timeTag}; font-size:9.5px; font-weight:500; opacity:0.95; margin-left:1px;`;
 
         function renderPct(val) {
-            return `<span style="color:${pickColor(val)}; font-weight:700; font-size:12px; letter-spacing:-0.2px;">${val}%</span>`;
+            return `<span style="color:${pickColor(val, isLight)}; font-weight:700; font-size:12px; letter-spacing:-0.2px;">${val}%</span>`;
         }
 
         const showAllGroups = layoutTier === "full";
@@ -302,6 +302,9 @@
             primaryGroup = availableGroups.slice().sort((a, b) => a.minPct - b.minPct)[0].key;
         }
 
+        const slashDivider = `<span style="color:${palette.divider}; font-size:10px; margin:0 1px;">/</span>`;
+        const pipeDivider = `<span style="color:${palette.divider}; margin:0 1px;">|</span>`;
+
         const segments = [];
         if (hasGemini && (showAllGroups || primaryGroup === "gemini")) {
             const gParts = [];
@@ -311,7 +314,7 @@
             segments.push(`
                 <div style="display:flex; align-items:center; gap:3px; ${gSegOpacity}">
                     <span style="${gLabelStyle}">⚡G:</span>
-                    ${gParts.join('<span style="color:#6b7280; font-size:10px; margin:0 1px;">/</span>')}
+                    ${gParts.join(slashDivider)}
                 </div>
             `);
         }
@@ -332,17 +335,17 @@
             segments.push(`
                 <div style="display:flex; align-items:center; gap:3px; ${cSegOpacity}">
                     <span style="${cLabelStyle}">C:</span>
-                    ${cParts.join('<span style="color:#6b7280; font-size:10px; margin:0 1px;">/</span>')}
+                    ${cParts.join(slashDivider)}
                 </div>
             `);
         }
 
         const updateMeta = getUpdateMeta();
         const updateIndicatorHtml = (updateMeta.available && !updateMeta.updatedForCurrent)
-            ? '<span data-agy-update-indicator="1" style="color:#93c5fd; font-weight:700; font-size:11px; background:rgba(96,165,250,0.18); padding:0 4px; border-radius:4px; line-height:1.2;">↑</span>'
+            ? `<span data-agy-update-indicator="1" style="${palette.updateIndicatorStyle}">↑</span>`
             : "";
         const baseBadgeHtml = segments.length > 0
-            ? segments.join('<span style="color:#6b7280; margin:0 1px;">|</span>')
+            ? segments.join(pipeDivider)
             : "<span>⚡ Quota: No Data</span>";
         badge.innerHTML = updateIndicatorHtml
             ? `${baseBadgeHtml}${updateIndicatorHtml}`
