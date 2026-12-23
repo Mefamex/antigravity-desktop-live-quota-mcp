@@ -9,7 +9,7 @@
 [![Platform](https://img.shields.io/badge/platform-Linux%20%7C%20Windows%2011-lightgrey.svg)](#4-teknoloji-yığını-ve-gereksinimler-tech-stack--prerequisites)
 [![M8ven Score](https://m8ven.ai/badge/mcp/mefamex-antigravity-desktop-live-quota-mcp-x4iar3?v=a81c4f72c2b6e121537554a860f6ce40)](https://m8ven.ai/mcp/mefamex-antigravity-desktop-live-quota-mcp-x4iar3?s=readme)
 
-**AI model kotalarını tek bakışta görün — doğrudan Antigravity başlık çubuğunda.**
+**AI model kotalarını tek bakışta görün - doğrudan Antigravity başlık çubuğunda.**
 
 Google Antigravity Desktop (2.x) uygulamasında menüler altında gizli kalan canlı yapay zekâ model kotalarını, sıfırlanma geri sayımlarını ve aktif seçili modeli doğrudan pencerenin üst başlık çubuğuna (`@container/titlebar` / `[data-testid="title-menu-bar"]`) enjekte eden, sıfır bağımlılıklı hafif bir Model Context Protocol (MCP) sunucusudur. Harici bir sistem servisi veya paket yöneticisi yükü getirmeden yapay zekâ ajanlarına anlık kota telemetrisi sağlar.
 
@@ -19,7 +19,7 @@ Google Antigravity Desktop (2.x) uygulamasında menüler altında gizli kalan ca
 | **Website**  | [https://www.mefamex.com](https://www.mefamex.com)            |
 | **License**  | MIT                                                           |
 | **Created**  | 2026-11-07                                                    |
-| **Updated**  | 2026-12-20                                                    |
+| **Updated**  | 2026-12-23                                                    |
 | **Stack**    | Python 3.10–3.15 (Sıfır Harici Bağımlılık / Pure Python Stdlib) |
 | **Platform** | Linux (Arch, Ubuntu, Wayland/X11) & Windows 11                |
 | **Status**   | 🧪 Aktif / Beta (v1.10.4 - Linux & Windows 11)                |
@@ -79,7 +79,7 @@ make install   # ardından Antigravity Desktop'ı bir kez tamamen yeniden başla
 | [`config.py`](./config.py) | 3 katmanlı ayar motoru (`Ortam Değişkeni > config.py > Varsayılanlar`) |
 | [`Makefile`](./Makefile) | Marmelab self-documenting yaşam döngüsü yöneticisi (`make help`) |
 | [`install.sh`](./install.sh) | Linux tek komutla `mcp_config.json` kaydı ve CDP kurulum betiği |
-| [`scripts/install.ps1`](./scripts/install.ps1) | Windows 11 tek komutla MCP kaydı, CDP kısayolları ve isteğe bağlı başlangıç kurulumu |
+| [`scripts/install.ps1`](./scripts/install.ps1) | Windows 11 tek komutla MCP kaydı, CDP kısayolları ve rozet enjeksiyonu |
 
 ---
 
@@ -254,7 +254,7 @@ Antigravity içindeki yapay zekâ ajanları (veya herhangi bir MCP stdio istemci
 | `reinject_badge` | `force: bool` | Antigravity Desktop penceresindeki rozeti yeniden oluşturur ve tıklandığı andaki verilerle tazeler. |
 | `get_instance_status` | *(yok)* | Sürecin PID numarasını, `LEADER` / `STANDBY` rolünü, aktif kilit dosya yolunu ve güncelleme olup olmadığını bildirir. |
 | `clean_scratch_cache` | `dry_run: bool`<br>`older_than_hours: float` | Antigravity brain altındaki geçici oturum scratch dosyalarını güvenle temizler. |
-| `update_server` | `check_only: bool` | Kurulumu güvenli bir `git pull --ff-only` ile son sürüme günceller (veya sadece sürümleri bildirir). |
+| `update_server` | `check_only: bool` | Kurulumu korumalı güncelleme çekirdeğiyle son sürüme günceller (Git kurulumlarında `git fetch` + `git merge --ff-only`, diğerlerinde doğrulanmış GitHub sürüm ZIP'i) veya sadece sürümleri bildirir. |
 
 ---
 
@@ -275,7 +275,7 @@ Tüm hakları saklıdır © 2026 [Mefamex](https://www.mefamex.com).
 
 ---
 
-> **Geçiş notu (`v1.10.4` — Eski Windows Startup başlatıcısı kaldırıldı):** Bağımsız Windows başlangıç izleyicisi (`scripts/install-windows-startup.cmd`, `-WithStartup`, `--with-startup` ve `--watch-only`) kaldırıldı. Sunucu artık yalnızca standart, Antigravity Desktop tarafından açılıp kapatılan bir MCP stdio süreci olarak çalışır (arka planda eski kodu tutan hayalet `pythonw.exe` süreci oluşmaz). Daha önce Windows başlangıcına kurduysanız `.\scripts\install.ps1` komutunu bir kez yeniden çalıştırarak eski `.vbs` dosyasını otomatik sildirebilir veya PowerShell'de elle kaldırıp varsa çalışan eski süreci kapatabilirsiniz:
+> **Geçiş notu (`v1.10.4` - Eski Windows Startup başlatıcısı kaldırıldı):** Bağımsız Windows başlangıç izleyicisi (`scripts/install-windows-startup.cmd`, `-WithStartup`, `--with-startup` ve `--watch-only`) kaldırıldı. Sunucu artık yalnızca standart, Antigravity Desktop tarafından açılıp kapatılan bir MCP stdio süreci olarak çalışır (arka planda eski kodu tutan hayalet `pythonw.exe` süreci oluşmaz). Daha önce Windows başlangıcına kurduysanız `.\scripts\install.ps1` komutunu bir kez yeniden çalıştırarak eski `.vbs` dosyasını otomatik sildirebilir veya PowerShell'de elle kaldırıp varsa çalışan eski süreci kapatabilirsiniz:
 > ```powershell
 > Remove-Item "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\Startup\antigravity-live-quota-mcp.vbs" -ErrorAction SilentlyContinue
 > Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -like '*main.py*--watch-only*' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force }

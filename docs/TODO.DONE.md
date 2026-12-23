@@ -4,6 +4,14 @@
 
 ---
 
+### [2026-12-23 21:10] - 51. Markdown Denetimi, v1.10.4 Kalıntı Atıfları ve Antigravity CLI Kota Notu
+- **Kaldırılan Windows başlangıç özelliğine eski atıflar (`README.md`, `README.tr.md`, `docs/NOTES.md`):** Belge haritasındaki `scripts/install.ps1` satırından "isteğe bağlı başlangıç kurulumu" çıkarıldı; NOTES v1.4.0 ve v1.7.0 maddelerine VBS başlatıcının `v1.10.4`'te kaldırıldığı notu düşüldü.
+- **`update_server` açıklaması (`README.md`, `README.tr.md`, `docs/NOTES.md`):** Eski "`git pull --ff-only`" ifadesi gerçek davranışla (`git fetch` + `git merge --ff-only`, Git dışı kurulumlarda doğrulanmış ZIP) eşlendi.
+- **Diğer:** `docs/STRUCTURE.md` rozet giriş noktası `src/ui/payload.py` olarak güncellendi; README'lerdeki uzun tireler kısa tireye çevrildi, `Updated` tarihi `2026-12-23` yapıldı; NOTES'a Google'ın `antigravity-cli#46` ile CLI'a yerleşik kota göstergesi eklediği ve Desktop rozetinin hâlâ gerekli olduğu notu eklendi. 36. kayıt `2026-12` arşivine taşındı.
+- **Doğrulama:** `132` birim testi (repo bütünlüğü, Markdown bağlantı/anchor ve sürüm senkronu dahil) -> `OK`; `verify_all.py` 1-2. aşamalar geçti, 3. aşama Antigravity Desktop açık olmadığı için (`language_server` yok) çalıştırılamadı. Yalnızca belge değişikliği.
+
+---
+
 ### [2026-12-21 23:38] - 50. Repo Bütünlük Testleri, 2.42.0 Model Regresyonları ve Markdown Denetimi
 - **Repo bütünlük birim testleri (`tests/test_repo_integrity.py`):** `config.SERVER_VERSION` değerinin `pyproject.toml`, `.codex-plugin/plugin.json`, `SECURITY.md`, `README.md`, `README.tr.md` ve `tests/verify_all.py` ile senkron olduğunu; izlenen tüm Markdown dosyalarındaki yerel dosya/görsel bağlantıları ile iç `#anchor` başlık referanslarının kırık olmadığını ve `README.md` / `README.tr.md` yerel görsel sırasının birebir eşleştiğini CI üzerinde otomatik doğrulayan 3 test eklendi.
 - **2.42.0 model algılama regresyon testi (`tests/test_v241_enhancements.py`):** `Gemini Hydrogen (High)`, `Orchestrator (Neon)`, `Orchestrator (Carbon)`, `Claude Opus 5.5 (XHigh)`, `Claude Sonnet 5.5` ve `Hydrogen XHigh` için `detectActiveModelGroup` Node.js regresyon testi eklendi.
@@ -146,12 +154,3 @@
 - **Temizlik (`src/scratch_cleaner.py`, `Makefile`, `AGENTS.md`):** Silme sayaçları ve klasör listesi düzeltildi, kullanılmayan importlar kaldırıldı, `delCache` `.lock.pid` dosyasını da siliyor, `AGENTS.md` sabit adı `SERVER_VERSION` olarak düzeltildi.
 - **README:** İki README'ye M8ven Trust Index rozeti eklendi; `README.tr.md`'ye İngilizce README'deki rozet satırı eklendi.
 - **Doğrulama:** `make verify` (42/42 birim testi + 8/8 entegrasyon aşaması) -> `ALL_OK` (`v1.6.2`).
-
----
-
-### [2026-12-03 23:02] - 36. AGENTS.md & Windows v1.6.1 Düzeltmeleri (Issue #5)
-- **Ajan Kılavuzu (`AGENTS.md`):** Yapay zekâ ajanları için proje kuralları ve kurulum/kullanım sırasında karşılaşılan hata veya geliştirme önerileri için GitHub Issue bildirim rehberi İngilizce olarak eklendi (`README.md` ve `README.tr.md` belge haritasına işlendi).
-- **Windows MCP Stdio UTF-8 / `cp1254` Çökme Düzeltmesi (`src/mcp_stdio.py`, `main.py`):** `configure_utf8_stdio()` ile `stdin`/`stdout`/`stderr` UTF-8'e zorlandı (`stdout` `newline="\n"`) ve `_write_jsonrpc` içinde `ensure_ascii=True` ile ikinci savunma katmanı eklendi; `TOOLS_SCHEMA` içindeki em-dash (`U+2014`) ve emojilerin Windows yerel kod sayfalarında (`cp1254`) geçersiz bayt (`\x97`) veya `UnicodeEncodeError` üretmesi engellendi.
-- **Windows Testlerde `WinError 206` Düzeltmesi (`tests/test_windows_and_v234.py`, `tests/verify_all.py`):** Tüm headless Node.js testleri uzun JS payload'ını komut satırı argümanı (`node -e ...`) yerine UTF-8 `stdin` (`node -`) üzerinden iletecek şekilde güncellendi.
-- **Windows Zorunlu Kilit (`msvcrt.locking`) PID Okuma Düzeltmesi (`src/lock.py`, `tests/verify_all.py`):** `LeaderLock`, kilitli `lock_path` yanında kilitsiz `.pid` sidecar dosyası (`self.pid_path`) yazar ve `read_holder_pid()` Windows'ta `WinError 33` (`PermissionError`) alındığında `.pid` dosyasına düşer; `verify_all.py` UTF-8 subprocess/konsol ve bekleme döngüleriyle sağlamlaştırıldı.
-- **Doğrulama:** `make verify` (36/36 birim testi + 8/8 entegrasyon aşaması) ve `--strict-cdp` -> `ALL_OK` (`v1.6.1`).

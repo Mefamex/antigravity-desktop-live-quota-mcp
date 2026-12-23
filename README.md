@@ -19,7 +19,7 @@ Google Antigravity Desktop hides your Gemini, Claude and GPT quotas behind menus
 | **Website**  | [https://www.mefamex.com](https://www.mefamex.com)           |
 | **License**  | MIT                                                          |
 | **Created**  | 2026-11-07                                                   |
-| **Updated**  | 2026-12-20                                                   |
+| **Updated**  | 2026-12-23                                                   |
 | **Stack**    | Python 3.10–3.15, pure standard library (zero dependencies)  |
 | **Platform** | Linux (Arch, Ubuntu, Wayland/X11) & Windows 11               |
 | **Status**   | 🧪 Active / Beta (v1.10.4 - Linux & Windows 11)              |
@@ -82,7 +82,7 @@ The badge is injected into the Antigravity title bar (`@container/titlebar` on 2
 | [`config.py`](./config.py) | 3-layer settings engine (`ENV > config.py > defaults`) |
 | [`Makefile`](./Makefile) | Self-documenting lifecycle commands (`make help`) |
 | [`install.sh`](./install.sh) | Linux one-command MCP registration and CDP launcher setup |
-| [`scripts/install.ps1`](./scripts/install.ps1) | Windows 11 one-command MCP registration, CDP shortcuts & optional startup setup |
+| [`scripts/install.ps1`](./scripts/install.ps1) | Windows 11 one-command MCP registration, CDP shortcuts & badge injection |
 
 ---
 
@@ -239,7 +239,7 @@ AI agents in Antigravity (or any MCP stdio client) can call these tools:
 | `reinject_badge` | `force: bool` | Rebuilds the badge in the Antigravity Desktop window and refreshes it with current data. |
 | `get_instance_status` | *(none)* | Reports the process PID, its `LEADER` / `STANDBY` role, the active lock file path and whether an update is available. |
 | `clean_scratch_cache` | `dry_run: bool`<br>`older_than_hours: float` | Safely removes temporary scratch files under Antigravity's brain directory. |
-| `update_server` | `check_only: bool` | Updates the install to the latest release with a guarded `git pull --ff-only` (or only reports versions). |
+| `update_server` | `check_only: bool` | Updates the install to the latest release with the guarded update core (`git fetch` + `git merge --ff-only` on Git checkouts, verified GitHub release ZIP otherwise), or only reports versions. |
 
 ---
 
@@ -262,7 +262,7 @@ Issues and pull requests are welcome. If this saves you a few clicks, a ⭐ help
 
 ---
 
-> **Migration note (`v1.10.4` — Legacy Windows Startup launcher removed):** The old standalone Windows login watcher (`scripts/install-windows-startup.cmd`, `-WithStartup`, `--with-startup`, and `--watch-only`) has been removed so the server runs strictly as a standard host-managed MCP stdio process (started and stopped automatically by Antigravity Desktop, with no lingering background `pythonw.exe` holding stale code). If you previously installed it on Windows, re-run `.\scripts\install.ps1` (which automatically deletes the old `.vbs`) or remove it manually in PowerShell and stop any lingering `pythonw.exe` process:
+> **Migration note (`v1.10.4` - Legacy Windows Startup launcher removed):** The old standalone Windows login watcher (`scripts/install-windows-startup.cmd`, `-WithStartup`, `--with-startup`, and `--watch-only`) has been removed so the server runs strictly as a standard host-managed MCP stdio process (started and stopped automatically by Antigravity Desktop, with no lingering background `pythonw.exe` holding stale code). If you previously installed it on Windows, re-run `.\scripts\install.ps1` (which automatically deletes the old `.vbs`) or remove it manually in PowerShell and stop any lingering `pythonw.exe` process:
 > ```powershell
 > Remove-Item "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\Startup\antigravity-live-quota-mcp.vbs" -ErrorAction SilentlyContinue
 > Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -like '*main.py*--watch-only*' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force }

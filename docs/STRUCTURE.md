@@ -28,7 +28,7 @@
 - install.sh             # Linux kurulumu (make install)
 - scripts/install.ps1    # Windows kurulumu
 - src/mcp_stdio.py       # MCP araçları
-- src/ui_payload.py      # Pencereye enjekte edilen rozet ve kota kartı (JS)
+- src/ui/payload.py      # Pencereye enjekte edilen rozet ve kota kartı (JS: src/ui/js/*.js)
 - src/ui_watcher.py      # Lider arka plan izleyicisi
 - Makefile               # make help ile tüm komutlar; commit öncesi make verify
 ```
