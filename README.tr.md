@@ -19,10 +19,10 @@ Google Antigravity Desktop (2.x) uygulamasında menüler altında gizli kalan ca
 | **Website**  | [https://www.mefamex.com](https://www.mefamex.com)            |
 | **License**  | MIT                                                           |
 | **Created**  | 2026-11-07                                                    |
-| **Updated**  | 2026-12-26                                                    |
+| **Updated**  | 2026-12-27                                                    |
 | **Stack**    | Python 3.10–3.15 (Sıfır Harici Bağımlılık / Pure Python Stdlib) |
 | **Platform** | Linux (Arch, Ubuntu, Wayland/X11) & Windows 11                |
-| **Status**   | 🧪 Aktif / Beta (v1.11.2 - Linux & Windows 11)                |
+| **Status**   | 🧪 Aktif / Beta (v1.11.3 - Linux & Windows 11)                |
 
 <p align="center">
   <img src="assets/preview.png" alt="Antigravity Desktop Live Quota Badge (tam kademe)" width="100%"><br>
@@ -39,6 +39,8 @@ git clone https://github.com/Mefamex/antigravity-desktop-live-quota-mcp.git
 cd antigravity-desktop-live-quota-mcp
 make install   # ardından Antigravity Desktop'ı bir kez tamamen yeniden başlatın
 ```
+
+> **Antigravity nedir?** [Google Antigravity](https://antigravity.google/), yapay zekâ kodlama ajanlarıyla (Gemini, Claude, GPT) çalışmak için Google'ın ajan odaklı IDE / masaüstü uygulamasıdır. Kullanımı model grubu başına kayan 5 saatlik ve haftalık kotalarla sınırlıdır.
 
 ---
 
@@ -88,6 +90,7 @@ make install   # ardından Antigravity Desktop'ı bir kez tamamen yeniden başla
 * **Tüm Aktif Kota Gruplarının Entegrasyonu:** `⚡G` (Gemini Models 5h ve haftalık) ve `C` (Claude/GPT 5h ve haftalık) kotalarını eşzamanlı izler; backend ayrı bir `Argon` grubu döndürdüğünde `Ar` segmentini dinamik olarak ekler.
 * **Dinamik Kalan Süre Sayacı:** Statik etiketler yerine `resetTime` verisinden canlı hesaplanan geri sayımları gösterir (`0:50h`, `6.8d`; haftalık limit son 24 saatte `3:39h` biçimine geçer). Yerel DOM döngüsü (5 sn) ağ trafiği üretmeden süreyi akıtır.
 * **Üzerine Gelince Açılan Kota Kartı:** Rozetin üzerine gelince tüm model gruplarını (aktif olan üstte, dinamik grup başlıklarıyla) hizalı küçük bir tabloda gösterir: kalan yüzde, sıfırlanmaya kalan süre ve sıfırlanacağı yerel saat; ayrıca backend bildirdiğinde isteğe bağlı `bankedResets` ve `Overage enabled` bilgilerini de sunar. Haftalık limit bittiğinde 5 saatlik satır soluk görünür, çünkü o sırada geçerli değildir. Klavyede Tab ile rozete gelince kart açılır, Enter veya Space yeniler, Escape kapatır.
+* **Güncel Değil İşareti:** Rakamlar yaklaşık 2,5 sorgu süresinden (varsayılan 150 sn) eskiyse ya da tıklayarak yenileme başarısız olursa rozette `⚠` çıkar ve kart rakamların yaşını yazar. Hiç veri alınamadıysa `Quota: Unavailable` görünür. Başarılı bir yenileme işareti kaldırır.
 * **Dinamik Aktif Model Vurgusu:** Sohbet oturumunda kullanılan modeli API'nin `quota.groups[].description` ve `displayName` alanlarına karşı dinamik olarak eşleştirir (yeni çıkacak modellerin otomatik tanınması için anahtar kelime yedeklemesiyle birlikte) ve ilgili etiketi (`⚡G:`, `Ar:`, `C:`) parlak arka plan kapsülü ve hafif ışıltı ile görsel olarak öne çıkarır.
 * **Akıllı Aktif Grup Nabzı & Tükenen Kota Görünümü:** Kritik nabız animasyonu yalnızca aktif seçili model grubunun kotası düşükken (`0 < pct <= %15`) çalışır. Haftalık kotası `0%` olan gruplar soluk ve kompakt (anlamsız `5h` gizli) görünür; seçili model `0%` ise yanıp sönmek yerine sabit kırmızı kenarlık gösterir.
 * **Anında Zorlamalı Yenileme, Bulut RPC Kısıtlaması ve Uç Nokta Önbelleği:** Rozete tıklandığında `{ forceRefresh: true }` parametresi gönderilerek yerel dil sunucusunun önbelleği tazelenir; monoton sıralama (`fetchSeq`) eski yanıtların taze veriyi ezmesini önler. Arka plan sorguları bulut hız sınırlarına (rate-limit) karşı optimize edilmiştir (`60000 ms` tarayıcı döngüsü, `120 sn` bildirim denetimi ve arayüz rozeti aktifken çift bulut yenilemesinden kaçınma) ve çalışan `language_server` uç noktası (`_CACHED_ENDPOINT`) önbelleklenerek sonraki yerel çağrılar gecikmesiz yanıtlanır.
@@ -203,7 +206,7 @@ Hassas veriler veya geçici ayarlar kod değiştirilmeden ortam değişkenleri �
 | `AGY_NOTIFY_COOLDOWN_MIN` | `30` | Aynı kota havuzu için ardışık uyarılar arası bekleme süresi (dakika) |
 | `AGY_ENABLE_RESET_NOTIFY` | `true` | Kota sıfırlanıp `%90+` seviyesine döndüğünde yenilenme bildirimi gönderir |
 | `AGY_UPDATE_CHECK` | `true` | Günde bir kez GitHub'da yeni sürüm kontrolü yapar (anonim istek, veri gönderilmez) |
-| `AGY_NETWORK_TIMEOUT_SEC` | `2` | Yerel HTTP ve CDP WebSocket bağlantıları için zaman aşımı (saniye, en az `1`) |
+| `AGY_NETWORK_TIMEOUT_SEC` | `2` | Yerel HTTP ve CDP WebSocket bağlantıları için zaman aşımı (saniye, en az `1`). Birden çok port ve token denenirken bu değerin 5 katı dolunca yeni istek başlatılmaz |
 | `AGY_LOG_LEVEL` | `INFO` | Log ayrıntı düzeyi (`DEBUG`, `INFO`, `WARNING`, `ERROR`) |
 | `AGY_LOG_FILE` | *(boş)* | İsteğe bağlı UTF-8 döngüsel log dosyası yolu (1 MB × 2 yedek); Windows'ta `stderr`'i olmayan `pythonw.exe` için faydalıdır |
 

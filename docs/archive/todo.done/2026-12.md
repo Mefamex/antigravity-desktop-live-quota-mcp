@@ -4,6 +4,16 @@
 
 ---
 
+### [2026-12-13 00:15] - 42. v1.9.2 Kart Yaşam Döngüsü, Klavye Desteği ve Kurulum/Log Güvenliği (PR #13, #14)
+- **Arka planda kalan sorgu döngüsü (`src/ui_payload.py`, PR #13):** Tıklama yenilemesi sürerken yeniden enjeksiyon olursa eski kopya temizlenemeyen bir döngü başlatıyordu; artık `state.active` denetleniyor.
+- **Kart (`src/ui_payload.py`, PR #13):** Pencereye sığmazsa yukarı açılıyor veya sınırlanıyor, pencere odağı kaybolunca kapanıyor; bozuk `remainingFraction` değerleri `NaN%` göstermiyor. Rozet klavyeyle kullanılabiliyor (Tab, Enter/Space, Escape) ve `aria-label` taşıyor.
+- **Odak düzeltmesi (PR #13'e eklendi):** Rozete tıklayıp pencere değiştirince kart dönüşte kendiliğinden açılıyordu; kart artık yalnızca klavye odağında (`:focus-visible`) açılıyor ve tıklama odağı sohbet kutusundan almıyor.
+- **Kurulum ve log (`install.sh`, `src/logger.py`, PR #14):** Bozuk `mcp_config.json` sağlam `.bak` yedeğini ezmiyor; başarısız log döndürme 60 sn sonra yeniden deneniyor.
+- **Keşif ve güncelleme (`src/discovery.py`, `src/self_update.py`, PR #14):** Başarısız kota sorgusunda süreç taraması 2 sn içinde yeniden kullanılıyor; `git pull` yerine `fetch` + `merge --ff-only`, `diverged` yalnızca `fetch` başarılıysa bildiriliyor.
+- **Doğrulama:** `make verify` -> `ALL_OK` (111 birim testi); odak davranışı ayrı bir Chrome'da gerçek sekme geçişiyle denendi.
+
+---
+
 ### [2026-12-12 22:30] - 41. v1.9.1 Kota Kartı, Denetim Düzeltmeleri ve Belge Düzeni
 - **Kota kartı (`src/ui_payload.py`):** Uzun `title` ipucu yerine hizalı tablo; Google'ın açıklama cümleleri ve `%0` iken çıkan anlamsız tükenme tahmini kaldırıldı, tüketim uyarısı yalnızca kota sıfırlanmadan bitecekse görünüyor. Haftalık süre son 24 saatte `3:39h` biçiminde.
 - **Çift sorgu döngüsü (`src/ui_payload.py`):** Yeniden enjeksiyonda eski rozet ve tıklama işleyicisi kaldığı için tıklama ikinci bir döngü başlatıyordu; rozet artık baştan kuruluyor, önceki kota verisi devralınıyor.

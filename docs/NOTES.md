@@ -129,6 +129,10 @@
   - Zorlamalı bulut yenileme bekleme süresi (`FORCE_REFRESH_COOLDOWN_SEC`): `5 saniye` (hem tarayıcı rozeti tıklamasında hem `fetch_live_quota(force_refresh=True)` çağrılarında rate-limit koruması).
   - Lider masaüstü bildirim yoklaması (`WATCHER_NOTIFY_INTERVAL_SEC`): `120 saniye` (`cdp_active=True` iken yerel önbellekten okur; `UI_Injection_Enabled=False` iken CDP'ye dokunmadan bağımsız çalışır).
 - **Zaman Aşımı (Timeout):** Yerel socket ve HTTP bağlantıları için `2.0 saniye`.
+- **Uç Nokta Taraması (v1.11.3):** Toplam bütçe `5 x` istek zaman aşımı; keşif ve önbellek denemesi dışındadır, yani kesin üst sınır değildir. Takılan portlar sağlam porta sıra bırakmasın diye önce tüm portlarda `http`, sonra `https` denenir. Reddedilen bağlantı, zaman aşımı ve `401/403` aynı çağrıda tekrar denenmez.
+- **Güncel Değil Eşiği (v1.11.3):** `max(2.5 x POLL_MS, 30 sn)`. Tek başarısız sorgu tolere edilir, başarısız tıklama hemen işaretlenir. Sunucunun kendi eski önbelleğini başarıyla döndürmesi algılanmaz.
+- **CDP Log Uyarısı (v1.11.3):** Aynı neden `60 sn` sürerse bir kez. Debug bayrağı açıkken "sayfa yok" pencerenin kapalı olması demektir, uyarılmaz.
+- **Log Portları (v1.11.3):** Eski loglardaki portlar yalnız OS port tablosu hiç okunamazsa (ya da boşsa) kullanılır.
 
 ---
 
@@ -156,7 +160,7 @@
 6. **Windows `pythonw.exe` ve NTFS Directory Junction Tuzağı:**
    - `pythonw.exe` altında `sys.stderr` değeri `None` olduğu için standart `StreamHandler(sys.stderr)` sessizce hata verebilir veya logları yutabilir (`src/logger.py` koruması eklendi). Ayrıca Windows'ta `Path.is_symlink()` NTFS directory junction'lar için `False` döndürdüğünden `src/scratch_cleaner.py` içinde `os.path.isjunction` ve `st_reparse_tag` / `FILE_ATTRIBUTE_REPARSE_POINT` kontrolü zorunludur.
 7. **Antigravity 2.39+ Log'larda Token Maskeleme:**
-   - `main.log` içindeki Hub URL'si artık `#t=REDACTED` yazar; log yedeği yalnızca port verir. Uygulama açık ama penceresi kapalıyken yeni bir süreç token okuyamaz (CDP sayfası yok), kota ancak pencere açılınca alınır. Daha önce bağlanmış süreç önbellekteki uç noktayla çalışmaya devam eder.
+   - `main.log` içindeki Hub URL'si artık `#t=REDACTED` yazar; log yedeği yalnızca port verir. (Revizyon v1.11.3: bu port da yalnız port tablosu okunamıyorsa kullanılır.) Uygulama açık ama penceresi kapalıyken yeni bir süreç token okuyamaz (CDP sayfası yok), kota ancak pencere açılınca alınır. Daha önce bağlanmış süreç önbellekteki uç noktayla çalışmaya devam eder.
 
 ---
 

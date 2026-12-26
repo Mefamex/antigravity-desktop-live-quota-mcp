@@ -27,7 +27,7 @@ During interactive installation (`make install` / `./install.sh`), the installer
 
 With `AGY_UI_INJECTION_ENABLED=false`, CDP UI badge injection is disabled; the notification watcher (`AGY_ENABLE_NOTIFICATIONS=true`) keeps running. Note: on Antigravity `2.34.0` and later the access token can only be read from an Antigravity window over CDP, so without CDP the quota tools and notifications report that the token is unavailable.
 
-To call the local `language_server`, this project reads Antigravity's session token from the process command line, its logs, or an open window (`window.__APP_CONFIG__`, `localStorage`, URL hash). The token is kept in memory and sent only to `127.0.0.1`. To stop the background watcher thread (`UIWatcherThread`) entirely so that only on-demand MCP stdio tools (`get_quota_status`, `get_instance_status`, etc.) remain active, set **both** `AGY_UI_INJECTION_ENABLED=false` and `AGY_ENABLE_NOTIFICATIONS=false`.
+To call the local `language_server`, this project reads Antigravity's session token from the process command line, its logs, or an open window (`window.__APP_CONFIG__`, `localStorage`, URL hash). The token is kept in memory and sent only to `127.0.0.1`. Ports found in old log files are used only when the operating system's port table cannot be read. To stop the background watcher thread (`UIWatcherThread`) entirely so that only on-demand MCP stdio tools (`get_quota_status`, `get_instance_status`, etc.) remain active, set **both** `AGY_UI_INJECTION_ENABLED=false` and `AGY_ENABLE_NOTIFICATIONS=false`.
 
 ## Outbound Network Requests
 

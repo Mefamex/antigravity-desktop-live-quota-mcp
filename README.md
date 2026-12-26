@@ -19,10 +19,10 @@ Google Antigravity Desktop hides your Gemini, Claude and GPT quotas behind menus
 | **Website**  | [https://www.mefamex.com](https://www.mefamex.com)           |
 | **License**  | MIT                                                          |
 | **Created**  | 2026-11-07                                                   |
-| **Updated**  | 2026-12-26                                                   |
+| **Updated**  | 2026-12-27                                                   |
 | **Stack**    | Python 3.10–3.15, pure standard library (zero dependencies)  |
 | **Platform** | Linux (Arch, Ubuntu, Wayland/X11) & Windows 11               |
-| **Status**   | 🧪 Active / Beta (v1.11.2 - Linux & Windows 11)              |
+| **Status**   | 🧪 Active / Beta (v1.11.3 - Linux & Windows 11)              |
 
 <p align="center">
   <img src="assets/preview.png" alt="Live quota badge in the Antigravity Desktop title bar (full tier)" width="100%"><br>
@@ -91,6 +91,7 @@ The badge is injected into the Antigravity title bar (`@container/titlebar` on 2
 * **All active quota groups in one place:** tracks `⚡G` (Gemini Models, 5-hour and weekly) and `C` (Claude/GPT, 5-hour and weekly) simultaneously, and dynamically adds `Ar` whenever a separate Argon quota group is reported by the backend.
 * **Live reset countdowns:** computed from `resetTime` instead of static labels (`0:50h`, `6.8d`; a weekly limit switches to `3:39h` in its last 24 hours). A local DOM loop (every 5 s) ticks the timers without any network traffic.
 * **Hover card:** hovering the badge opens a small aligned table with every model group (active one first, with dynamic group titles): percentage left, time until reset and the local clock time it resets, plus optional `Banked resets` and `Overage enabled` indicators whenever reported by the backend. A 5-hour row is dimmed while the weekly limit is used up, because it does not apply then. With the keyboard, Tab to the badge opens the card, Enter or Space refreshes and Escape closes it.
+* **Out-of-date marker:** if the numbers are older than about 2.5 polls (150 s by default) or a click to refresh fails, the badge shows `⚠` and the card says how old they are. If nothing was ever loaded it reads `Quota: Unavailable`. A successful refresh clears it.
 * **Active model highlight:** the model used in the current chat is matched against the API's `quota.groups[].description` / `displayName` (with keyword fallback so new models are picked up automatically), and its label (`⚡G:`, `Ar:`, `C:`) is highlighted with a bright pill and soft glow.
 * **Smart active-group pulse & exhausted-quota display:** the critical pulse animation only triggers when the currently active model group is running low (`0 < pct <= 15%`). Weekly-exhausted (`0%`) groups render dimmed and compact (hiding the redundant `5h` window), and an exhausted active group shows a calm steady red border instead of blinking.
 * **Click to force refresh:** clicking the badge sends `{ forceRefresh: true }` to refresh the language server's cache. A monotonic sequence (`fetchSeq`) stops stale responses from overwriting fresh data.
@@ -207,7 +208,7 @@ Any setting can be overridden with an environment variable, without touching the
 | `AGY_NOTIFY_COOLDOWN_MIN` | `30` | Cooldown between repeated alerts for the same quota pool (min) |
 | `AGY_ENABLE_RESET_NOTIFY` | `true` | Sends a notification when a quota refills to `90%+` |
 | `AGY_UPDATE_CHECK` | `true` | Checks GitHub once a day for a new release (anonymous request, no data sent) |
-| `AGY_NETWORK_TIMEOUT_SEC` | `2` | Timeout for local HTTP and CDP WebSocket connections (s, min `1`) |
+| `AGY_NETWORK_TIMEOUT_SEC` | `2` | Timeout for local HTTP and CDP WebSocket connections (s, min `1`). A quota lookup across several ports and tokens stops starting new requests after 5 times this value |
 | `AGY_LOG_LEVEL` | `INFO` | Logging verbosity (`DEBUG`, `INFO`, `WARNING`, `ERROR`) |
 | `AGY_LOG_FILE` | *(empty)* | Optional path to a UTF-8 rotating log file (1 MB × 2 backups); useful under `pythonw.exe` on Windows where `stderr` is `None` |
 
