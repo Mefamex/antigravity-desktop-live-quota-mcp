@@ -19,7 +19,7 @@ Google Antigravity Desktop (2.x) uygulamasında menüler altında gizli kalan ca
 | **Website**  | [https://www.mefamex.com](https://www.mefamex.com)            |
 | **License**  | MIT                                                           |
 | **Created**  | 2026-11-07                                                    |
-| **Updated**  | 2026-12-23                                                    |
+| **Updated**  | 2026-12-26                                                    |
 | **Stack**    | Python 3.10–3.15 (Sıfır Harici Bağımlılık / Pure Python Stdlib) |
 | **Platform** | Linux (Arch, Ubuntu, Wayland/X11) & Windows 11                |
 | **Status**   | 🧪 Aktif / Beta (v1.10.4 - Linux & Windows 11)                |
@@ -94,6 +94,7 @@ make install   # ardından Antigravity Desktop'ı bir kez tamamen yeniden başla
 * **Tam RFC-6455 WebSocket & Debounce Edilmiş DOM Gözlemcisi:** Harici bağımlılık olmadan parçalı (fragmented) WebSocket çerçevelerini (`0x01`/`0x00`) yeniden birleştirir ve sunucu `Ping`/`Pong` (`0x09`/`0x0A`) ile `Close` (`0x08`) kontrol çerçevelerini tam uyumlu işler. Pencere içi `MutationObserver`, `requestAnimationFrame` ile debounce edilerek React DOM mutasyonlarında gereksiz yeniden enjeksiyon yükünü ortadan kaldırır.
 * **Çift Katmanlı Çakışma Koruması:** Çapraz platform dosya kilidi (Linux'ta `fcntl.flock`, Windows'ta `msvcrt.locking`) ile birden fazla pencere/CLI açıldığında tek bir `LEADER` belirlenir. Diğer süreçler `STANDBY` modunda bekler; lider kapanırsa otomatik devir (failover) gerçekleşir.
 * **3 Kademeli Adaptif Rozet & Split View Desteği:** `ResizeObserver` başlık çubuğundaki görünür kardeş elemanların genişliğini ölçerek (`flex-grow` boşluklarını dışlayarak) dar pencerelerde sohbet başlığını ezmeden `full` → `active_only` → `compact` modlarına otomatik geçer; kota kartı her zaman tüm modelleri gösterir. Split view açıkken uygun olduğunda geniş yan panel başlığına taşınır; `clamp(6px, 1vw, 12px)` ve `flex-shrink: 0` ile HiDPI/kesirli ölçeklemede net kalır.
+* **Açık ve Koyu Tema:** Rozet ve kota kartı Antigravity'nin temasını izler; açık zeminde daha yüksek kontrastlı renkler kullanılır. `config.py` içindeki özel `COLOR_*` değerleri korunur.
 * **Tüketim Hızı Uyarısı:** 5 saatlik Gemini veya Claude/GPT kotası sıfırlanmadan önce bitecekse kota kartında `Runs out in ~48m at this pace` satırı çıkar. En az 5 dakikalık geçmiş gerekir; kota `> +%5` dolduğunda o kotanın geçmişi otomatik sıfırlanır.
 * **Kritik Kota & Yenilenme Masaüstü Bildirimleri:** Kota kritik eşiğe (`<= %15`) düştüğünde veya sayaç sıfırlanıp `%90+` seviyesine yenilendiğinde 30 dk anti-spam korumalı yerel masaüstü bildirimi gönderir (Linux'ta `notify-send`, Windows 11'de PowerShell üzerinden WinRT Toast / balon fallback); havuz `0%` olduğunda ise yenilenene kadar susturulan tek seferlik `🛑 AI Quota Exhausted` uyarısı verir (`weekly=0` iken tekrarlayan `5h` bildirimini bastırır).
 * **Taşınabilir Tek Komutluk Kurulum & İngilizce Çekirdek:** Linux'ta `install.sh` gerçek `antigravity` ikilisini `$PATH` üzerinden dinamik olarak çözer; Windows 11'de `scripts/install.ps1` ve `python -B main.py --install-windows` tek komutluk kurulum + fast-path CDP tanısı sunar. Tüm kaynak kod, loglar, testler ve arayüz rozet metinleri İngilizce olarak standartlaştırılmıştır.
@@ -124,7 +125,7 @@ cd antigravity-desktop-live-quota-mcp
 make install
 ```
 
-> **Antigravity Desktop ≥ 2.33.0 Notu:** Google, Antigravity `2.33.0` sürümünden itibaren varsayılan `--remote-debugging-port=0` anahtarını kapattı. Etkileşimli kurulumda `make install`, yerel `127.0.0.1` CDP dengesini açıklayıp `[Y/n]` sorar (Enter = evet) ve `sudo` gerektirmeden `~/.local/share/applications/antigravity.desktop` ile `~/.local/bin/antigravity` dosyalarını güncellemelerden etkilenmeyecek şekilde ayarlar. Etkileşimsiz (non-interactive) ortamlarda `--with-cdp` verilmedikçe CDP override kurulmaz. CDP etkinleştirildikten sonra çalışan Antigravity Desktop penceresini bir kez tamamen kapatıp yeniden açmanız yeterlidir. CDP'yi atlamak için `./install.sh --no-cdp` (veya `--no-cdp-launcher`), sonradan MCP'ye dokunmadan geri almak için `make disable-cdp` kullanabilirsiniz (bkz. Bölüm 8).
+> **Antigravity Desktop ≥ 2.33.0 Notu:** Google, Antigravity `2.33.0` sürümünden itibaren varsayılan `--remote-debugging-port=0` anahtarını kapattı. Etkileşimli kurulumda `make install`, yerel `127.0.0.1` CDP dengesini açıklayıp `[Y/n]` sorar (Enter = evet) ve `sudo` gerektirmeden sistemdeki menü girdisinin kullanıcıya özel bir kopyasını `~/.local/share/applications/` altına (`antigravity.desktop`; `2.42.0` ve sonrası Arch paketinde `antigravity-app.desktop`) ve `~/.local/bin/antigravity` sarmalayıcısını kurar. Antigravity paketi yükseltildikten veya düşürüldükten sonra rozet kaybolursa `make enable-cdp` komutunu yeniden çalıştırın (yalnızca bu iki girdi adı işlenir). Etkileşimsiz (non-interactive) ortamlarda `--with-cdp` verilmedikçe CDP override kurulmaz. CDP etkinleştirildikten sonra çalışan Antigravity Desktop penceresini bir kez tamamen kapatıp yeniden açmanız yeterlidir. CDP'yi atlamak için `./install.sh --no-cdp` (veya `--no-cdp-launcher`), sonradan MCP'ye dokunmadan geri almak için `make disable-cdp` kullanabilirsiniz (bkz. Bölüm 8).
 
 #### Windows 11 Hızlı Başlangıç (`v1.9.0+`)
 ```powershell
@@ -252,7 +253,7 @@ Antigravity içindeki yapay zekâ ajanları (veya herhangi bir MCP stdio istemci
 | :--- | :--- | :--- |
 | `get_quota_status` | `include_raw: bool`<br>`force_refresh: bool` | Gemini ve Claude/GPT kota yüzdelerini (ayrı raporlandığında Argon dahil), kalan sıfırlanma sürelerini ve ham language_server çıktısını döndürür. |
 | `reinject_badge` | `force: bool` | Antigravity Desktop penceresindeki rozeti yeniden oluşturur ve tıklandığı andaki verilerle tazeler. |
-| `get_instance_status` | *(yok)* | Sürecin PID numarasını, `LEADER` / `STANDBY` rolünü, aktif kilit dosya yolunu ve güncelleme olup olmadığını bildirir. |
+| `get_instance_status` | *(yok)* | Sürecin PID numarasını, `LEADER` / `STANDBY` rolünü, aktif kilit dosya yolunu ve güncelleme olup olmadığını, güncelleme sonrası da `disk_version` / `restart_required` alanlarını bildirir. |
 | `clean_scratch_cache` | `dry_run: bool`<br>`older_than_hours: float` | Antigravity brain altındaki geçici oturum scratch dosyalarını güvenle temizler. |
 | `update_server` | `check_only: bool` | Kurulumu korumalı güncelleme çekirdeğiyle son sürüme günceller (Git kurulumlarında `git fetch` + `git merge --ff-only`, diğerlerinde doğrulanmış GitHub sürüm ZIP'i) veya sadece sürümleri bildirir. |
 

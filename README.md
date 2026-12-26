@@ -19,7 +19,7 @@ Google Antigravity Desktop hides your Gemini, Claude and GPT quotas behind menus
 | **Website**  | [https://www.mefamex.com](https://www.mefamex.com)           |
 | **License**  | MIT                                                          |
 | **Created**  | 2026-11-07                                                   |
-| **Updated**  | 2026-12-23                                                   |
+| **Updated**  | 2026-12-26                                                   |
 | **Stack**    | Python 3.10–3.15, pure standard library (zero dependencies)  |
 | **Platform** | Linux (Arch, Ubuntu, Wayland/X11) & Windows 11               |
 | **Status**   | 🧪 Active / Beta (v1.10.4 - Linux & Windows 11)              |
@@ -99,6 +99,7 @@ The badge is injected into the Antigravity title bar (`@container/titlebar` on 2
 * **Multi-window safe:** a cross-platform OS file lock (`fcntl.flock` on Linux, `msvcrt.locking` on Windows) elects a single `LEADER` when several windows or CLIs run. Others wait in `STANDBY` and take over automatically if the leader exits.
 * **Adaptive 3-tier layout & split-view aware:** `ResizeObserver` measures visible title-bar siblings (skipping `flex-grow` spacers) and automatically steps from `full` → `active_only` → `compact` on narrow windows so conversation titles are never crushed, while the hover card always retains all models. In split view, the badge moves cleanly to the wider side-panel header when available; `clamp(6px, 1vw, 12px)` and `flex-shrink: 0` keep it sharp on HiDPI/fractional-scaling displays.
 * **Pace warning:** the hover card shows `Runs out in ~48m at this pace` only when a 5-hour quota (Gemini or Claude/GPT) would run out before it resets. It needs at least 5 minutes of history, and a quota's history resets automatically when it refills by more than 5%.
+* **Light & dark themes:** the badge and hover card follow Antigravity's theme, with higher-contrast colors on light backgrounds. Custom `COLOR_*` values in `config.py` are kept.
 * **Desktop notifications:** a native notification (`notify-send` on Linux, WinRT Toast / balloon via PowerShell on Windows 11) when a quota drops to a critical level (`≤ 15%`) or refills back to `90%+` (with a 30-minute anti-spam cooldown), plus a one-shot `🛑 AI Quota Exhausted` alert when a pool hits `0%` (muted until quota recovers, deduplicated when `weekly=0`).
 * **Portable one-command install:** `install.sh` on Linux resolves the real `antigravity` binary from `$PATH` and standard locations (skipping the managed wrapper to avoid recursion); `scripts/install.ps1` and `python -B main.py --install-windows` provide one-command parity on Windows 11 with fast-path CDP diagnostics.
 * **One-click scratch cleanup:** the `clean_scratch_cache` tool and `make clean-scratch` safely remove temporary session leftovers from Antigravity's brain directory.
@@ -128,7 +129,7 @@ cd antigravity-desktop-live-quota-mcp
 make install
 ```
 
-> **Note for Antigravity Desktop ≥ 2.33.0:** starting with `2.33.0`, Google turned off the default `--remote-debugging-port=0` switch. During interactive installation, `make install` explains the local `127.0.0.1` CDP trade-off and asks `[Y/n]` (default `Y` on Enter) before configuring `~/.local/share/applications/antigravity.desktop` and `~/.local/bin/antigravity` - no `sudo` needed. Non-interactive shells skip CDP overrides unless `--with-cdp` is passed. After enabling CDP, fully close and reopen Antigravity Desktop once. You can skip CDP with `./install.sh --no-cdp` (alias: `--no-cdp-launcher`), or remove the CDP launcher anytime without touching MCP via `make disable-cdp` (see [Section 8](#8-security--privacy)).
+> **Note for Antigravity Desktop ≥ 2.33.0:** starting with `2.33.0`, Google turned off the default `--remote-debugging-port=0` switch. During interactive installation, `make install` explains the local `127.0.0.1` CDP trade-off and asks `[Y/n]` (default `Y` on Enter) before configuring a user-level copy of the system desktop entry in `~/.local/share/applications/` (`antigravity.desktop`, or `antigravity-app.desktop` on the Arch package since `2.42.0`) and a `~/.local/bin/antigravity` wrapper - no `sudo` needed. If the badge disappears after an Antigravity package update or downgrade, run `make enable-cdp` again (only these two entry names are handled). Non-interactive shells skip CDP overrides unless `--with-cdp` is passed. After enabling CDP, fully close and reopen Antigravity Desktop once. You can skip CDP with `./install.sh --no-cdp` (alias: `--no-cdp-launcher`), or remove the CDP launcher anytime without touching MCP via `make disable-cdp` (see [Section 8](#8-security--privacy)).
 
 #### Windows 11 quick start (`v1.9.0+`)
 ```powershell
@@ -237,7 +238,7 @@ AI agents in Antigravity (or any MCP stdio client) can call these tools:
 | :--- | :--- | :--- |
 | `get_quota_status` | `include_raw: bool`<br>`force_refresh: bool` | Returns Gemini and Claude/GPT quota percentages (plus Argon when reported separately), time until reset, and optionally the raw language_server output. |
 | `reinject_badge` | `force: bool` | Rebuilds the badge in the Antigravity Desktop window and refreshes it with current data. |
-| `get_instance_status` | *(none)* | Reports the process PID, its `LEADER` / `STANDBY` role, the active lock file path and whether an update is available. |
+| `get_instance_status` | *(none)* | Reports the process PID, its `LEADER` / `STANDBY` role, the active lock file path, whether an update is available, and `disk_version` / `restart_required` after an update. |
 | `clean_scratch_cache` | `dry_run: bool`<br>`older_than_hours: float` | Safely removes temporary scratch files under Antigravity's brain directory. |
 | `update_server` | `check_only: bool` | Updates the install to the latest release with the guarded update core (`git fetch` + `git merge --ff-only` on Git checkouts, verified GitHub release ZIP otherwise), or only reports versions. |
 

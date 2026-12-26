@@ -4,6 +4,15 @@
 
 ---
 
+### [2026-12-06 09:30] - 38. v1.7.0 Güncelleme Bildirimi ve Ajan ile Güncelleme
+- **Sürüm kontrolü (`src/update_check.py`, `config.py`):** Lider süreç günde bir kez GitHub'da son sürüme anonim olarak bakar; durum dosyası, sürüm başına tek bildirim, `AGY_UPDATE_CHECK` ile kapatma.
+- **Görünürlük (`src/ui_watcher.py`, `src/ui_payload.py`, `src/mcp_stdio.py`):** Masaüstü bildirimi, rozet ipucu satırı ve `get_instance_status` içinde `latest_version` / `update_available`.
+- **`update_server` aracı (`src/self_update.py`):** "live-quota güncelle" denince güvenli `git pull --ff-only`; git deposu değilse, `main` dışındaysa veya yerel değişiklik varsa reddeder; Windows başlangıç dosyasını yeniler.
+- **Belgeler:** README/README.tr "Güncelleme" bölümü, SECURITY.md dış istek bölümü, AGENTS.md yerel kalma kuralı, NOTES.md kararları.
+- **Doğrulama:** `make verify` -> `ALL_OK` (`v1.7.0`).
+
+---
+
 ### [2026-12-06 08:30] - 37. v1.6.2 Denetim Düzeltmeleri ve M8ven Rozeti
 - **Windows sessiz başlangıç (`main.py`, `src/mcp_stdio.py`, `scripts/install-windows-startup.cmd`):** `--watch-only` modu eklendi; `pythonw.exe` ile `sys.stdin is None` olduğunda MCP döngüsü çökmeden çıkıyor ve başlangıç betiği bu modu kullanıyor.
 - **Log keşfi (`src/discovery.py`):** `_extract_from_logs()` artık en eski değil en yeni oturumun token ve portunu seçiyor.

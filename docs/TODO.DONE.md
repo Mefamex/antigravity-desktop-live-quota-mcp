@@ -4,6 +4,16 @@
 
 ---
 
+### [2026-12-26 22:45] - 53. `antigravity-app` Adı: Rozetin Kaybolması (CDP Launcher ve Süreç Algılama)
+- **Belirti:** Antigravity açıkken rozet yoktu, kota "access token is unavailable" veriyor, `--status` "antigravity_not_running" diyordu.
+- **Kök neden:** `2.42.0` ikilinin adını `antigravity-app` yaptı, AUR paketi menü girdisini `antigravity-app.desktop` olarak kurdu; `antigravity.desktop` override'ı ve süreç taraması eski adlara bağlıydı.
+- **Düzeltme (`install.sh`, `src/detect/processes.py`):** İki girdi adı da kurulup kaldırılıyor, eski yönetilen girdi gizleniyor, süreç taraması `antigravity-app` adını tanıyor. `AGY_SYSTEM_APP_DIR` testler için eklendi.
+- **Testler (`tests/test_windows_and_v234.py`):** Yeniden adlandırılan menü girdisi ve süreç taraması için 2 regresyon testi (eski kodda kalıyor). 38. kayıt `2026-12` arşivine taşındı.
+- **Doğrulama:** `143` birim testi `OK`; iki bağımsız alt ajan incelemesi. `make verify` 3. aşama ve canlı rozet, Antigravity CDP ile yeniden açılınca denenecek.
+- **Belgeler:** README'ler (kısayol adı, tema uyumu, `disk_version`/`restart_required`), `NOTES` revizyonları, `TODO` açık işler (Issue #28).
+
+---
+
 ### [2026-12-24 02:08] - 52. Antigravity 2.43.0 Hazırlık: `Extra`/`Extra High` + i18n Seçici & Otomatik Light/Dark Tema Uyumu (PR #26, PR #27)
 - **Model seçici sertleştirmesi (`src/ui/js/03_quota.js`, `tests/test_v243_model_selector.py`, PR #26):** Antigravity Desktop `2.43.0` ile gelen `Extra` / `Extra High` thinking sonekleri `normalizeModelLabel()` içine eklendi; `stripTrailingSentence()` ile `. ...` ve CJK `。...` cümleleri `lastColon` (`:` / `：`) öncesinde temizlenir, yerelleştirilmiş önekler izole edilip eşleşme yoksa `btn.innerText` yedeğine düşülür.
 - **Otomatik Light/Dark tema uyumu (`src/ui/js/01_state.js`, `02_card.js`, `05_badge_lifecycle.js`, `tests/test_v243_theme_adaptation.py`, PR #27):** Antigravity `2.43.0` Custom Theme Plugins (`/theme`) ve açık tema preset'leri için `detectLightTheme(bar)` ve `getThemePalette(isLight)` eklendi; koyu tema renkleri birebir korunurken açık temada yüksek kontrastlı rozet/kart/baloncuk paleti ve WCAG uyumlu yüzde renkleri (`#15803d`, `#a16207`, `#dc2626`) uygulanır (özel kullanıcı renkleri korunur, canlı tema geçişinde mevcut rozet ve kart anında güncellenir).
@@ -141,12 +151,3 @@
   - `pyproject.toml` ve GitHub Actions CI matrisi Linux + Windows için Python `3.10`–`3.15` aralığına genişletildi, tüm `test_*.py` modülleri CI'a bağlandı, Windows Node.js `WinError 206` (`stdin`) düzeltmesi yapıldı.
   - `docs/` klasörü çalışma ağacından ve git geçmişinden temizlendi, `assets/preview.png` Antigravity 2.39.0 üzerinden güncellendi, Issue #6 ve #7 kapatıldı.
 - **Doğrulama:** `make verify` (`79` birim testi + `8/8` entegrasyon aşaması) ve GitHub Actions `12/12` job -> `ALL_OK` (`v1.8.0`).
-
----
-
-### [2026-12-06 09:30] - 38. v1.7.0 Güncelleme Bildirimi ve Ajan ile Güncelleme
-- **Sürüm kontrolü (`src/update_check.py`, `config.py`):** Lider süreç günde bir kez GitHub'da son sürüme anonim olarak bakar; durum dosyası, sürüm başına tek bildirim, `AGY_UPDATE_CHECK` ile kapatma.
-- **Görünürlük (`src/ui_watcher.py`, `src/ui_payload.py`, `src/mcp_stdio.py`):** Masaüstü bildirimi, rozet ipucu satırı ve `get_instance_status` içinde `latest_version` / `update_available`.
-- **`update_server` aracı (`src/self_update.py`):** "live-quota güncelle" denince güvenli `git pull --ff-only`; git deposu değilse, `main` dışındaysa veya yerel değişiklik varsa reddeder; Windows başlangıç dosyasını yeniler.
-- **Belgeler:** README/README.tr "Güncelleme" bölümü, SECURITY.md dış istek bölümü, AGENTS.md yerel kalma kuralı, NOTES.md kararları.
-- **Doğrulama:** `make verify` -> `ALL_OK` (`v1.7.0`).
