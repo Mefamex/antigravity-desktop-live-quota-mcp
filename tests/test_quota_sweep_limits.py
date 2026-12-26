@@ -54,6 +54,10 @@ class TestQuotaSweepLimits(unittest.TestCase):
         calls = self._sweep(_endpoints("ab", [1]), refuse)
         self.assertEqual([c[:2] for c in calls], [("http", 1), ("http", 1)])
 
+    def test_healthy_port_after_hung_ones_is_reached(self) -> None:
+        calls = self._sweep(_endpoints("a", [1, 2, 3, 4]), lambda req: TimeoutError(), clock=[100.0])
+        self.assertIn(("http", 4), [c[:2] for c in calls])
+
     def test_total_budget_stops_the_sweep(self) -> None:
         calls = self._sweep(_endpoints("a", list(range(1, 20))), lambda req: TimeoutError(), clock=[100.0])
         self.assertEqual(sum(c[2] for c in calls), 10.0)

@@ -400,14 +400,14 @@ def fetch_live_quota(force_refresh: bool = False) -> QuotaReport:
     # Bounds the whole sweep, however many tokens and ports there are. Discovery is not
     # counted, and urllib timeouts are per socket operation, so this is a soft limit.
     probe = _Probe(time.monotonic() + 5 * config.NETWORK_TIMEOUT_SEC)
-    for ep in endpoints:
-        for port in ep.ports:
-            for scheme in ("http", "https"):
+    # Every port over HTTP before any HTTPS, so hung ports cannot use up the budget
+    # before a healthy one is reached.
+    for scheme in ("http", "https"):
+        for ep in endpoints:
+            for port in ep.ports:
                 if time.monotonic() >= probe.deadline or port in probe.dead_ports:
-                    break
-                if (port, ep.csrf_token) in probe.rejected:
-                    break  # the port speaks this scheme; the other one cannot help
-                if (port, scheme) in probe.slow:
+                    continue
+                if (port, ep.csrf_token) in probe.rejected or (port, scheme) in probe.slow:
                     continue
                 raw_data = _call_rpc_single(
                     port, scheme, ep.csrf_token, force_refresh=effective_force_refresh, probe=probe
