@@ -23,6 +23,8 @@
         }
     }
     const prevQuota = window.__AGY_QUOTA_STATE__?.lastQuota || null;
+    const prevQuotaAt = prevQuota ? (window.__AGY_QUOTA_STATE__.lastQuotaAt || Date.now()) : 0;
+    const prevRefreshFailed = Boolean(window.__AGY_QUOTA_STATE__?.refreshFailed);
     const prevInstalledAt = window.__AGY_QUOTA_STATE__?.installedAt || Date.now();
     if (window.__AGY_QUOTA_STATE__) {
         window.__AGY_QUOTA_STATE__.active = false;
@@ -99,6 +101,8 @@
         activeGroup: "",
         cardHtml: "",
         lastQuota: prevQuota,
+        lastQuotaAt: prevQuotaAt,
+        refreshFailed: prevRefreshFailed,
         lastArgonGroup: null,
         lastArgonAt: 0,
         lastForceRefreshAt: 0,

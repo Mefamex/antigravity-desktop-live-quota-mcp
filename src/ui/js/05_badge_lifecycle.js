@@ -124,6 +124,10 @@
                                 badge.style.borderColor = getThemePalette(state.isLightTheme).badgeBorder;
                             }
                         }, 350);
+                    } else if (!fresh && seq > state.lastAppliedSeq) {
+                        // The user asked for fresh numbers and got none: say so at once.
+                        state.refreshFailed = true;
+                        renderBadge(state.lastQuota);
                     }
                 } finally {
                     badge.style.opacity = "1";
@@ -137,9 +141,15 @@
         badge.style.background = state.badgeHovered ? palette.badgeHoverBg : palette.badgeBg;
         badge.style.color = palette.badgeText;
 
+        // Numbers older than a few polls (or a failed click) must not look live.
+        const staleAfterMs = Math.max(2.5 * POLL_MS, 30000);
+        const isStale = state.refreshFailed || Date.now() - (state.lastQuotaAt || state.installedAt) > staleAfterMs;
+
         if (!quota) {
             badge.style.borderColor = palette.badgeBorder;
-            badge.innerHTML = "<span>⚡ Quota: Loading...</span>";
+            badge.innerHTML = isStale
+                ? "<span>⚡ Quota: Unavailable</span>"
+                : "<span>⚡ Quota: Loading...</span>";
             return true;
         }
 
@@ -347,9 +357,10 @@
         const baseBadgeHtml = segments.length > 0
             ? segments.join(pipeDivider)
             : "<span>⚡ Quota: No Data</span>";
-        badge.innerHTML = updateIndicatorHtml
-            ? `${baseBadgeHtml}${updateIndicatorHtml}`
-            : baseBadgeHtml;
+        const staleHtml = isStale
+            ? `<span data-agy-stale="1" style="color:${palette.paceWarn};">⚠</span>`
+            : "";
+        badge.innerHTML = `${staleHtml}${baseBadgeHtml}${updateIndicatorHtml}`;
         if (typeof badge.setAttribute === "function") {
             const summaryParts = [];
             if (hasGemini) {
@@ -367,10 +378,16 @@
             }
             badge.setAttribute(
                 "aria-label",
-                summaryParts.length > 0 ? `Live AI Quota: ${summaryParts.join(', ')}` : "Live AI Quota: No Data"
+                (summaryParts.length > 0 ? `Live AI Quota: ${summaryParts.join(', ')}` : "Live AI Quota: No Data")
+                    + (isStale ? " (not updating)" : "")
             );
         }
         state.cardHtml = buildCardHtml(quota, activeGroup);
+        if (isStale) {
+            const ageMin = Math.max(1, Math.round((Date.now() - (state.lastQuotaAt || state.installedAt)) / 60000));
+            state.cardHtml = `<div style="margin-bottom:6px; color:${palette.paceWarn};">Not updating - last updated ${formatDuration(ageMin)} ago</div>`
+                + state.cardHtml;
+        }
         if (document.getElementById(CARD_ID)) showCard(badge);
         maybeShowUpdateBubble(badge);
         return true;
