@@ -103,7 +103,7 @@ class TestStaleBadge(unittest.TestCase):
             "SCENARIO", scenario
         )
         proc = subprocess.run(
-            ["node", "-"], input=script, text=True, encoding="utf-8", capture_output=True, timeout=15
+            ["node", "-"], input=script, text=True, encoding="utf-8", errors="replace", capture_output=True, timeout=15
         )
         self.assertEqual(proc.returncode, 0, proc.stderr)
 
@@ -114,6 +114,7 @@ class TestStaleBadge(unittest.TestCase):
   offset += 120000; tick(); assert.equal(stale(), true);
   assert.match(badge().attrs["aria-label"], /not updating/);
   assert.match(badge().innerHTML, /50%/);
+  badge().onfocus(); assert.match(nodes["agy-quota-card"]?.innerHTML || Object.values(nodes).map((n) => n.innerHTML).join(""), /Not updating - last updated/);
   online = true; await poll(); assert.equal(stale(), false);
 """)
 
