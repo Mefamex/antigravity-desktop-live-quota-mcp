@@ -4,7 +4,7 @@
 
 ---
 
-### [2026-12-26 23:40] - 56. Token Adayları: Çok Pencere ve Boş Değerler (Issue #28 inceleme notları)
+### [2026-12-26 23:40] - 56. v1.11.2: Token Adayları, Çok Pencere ve Boş Değerler (Issue #28 inceleme notları)
 - **Kapsam:** `yusufyasincelik2-sys` notları. Python artık tüm pencerelerin adaylarını deniyor, boşluk dolu değerler eleniyor, rozet testi gerçek `fetchQuotaFromLocalServer` fonksiyonunu çalıştırıyor.
 - **Doğrulama:** `148` birim testi `OK` (1 atlandı). Eskimiş token senaryosu canlıda gözlenmedi, testlerle sınırlı.
 

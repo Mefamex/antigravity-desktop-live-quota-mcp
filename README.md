@@ -22,7 +22,7 @@ Google Antigravity Desktop hides your Gemini, Claude and GPT quotas behind menus
 | **Updated**  | 2026-12-26                                                   |
 | **Stack**    | Python 3.10–3.15, pure standard library (zero dependencies)  |
 | **Platform** | Linux (Arch, Ubuntu, Wayland/X11) & Windows 11               |
-| **Status**   | 🧪 Active / Beta (v1.11.1 - Linux & Windows 11)              |
+| **Status**   | 🧪 Active / Beta (v1.11.2 - Linux & Windows 11)              |
 
 <p align="center">
   <img src="assets/preview.png" alt="Live quota badge in the Antigravity Desktop title bar (full tier)" width="100%"><br>

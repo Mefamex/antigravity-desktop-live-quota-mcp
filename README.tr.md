@@ -22,7 +22,7 @@ Google Antigravity Desktop (2.x) uygulamasında menüler altında gizli kalan ca
 | **Updated**  | 2026-12-26                                                    |
 | **Stack**    | Python 3.10–3.15 (Sıfır Harici Bağımlılık / Pure Python Stdlib) |
 | **Platform** | Linux (Arch, Ubuntu, Wayland/X11) & Windows 11                |
-| **Status**   | 🧪 Aktif / Beta (v1.11.1 - Linux & Windows 11)                |
+| **Status**   | 🧪 Aktif / Beta (v1.11.2 - Linux & Windows 11)                |
 
 <p align="center">
   <img src="assets/preview.png" alt="Antigravity Desktop Live Quota Badge (tam kademe)" width="100%"><br>
