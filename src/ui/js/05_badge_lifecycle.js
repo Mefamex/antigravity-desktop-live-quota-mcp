@@ -384,8 +384,8 @@
         }
         state.cardHtml = buildCardHtml(quota, activeGroup);
         if (isStale) {
-            const ageMin = Math.max(1, Math.round((Date.now() - (state.lastQuotaAt || state.installedAt)) / 60000));
-            state.cardHtml = `<div style="margin-bottom:6px; color:${palette.paceWarn};">Not updating - last updated ${formatDuration(ageMin)} ago</div>`
+            const ageMin = Math.floor((Date.now() - (state.lastQuotaAt || state.installedAt)) / 60000);
+            state.cardHtml = `<div style="margin-bottom:6px; color:${palette.paceWarn};">Not updating - last updated ${ageMin < 1 ? "under 1m" : formatDuration(ageMin)} ago</div>`
                 + state.cardHtml;
         }
         if (document.getElementById(CARD_ID)) showCard(badge);
