@@ -147,6 +147,8 @@
             mergedData = Object.assign({}, data, { groups: [...rawGroups, state.lastArgonGroup] });
         }
         state.lastQuota = mergedData;
+        state.lastQuotaAt = now;
+        state.refreshFailed = false;
         let curG5h = null;
         let curC5h = null;
         let hasG5h = false;

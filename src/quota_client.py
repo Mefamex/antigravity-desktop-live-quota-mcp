@@ -36,6 +36,13 @@ _ARGON_TTL_SEC = 600.0
 _CACHED_ARGON: tuple[float, GroupQuota, int | None] | None = None
 
 
+class _Probe:
+    """What one `fetch_live_quota` call has learned about the endpoints it tried."""
+
+    def __init__(self) -> None:
+        self.rejected: set[tuple[int, str]] = set()  # (port, token) answered with 401/403
+
+
 def _unwrap_quota_envelope(data: Any) -> dict[str, Any] | None:
     """Unwraps either `RetrieveUserQuotaSummaryResponse` or `GetUserQuotaSummaryResponse.summary`."""
     if not isinstance(data, dict):
@@ -68,6 +75,7 @@ def _post_rpc_path(
     rpc_path: str,
     csrf_token: str,
     payload: bytes,
+    probe: _Probe | None = None,
 ) -> tuple[dict[str, Any] | None, bool]:
     """
     Posts a single ConnectRPC request to `rpc_path`.
@@ -92,6 +100,8 @@ def _post_rpc_path(
                 return data, False
     except urllib.error.HTTPError as exc:
         with exc:
+            if probe is not None and exc.code in (401, 403):
+                probe.rejected.add((port, csrf_token))
             return None, _is_unimplemented_http_error(exc)
     except Exception:
         pass
@@ -103,6 +113,7 @@ def _call_rpc_single(
     scheme: str,
     csrf_token: str,
     force_refresh: bool = False,
+    probe: _Probe | None = None,
 ) -> dict[str, Any] | None:
     """
     Sends a single HTTP or HTTPS ConnectRPC request to the specified local port.
@@ -114,14 +125,14 @@ def _call_rpc_single(
     with _CACHE_LOCK:
         active_path = _ACTIVE_RPC_PATH
 
-    data, should_fallback = _post_rpc_path(port, scheme, active_path, csrf_token, payload)
+    data, should_fallback = _post_rpc_path(port, scheme, active_path, csrf_token, payload, probe)
     if data is not None:
         return data
     if not should_fallback:
         return None
 
     alt_path = FALLBACK_RPC_PATH if active_path == PRIMARY_RPC_PATH else PRIMARY_RPC_PATH
-    alt_data, _ = _post_rpc_path(port, scheme, alt_path, csrf_token, payload)
+    alt_data, _ = _post_rpc_path(port, scheme, alt_path, csrf_token, payload, probe)
     if alt_data is not None:
         with _CACHE_LOCK:
             if _ACTIVE_RPC_PATH != alt_path:
@@ -346,7 +357,7 @@ def fetch_live_quota(force_refresh: bool = False) -> QuotaReport:
         # again, and the failed call may only have been a network outage.
         if is_language_server_running():
             error = (
-                "Antigravity is running, but its access token is unavailable. "
+                "Antigravity is running, but its access token or port is unavailable. "
                 "Open an Antigravity Desktop window (with CDP enabled) and try again."
             )
         else:
@@ -368,11 +379,12 @@ def fetch_live_quota(force_refresh: bool = False) -> QuotaReport:
         if _CACHED_ENDPOINT == cached:
             _CACHED_ENDPOINT = None
 
+    probe = _Probe()
     for ep in endpoints:
         for port in ep.ports:
             for scheme in ("http", "https"):
                 raw_data = _call_rpc_single(
-                    port, scheme, ep.csrf_token, force_refresh=effective_force_refresh
+                    port, scheme, ep.csrf_token, force_refresh=effective_force_refresh, probe=probe
                 )
                 if raw_data is not None:
                     with _CACHE_LOCK:
@@ -386,5 +398,10 @@ def fetch_live_quota(force_refresh: bool = False) -> QuotaReport:
         claude_weekly_pct=0,
         claude_5h_pct=0,
         argon_weekly_pct=None,
-        error="No response received from language_server ports.",
+        error=(
+            "language_server refused the request (HTTP 401/403). "
+            "Reopen the Antigravity window or sign in again."
+            if probe.rejected
+            else "No response received from language_server ports."
+        ),
     )
