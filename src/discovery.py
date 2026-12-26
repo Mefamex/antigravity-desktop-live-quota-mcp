@@ -132,7 +132,9 @@ def discover_language_servers() -> list[LanguageServerEndpoint]:
             log_ports, log_token = log_fallback_cache
             if not tokens and log_token:
                 tokens = [log_token]
-            if not ports:
+            # Old log ports may belong to another program by now, so they are only used
+            # when the OS port table could not be read at all.
+            if not ports and not ports_by_pid:
                 ports = list(log_ports)
 
         # One endpoint per candidate token; the quota client keeps the one that answers.
