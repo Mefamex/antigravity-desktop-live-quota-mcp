@@ -4,6 +4,13 @@
 
 ---
 
+### [2026-12-26 23:30] - 54. v1.11.0 Sürümü
+- **Kapsam:** Açık/koyu tema uyumu (PR #27), `Extra` model sonekleri (PR #26) ve `antigravity-app` düzeltmesi (53. kayıt). Antigravity `afaef994` sohbeti iki tur salt okunur denetledi; bulguları (`PATH`'te `antigravity-app`, gizlenen eski girdinin güncel kopya olması, eksik test) giderildi.
+- **Sürüm senkronu:** `config.py`, `pyproject.toml`, `plugin.json`, `SECURITY.md`, README'ler, `verify_all.py`.
+- **Bilinen sorun:** Issue #28 (Antigravity `2.43.1` token erişimi) doğrulanmadı.
+
+---
+
 ### [2026-12-26 22:45] - 53. `antigravity-app` Adı: Rozetin Kaybolması (CDP Launcher ve Süreç Algılama)
 - **Belirti:** Antigravity açıkken rozet yoktu, kota "access token is unavailable" veriyor, `--status` "antigravity_not_running" diyordu.
 - **Kök neden:** `2.42.0` ikilinin adını `antigravity-app` yaptı, AUR paketi menü girdisini `antigravity-app.desktop` olarak kurdu; `antigravity.desktop` override'ı ve süreç taraması eski adlara bağlıydı.
@@ -134,20 +141,3 @@
   - `src/logger.py` `pythonw.exe` (`sys.stderr is None`) güvenliği ve döngüsel UTF-8 `AGY_LOG_FILE` desteği kazandı.
   - Tek komutluk Windows kurulumu (`scripts/install.ps1` & `python -B main.py --install-windows`) eklendi; `update_server` mevcut arka plan `--watch-only` PID uyarısı ve `PYTHONW_PATH` çözümü kazandı.
 - **Doğrulama:** `make verify` (`101` birim testi + `8/8` entegrasyon aşaması) ve `verify_all.py --strict-cdp` -> `ALL_OK` (`v1.9.0`).
-
----
-
-### [2026-12-11 01:40] - 39. v1.8.0 Antigravity 2.39.0 Desteği, Adaptif Rozet & Python 3.10–3.15 CI
-- **Antigravity 2.39.0 Başlık Barı & Split View (`src/ui_payload.py`, Issue #6):**
-  - `[data-testid="title-menu-bar"]` kaldırıldığı için `FALLBACK_BAR_SELECTORS` başına `[class*="@container/titlebar"]` / `[class*="titlebar"]` eklendi ve `attachBadgeToBar()` ile `[data-testid="pane-titlebar-toolbar"]` önüne `insertBefore` yerleştirildi.
-  - Split view açıkken `[data-testid="side-panel-drag-spacer"]` ekranda görünür, `>= 340px` ve `@container/titlebar`'dan genişse rozet sağ panel başlığına taşınıyor; dar konuşma başlığının ezilmesi önlendi.
-- **3 Kademeli Adaptif Rozet (`src/ui_payload.py`):**
-  - `ResizeObserver` + `getAvailableBarWidth` ile `>= 820px` tam görünüm (`full`), `480–819px` yalnızca aktif model + süreler (`active_only`), `< 480px` yalnızca aktif model kompakt (`compact`) moduna otomatik geçiyor; tooltip her zaman tüm modelleri koruyor.
-- **Eksik Bar Koruması & Tanı (`src/ui_payload.py`, `src/ui_watcher.py`, `main.py`, Issue #7):**
-  - Başlık barı bulunamadığında sahte `"OK"` ve 5 sn'lik zorlamalı bulut döngüsü yerine `NO_TARGET_BAR` / `WAITING_BAR` koruması, tek seferlik uyarı, `ui_badge_status` (`bar_missing`, `badge_mounted`, `app_version`) ve `python -B main.py --dom-report` eklendi.
-- **Watcher Başlangıç Hızı (`config.py`, `src/ui_watcher.py`):**
-  - `AGY_WATCHER_CHECK_SEC` varsayılanı `20` → `5` saniyeye çekildi; CDP başlangıçta henüz hazır değilken `2.0` sn hızlı yeniden deneme eklendi.
-- **Python 3.10–3.15, CI & Temizlik (`pyproject.toml`, `.github/workflows/tests.yml`, `assets/preview.png`):**
-  - `pyproject.toml` ve GitHub Actions CI matrisi Linux + Windows için Python `3.10`–`3.15` aralığına genişletildi, tüm `test_*.py` modülleri CI'a bağlandı, Windows Node.js `WinError 206` (`stdin`) düzeltmesi yapıldı.
-  - `docs/` klasörü çalışma ağacından ve git geçmişinden temizlendi, `assets/preview.png` Antigravity 2.39.0 üzerinden güncellendi, Issue #6 ve #7 kapatıldı.
-- **Doğrulama:** `make verify` (`79` birim testi + `8/8` entegrasyon aşaması) ve GitHub Actions `12/12` job -> `ALL_OK` (`v1.8.0`).

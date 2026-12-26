@@ -24,7 +24,6 @@
 *Aktif sprint biter bitmez sırada bekleyen kritik maddeler:*
 
 - [ ] **Issue #28 (Antigravity 2.43.1, erişim token'ı okunamıyor):** `window.__APP_CONFIG__.csrfToken` ve `location.hash` boş geliyormuş; issue metni yarım. Olası neden (doğrulanmadı): 2.42.0 `language_server` içinde `shouldRedactIndexCSRFToken` var; 2.43.1 bunu açtıysa Python keşfi de rozet JS'i de (`03_quota.js`) token bulamaz. Bildirenden sürüm, `--status` çıktısı ve depolama/başlık **adları** istenmeli (değer değil); 2.43.1 ile denenmeli.
-- [ ] **Yayınlanmamış değişiklikler:** Tema uyumu (PR #27), model seçici (PR #26) ve `antigravity-app` düzeltmesi `v1.10.4` sonrasında; yeni sürüm bekliyor. Sürüm notu: Linux'ta güncelleyenler `make enable-cdp` çalıştırmalı.
 
 ---
 

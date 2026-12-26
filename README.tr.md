@@ -22,7 +22,7 @@ Google Antigravity Desktop (2.x) uygulamasında menüler altında gizli kalan ca
 | **Updated**  | 2026-12-26                                                    |
 | **Stack**    | Python 3.10–3.15 (Sıfır Harici Bağımlılık / Pure Python Stdlib) |
 | **Platform** | Linux (Arch, Ubuntu, Wayland/X11) & Windows 11                |
-| **Status**   | 🧪 Aktif / Beta (v1.10.4 - Linux & Windows 11)                |
+| **Status**   | 🧪 Aktif / Beta (v1.11.0 - Linux & Windows 11)                |
 
 <p align="center">
   <img src="assets/preview.png" alt="Antigravity Desktop Live Quota Badge (tam kademe)" width="100%"><br>
@@ -164,6 +164,8 @@ Hem **Click to Update** düğmesi hem de `update_server` MCP aracı aynı koruma
 - **Git kurulumları:** Güvenli `git fetch origin main` + `git merge --ff-only` çalıştırır (`main` dalında değilse, izlenen dosyalarda yerel değişiklik varsa veya geçmiş ayrıştıysa hiçbir şeye dokunmadan reddeder).
 - **Git dışı (ZIP) kurulumlar:** Resmi GitHub sürüm arşivini HTTPS üzerinden alan adı/yönlendirme/boyut/Zip-Slip korumalarıyla indirir, POSIX `+x` izinlerini koruyarak atomik olarak uygular ve hata durumunda otomatik geri alır.
 - **Uygulamayı zorla kapatmaz:** Canlı rozeti anında yeniler. Yeni Python kodunun yüklenmesi için uygun bir anda Antigravity Desktop'ı yeniden başlatabilirsiniz.
+
+Güncelleme yalnızca proje dosyalarını değiştirir, kurulum betiğini yeniden çalıştırmaz. Linux'ta `v1.11.0`'a güncelledikten sonra bir kez `make enable-cdp` çalıştırıp Antigravity Desktop'ı yeniden açın; böylece kısayol paketinizle eşleşir.
 
 Elle güncellemek için depo klasöründe `git pull` yapabilirsiniz. Sürüm kontrolünü kapatmak için `AGY_UPDATE_CHECK=false` ayarlayın.
 
