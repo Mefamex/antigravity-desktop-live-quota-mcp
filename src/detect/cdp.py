@@ -226,6 +226,11 @@ def diagnose_cdp_status(
         cdp_port, port_file, port_file_exists = resolve_port(proc_info=proc_info)
         pages = discover_pages(proc_info=proc_info)
 
+    enable_cmd = (
+        "python main.py --enable-cdp-windows"
+        if sys.platform == "win32"
+        else "make enable-cdp (or ./install.sh)"
+    )
     if pages:
         reason = "ok"
         fix_hint = ""
@@ -234,11 +239,6 @@ def diagnose_cdp_status(
         fix_hint = "Antigravity Desktop is not running. Launch the application with --remote-debugging-port=0."
     elif not proc_info["has_remote_debugging_flag"] and not port_file_exists:
         reason = "cdp_disabled_in_antigravity_2_33"
-        enable_cmd = (
-            "python main.py --enable-cdp-windows"
-            if sys.platform == "win32"
-            else "make enable-cdp (or ./install.sh)"
-        )
         fix_hint = (
             "Antigravity Desktop (>= 2.33.0) was started without --remote-debugging-port=0. "
             f"Run '{enable_cmd}', then completely quit and reopen Antigravity Desktop."
@@ -255,6 +255,11 @@ def diagnose_cdp_status(
             "CDP port was read, but no open Antigravity window target could be retrieved; "
             "try completely quitting and reopening the application."
         )
+        if not proc_info["has_remote_debugging_flag"]:
+            fix_hint = (
+                "Antigravity Desktop runs without --remote-debugging-port and the old DevToolsActivePort "
+                f"file does not answer. Run '{enable_cmd}', then completely quit and reopen the application."
+            )
 
     return {
         "cdp_available": bool(pages),
