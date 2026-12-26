@@ -434,8 +434,8 @@ if [[ "${CDP_MODE}" == "with" ]]; then
     CDP_ENABLED_THIS_RUN=1
 elif [[ "${CDP_MODE}" == "without" ]]; then
     echo "--------------------------------------------------------------------"
-    echo "ℹ️  Skipping CDP launcher setup (--no-cdp). MCP quota tools and desktop"
-    echo "   notifications work without CDP. Enable the badge anytime with: make enable-cdp"
+    echo "ℹ️  Skipping CDP launcher setup (--no-cdp). MCP registration still works;"
+    echo "   quota data on Antigravity 2.34+ needs CDP. Enable it anytime with: make enable-cdp"
 else
     print_cdp_security_notice
     if [[ -t 0 ]]; then
@@ -483,7 +483,7 @@ if [[ "${CDP_ENABLED_THIS_RUN}" -eq 1 ]]; then
     echo "Whenever Antigravity Desktop or agy CLI starts, this MCP server will"
     echo "launch automatically and attach the live quota badge to the title bar."
 else
-    echo "MCP quota tools and desktop notifications are ready (without CDP overrides)."
+    echo "MCP server is registered (without CDP overrides; quota data on Antigravity 2.34+ needs CDP)."
     echo "To enable the live title-bar badge later, run: make enable-cdp"
 fi
 echo "===================================================================="

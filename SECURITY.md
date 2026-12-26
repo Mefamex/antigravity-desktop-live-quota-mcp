@@ -25,7 +25,9 @@ python -B main.py --disable-cdp-windows   # Windows
 
 During interactive installation (`make install` / `./install.sh`), the installer displays this notice and prompts `[Y/n]` (default `Y` on Enter) before installing any CDP launcher override; non-interactive shells skip CDP overrides unless `--with-cdp` is explicitly passed.
 
-With `AGY_UI_INJECTION_ENABLED=false`, CDP UI badge injection is disabled while background desktop notifications (`AGY_ENABLE_NOTIFICATIONS=true`) continue working independently via the local `language_server`. To stop the background watcher thread (`UIWatcherThread`) entirely so that only on-demand MCP stdio tools (`get_quota_status`, `get_instance_status`, etc.) remain active, set **both** `AGY_UI_INJECTION_ENABLED=false` and `AGY_ENABLE_NOTIFICATIONS=false`.
+With `AGY_UI_INJECTION_ENABLED=false`, CDP UI badge injection is disabled; the notification watcher (`AGY_ENABLE_NOTIFICATIONS=true`) keeps running. Note: on Antigravity `2.34.0` and later the access token can only be read from an Antigravity window over CDP, so without CDP the quota tools and notifications report that the token is unavailable.
+
+To call the local `language_server`, this project reads Antigravity's session token from the process command line, its logs, or an open window (`window.__APP_CONFIG__`, `localStorage`, URL hash). The token is kept in memory and sent only to `127.0.0.1`. To stop the background watcher thread (`UIWatcherThread`) entirely so that only on-demand MCP stdio tools (`get_quota_status`, `get_instance_status`, etc.) remain active, set **both** `AGY_UI_INJECTION_ENABLED=false` and `AGY_ENABLE_NOTIFICATIONS=false`.
 
 ## Outbound Network Requests
 
