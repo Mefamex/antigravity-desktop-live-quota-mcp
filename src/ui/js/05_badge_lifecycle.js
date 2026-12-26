@@ -379,13 +379,13 @@
             badge.setAttribute(
                 "aria-label",
                 (summaryParts.length > 0 ? `Live AI Quota: ${summaryParts.join(', ')}` : "Live AI Quota: No Data")
-                    + (isStale ? " (not updating)" : "")
+                    + (isStale ? " (out of date)" : "")
             );
         }
         state.cardHtml = buildCardHtml(quota, activeGroup);
         if (isStale) {
             const ageMin = Math.floor((Date.now() - (state.lastQuotaAt || state.installedAt)) / 60000);
-            state.cardHtml = `<div style="margin-bottom:6px; color:${palette.paceWarn};">Not updating - last updated ${ageMin < 1 ? "under 1m" : formatDuration(ageMin)} ago</div>`
+            state.cardHtml = `<div style="margin-bottom:6px; color:${palette.paceWarn};">Last updated ${ageMin < 1 ? "under 1m" : formatDuration(ageMin)} ago</div>`
                 + state.cardHtml;
         }
         if (document.getElementById(CARD_ID)) showCard(badge);
@@ -432,6 +432,8 @@
             if (!document.getElementById(BADGE_ID) && findTargetBar()) {
                 if (state.lastQuota) {
                     renderBadge(state.lastQuota);
+                    // Polls pause while there is no bar, so refresh old numbers right away.
+                    if (Date.now() - state.lastQuotaAt > POLL_MS) updateCycle();
                 } else {
                     // Bar mounted after a NO_TARGET_BAR start: fetch now instead of
                     // showing "Loading..." until the next POLL_MS tick.
