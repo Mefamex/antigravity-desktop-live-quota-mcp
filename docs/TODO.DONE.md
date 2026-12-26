@@ -8,7 +8,7 @@
 - **Belirti:** Pencere yeniden yüklenince rozet `Quota: Loading...` içinde kalıyor, `--status` "access token is unavailable" veriyor.
 - **Kök neden:** Sunucu yeniden yüklemede `__APP_CONFIG__.csrfToken` alanını boş veriyor; Antigravity `localStorage` yedeğini kullanıyor, biz bakmıyorduk. Tanı: `yusufyasincelik2-sys` (Issue #28).
 - **Düzeltme:** `src/detect/tokens.py` ve `src/ui/js/03_quota.js` aynı yedeği okuyor; `tests/test_session_token_fallback.py` (2 test, eski kodda kalıyor).
-- **Doğrulama:** `make verify` (`145` birim testi, 1 atlandı) ve `verify_all.py --strict-cdp` -> `ALL_OK`; `2.42.0` penceresi yeniden yüklenince (`__APP_CONFIG__.csrfToken` boş) rozet ve `--status` kotaları gösterdi. `2.43.1` tarafımızdan denenmedi.
+- **Doğrulama:** `make verify` (`145` birim testi, 1 atlandı) ve `verify_all.py --strict-cdp` -> `ALL_OK`; `2.42.0` penceresi yeniden yüklenince (`__APP_CONFIG__.csrfToken` boş) rozet ve `--status` kotaları gösterdi. `2.43.1` tarafımızdan denenmedi. Sonradan katkıcı `yusufyasincelik2-sys` Windows 11 + `2.43.1` üzerinde doğruladı (145 test, `8/8`; boş token durumu benzetimle).
 
 ---
 
