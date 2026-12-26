@@ -66,10 +66,12 @@ const document = {
 };
 let online = true;
 const intervals = [];
+const observers = [];
+let fetches = 0;
 const sandbox = {
   window: { innerWidth: 1200, innerHeight: 800, __APP_CONFIG__: { csrfToken: "t" } },
   document, Date: FakeDate, console,
-  MutationObserver: class { observe() {} disconnect() {} },
+  MutationObserver: class { constructor(cb) { observers.push(cb); } observe() {} disconnect() {} },
   ResizeObserver: class { observe() {} disconnect() {} },
   requestAnimationFrame(fn) { fn(); return 1; },
   cancelAnimationFrame() {},
@@ -78,6 +80,7 @@ const sandbox = {
   setTimeout() { return 1; },
   clearTimeout() {},
   async fetch() {
+    fetches++;
     if (!online) throw new Error("offline");
     return { ok: true, json: async () => ({ response: { groups: [
       { displayName: "Gemini Models", buckets: [{ window: "weekly", remainingFraction: 0.5 }] } ] } }) };
@@ -112,9 +115,9 @@ class TestStaleBadge(unittest.TestCase):
   await inject(); assert.equal(stale(), false);
   online = false; offset += 60000; await poll(); assert.equal(stale(), false);
   offset += 120000; tick(); assert.equal(stale(), true);
-  assert.match(badge().attrs["aria-label"], /not updating/);
+  assert.match(badge().attrs["aria-label"], /out of date/);
   assert.match(badge().innerHTML, /50%/);
-  badge().onfocus(); assert.match(nodes["agy-quota-card"]?.innerHTML || Object.values(nodes).map((n) => n.innerHTML).join(""), /Not updating - last updated/);
+  badge().onfocus(); assert.match(nodes["agy-quota-card"]?.innerHTML || Object.values(nodes).map((n) => n.innerHTML).join(""), /Last updated .* ago/);
   online = true; await poll(); assert.equal(stale(), false);
 """)
 
@@ -123,6 +126,13 @@ class TestStaleBadge(unittest.TestCase):
   await inject(); online = false; await click(); assert.equal(stale(), true);
   await inject(); assert.equal(stale(), true);
   online = true; await click(); assert.equal(stale(), false);
+""")
+
+    def test_returning_title_bar_refreshes_old_numbers_at_once(self) -> None:
+        self._run("""
+  await inject(); const before = fetches;
+  offset += 200000; delete nodes[badge().id]; observers.at(-1)(); await settle();
+  assert.equal(fetches, before + 1); assert.equal(stale(), false);
 """)
 
     def test_never_loaded_badge_stops_saying_loading(self) -> None:
