@@ -39,7 +39,10 @@ _CACHED_ARGON: tuple[float, GroupQuota, int | None] | None = None
 class _Probe:
     """What one `fetch_live_quota` call has learned about the endpoints it tried."""
 
-    def __init__(self) -> None:
+    def __init__(self, deadline: float) -> None:
+        self.deadline = deadline  # time.monotonic() after which no new request starts
+        self.dead_ports: set[int] = set()  # refused or could not connect
+        self.slow: set[tuple[int, str]] = set()  # (port, scheme) that timed out
         self.rejected: set[tuple[int, str]] = set()  # (port, token) answered with 401/403
 
 
@@ -90,9 +93,14 @@ def _post_rpc_path(
     url = f"{scheme}://127.0.0.1:{port}{rpc_path}"
     req = urllib.request.Request(url, data=payload, headers=headers, method="POST")
     ctx = ssl._create_unverified_context() if scheme == "https" else None
+    timeout = config.NETWORK_TIMEOUT_SEC
+    if probe is not None:
+        timeout = min(timeout, probe.deadline - time.monotonic())
+        if timeout <= 0:
+            return None, False
     try:
         with urllib.request.urlopen(
-            req, timeout=config.NETWORK_TIMEOUT_SEC, context=ctx
+            req, timeout=timeout, context=ctx
         ) as resp:
             raw_bytes = resp.read()
             data = json.loads(raw_bytes.decode("utf-8", errors="ignore"))
@@ -103,6 +111,16 @@ def _post_rpc_path(
             if probe is not None and exc.code in (401, 403):
                 probe.rejected.add((port, csrf_token))
             return None, _is_unimplemented_http_error(exc)
+    except urllib.error.URLError as exc:
+        # urllib wraps connect failures; over plain HTTP they mean nothing is serving the port.
+        if probe is not None and isinstance(exc.reason, (ConnectionRefusedError, TimeoutError)):
+            if scheme == "http":
+                probe.dead_ports.add(port)
+            else:
+                probe.slow.add((port, scheme))
+    except TimeoutError:
+        if probe is not None:
+            probe.slow.add((port, scheme))
     except Exception:
         pass
     return None, False
@@ -379,10 +397,18 @@ def fetch_live_quota(force_refresh: bool = False) -> QuotaReport:
         if _CACHED_ENDPOINT == cached:
             _CACHED_ENDPOINT = None
 
-    probe = _Probe()
+    # Bounds the whole sweep, however many tokens and ports there are. Discovery is not
+    # counted, and urllib timeouts are per socket operation, so this is a soft limit.
+    probe = _Probe(time.monotonic() + 5 * config.NETWORK_TIMEOUT_SEC)
     for ep in endpoints:
         for port in ep.ports:
             for scheme in ("http", "https"):
+                if time.monotonic() >= probe.deadline or port in probe.dead_ports:
+                    break
+                if (port, ep.csrf_token) in probe.rejected:
+                    break  # the port speaks this scheme; the other one cannot help
+                if (port, scheme) in probe.slow:
+                    continue
                 raw_data = _call_rpc_single(
                     port, scheme, ep.csrf_token, force_refresh=effective_force_refresh, probe=probe
                 )
