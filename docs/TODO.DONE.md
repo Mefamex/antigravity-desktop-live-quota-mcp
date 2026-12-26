@@ -9,7 +9,7 @@
 - **Kök neden:** `2.42.0` ikilinin adını `antigravity-app` yaptı, AUR paketi menü girdisini `antigravity-app.desktop` olarak kurdu; `antigravity.desktop` override'ı ve süreç taraması eski adlara bağlıydı.
 - **Düzeltme (`install.sh`, `src/detect/processes.py`):** İki girdi adı da kurulup kaldırılıyor, eski yönetilen girdi gizleniyor, süreç taraması `antigravity-app` adını tanıyor. `AGY_SYSTEM_APP_DIR` testler için eklendi.
 - **Testler (`tests/test_windows_and_v234.py`):** Yeniden adlandırılan menü girdisi ve süreç taraması için 2 regresyon testi (eski kodda kalıyor). 38. kayıt `2026-12` arşivine taşındı.
-- **Doğrulama:** `143` birim testi `OK`; iki bağımsız alt ajan incelemesi. `make verify` 3. aşama ve canlı rozet, Antigravity CDP ile yeniden açılınca denenecek.
+- **Doğrulama:** `143` birim testi `OK`; iki bağımsız alt ajan incelemesi. Antigravity `2.42.0` görev çubuğundan yeniden açıldıktan sonra rozet başlık barında göründü (`badge_mounted: true`); `make verify` ve `verify_all.py --strict-cdp` -> `ALL_OK`.
 - **Belgeler:** README'ler (kısayol adı, tema uyumu, `disk_version`/`restart_required`), `NOTES` revizyonları, `TODO` açık işler (Issue #28).
 
 ---
