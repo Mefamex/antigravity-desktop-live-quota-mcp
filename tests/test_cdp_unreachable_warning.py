@@ -45,8 +45,7 @@ class TestCdpUnreachableWarning(unittest.TestCase):
             fetch_targets_fn=lambda port: [],
         )
         self.assertEqual(diag["reason"], "cdp_unreachable_or_no_pages")
-        self.assertIn("completely quit", diag["fix_hint"])
-        self.assertIn("cdp", diag["fix_hint"].lower())
+        self.assertIn("--remote-debugging-port", diag["fix_hint"])
 
 
 if __name__ == "__main__":
