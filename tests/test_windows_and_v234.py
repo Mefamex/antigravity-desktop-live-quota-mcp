@@ -724,7 +724,9 @@ class TestInstallerCdpControls(unittest.TestCase):
                 (sys_bin / tool).chmod(0o755)
             (sys_apps / "antigravity-app.desktop").write_text(entry, encoding="utf-8")
             legacy = user_apps / "antigravity.desktop"
-            legacy.write_text(f"# {marker}\n{entry}", encoding="utf-8")
+            # The old entry points at a binary path that no longer exists
+            old_entry = entry.replace("/usr/bin/antigravity", "/opt/Antigravity/antigravity")
+            legacy.write_text(f"# {marker}\n{old_entry}", encoding="utf-8")
             env = {"HOME": str(home), "PATH": f"{sys_bin}:/usr/bin:/bin", "AGY_SYSTEM_APP_DIR": str(sys_apps)}
 
             def run(flag: str) -> None:
@@ -741,6 +743,7 @@ class TestInstallerCdpControls(unittest.TestCase):
                 "Exec=/usr/bin/antigravity --remote-debugging-port=0 %U", new_entry.read_text(encoding="utf-8")
             )
             self.assertEqual(legacy.read_text(encoding="utf-8").count("NoDisplay=true"), 1)
+            self.assertIn("Exec=/usr/bin/antigravity --remote-debugging-port=0", legacy.read_text(encoding="utf-8"))
 
             # Package downgrade: the old name is back, so the new override is the outdated one
             (sys_apps / "antigravity-app.desktop").rename(sys_apps / "antigravity.desktop")

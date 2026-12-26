@@ -88,7 +88,7 @@ resolve_system_antigravity_bin() {
             if [[ "${dir_canon}" == "${user_bin_dir_canon}" ]]; then
                 continue
             fi
-            candidates+=("${dir%/}/antigravity")
+            candidates+=("${dir%/}/antigravity" "${dir%/}/antigravity-app")
         done
     fi
 
@@ -185,15 +185,19 @@ PYEOF
         fi
     done
 
-    # A managed override whose system entry is gone (package renamed it, or was downgraded) shows
-    # up as a second menu entry. Hide it instead of deleting it, so a pinned taskbar icon keeps working.
-    if [[ "${found_desktop}" -eq 1 ]]; then
+    # A managed override whose system entry is gone (package renamed it, or was downgraded) would
+    # show up as a second menu entry. Rewrite it as a hidden copy of the current one: a pinned
+    # taskbar icon keeps working, even if the old entry pointed at a binary that no longer exists.
+    local current=""
+    for desktop_name in "${DESKTOP_NAMES[@]}"; do
+        [[ -f "${SYSTEM_APP_DIR}/${desktop_name}" ]] && current="${user_app_dir}/${desktop_name}"
+    done
+    if [[ -n "${current}" ]]; then
         for desktop_name in "${DESKTOP_NAMES[@]}"; do
             user_desktop="${user_app_dir}/${desktop_name}"
             [[ ! -f "${SYSTEM_APP_DIR}/${desktop_name}" && -f "${user_desktop}" ]] || continue
             grep -qF "${MARKER}" "${user_desktop}" || continue
-            grep -q '^NoDisplay=true$' "${user_desktop}" && continue
-            sed -i '/^NoDisplay=/d; s/^\[Desktop Entry\]$/&\nNoDisplay=true/' "${user_desktop}"
+            sed '/^NoDisplay=/d; s/^\[Desktop Entry\]$/&\nNoDisplay=true/' "${current}" > "${user_desktop}"
             echo "[INFO] Hid the outdated desktop launcher from the menu -> ${user_desktop}"
         done
     fi

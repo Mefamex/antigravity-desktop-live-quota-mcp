@@ -179,7 +179,7 @@ def _get_win32_antigravity_desktop_process_info(
     """Detects the main Antigravity Desktop Electron process on Windows via CIM."""
     ps_cmd = (
         "Get-CimInstance Win32_Process | "
-        "Where-Object { $_.Name -in @('Antigravity.exe', 'Antigravity IDE.exe', 'agy.exe') } | "
+        "Where-Object { $_.Name -in @('Antigravity.exe', 'antigravity-app.exe', 'Antigravity IDE.exe', 'agy.exe') } | "
         "Select-Object ProcessId, Name, CommandLine | ConvertTo-Json -Compress"
     )
     run_ps = _run_win32_powershell_json if ps_json_fn is None else ps_json_fn
