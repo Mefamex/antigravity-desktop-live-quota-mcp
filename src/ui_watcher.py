@@ -263,6 +263,10 @@ def collect_dom_report() -> dict[str, Any]:
     }
 
 
+# Startup takes a few seconds; only a failure that lasts this long is worth a warning.
+CDP_WARN_AFTER_SEC = 60.0
+
+
 class UIWatcherThread(threading.Thread):
     """
     Background watcher thread backed by leader election (`LeaderLock`).
@@ -276,6 +280,9 @@ class UIWatcherThread(threading.Thread):
         self._was_leader = False
         self._cdp_warning_logged = False
         self._bar_warning_logged = False
+        self._cdp_failing_reason = ""
+        self._cdp_failing_since = 0.0
+        self._cdp_warned_reasons: set[str] = set()
         self._last_notify_check_ts = 0.0
         self._window_update_seqs: dict[str, int] = {}
         self._update_worker: threading.Thread | None = None
@@ -303,6 +310,27 @@ class UIWatcherThread(threading.Thread):
                 self._window_update_seqs[page_key] = seq
                 triggered = True
         return triggered
+
+    def _warn_if_cdp_stays_unreachable(self, res: dict[str, Any], now: float) -> None:
+        """
+        Warns once per reason when CDP stays unreachable while Antigravity runs.
+        With the debug flag set, "no pages" only means the window is closed.
+        """
+        diag = res.get("diagnostics") or {}
+        reason = str(diag.get("reason") or "")
+        stuck = reason == "port_file_missing" or (
+            reason == "cdp_unreachable_or_no_pages" and not diag.get("has_remote_debugging_flag")
+        )
+        if res.get("ok") or not stuck:
+            self._cdp_failing_reason = ""
+            if res.get("ok"):
+                self._cdp_warned_reasons.clear()
+            return
+        if reason != self._cdp_failing_reason:
+            self._cdp_failing_reason, self._cdp_failing_since = reason, now
+        elif now - self._cdp_failing_since >= CDP_WARN_AFTER_SEC and reason not in self._cdp_warned_reasons:
+            log.warning(f"Live quota badge is not shown: {res.get('message') or reason}")
+            self._cdp_warned_reasons.add(reason)
 
     def _run_ui_triggered_update(self) -> None:
         """Executes the shared Python self-update core in response to a UI click signal."""
@@ -374,6 +402,7 @@ class UIWatcherThread(threading.Thread):
                                 )
                                 self._update_worker = worker
                                 worker.start()
+                        self._warn_if_cdp_stays_unreachable(res, time.monotonic())
                         if cdp_active:
                             self._cdp_warning_logged = False
                             self._bar_warning_logged = False
