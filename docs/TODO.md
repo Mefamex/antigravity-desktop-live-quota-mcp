@@ -32,7 +32,6 @@
 
 - [ ] **Windows'ta doğrulanacak:** 2.42.0/2.43.x'te exe ve kısayol adı değişti mi? (`antigravity-app.exe` süreç filtresine önlem olarak eklendi, denenmedi.) Windows filtresi `Antigravity IDE.exe`'yi de kabul ediyor, Linux ise IDE'yi dışlıyor; hangisi doğru, bakılmalı.
 - [ ] **Elle (tarball) kurulum:** `install.sh` menü girdisini yalnız `/usr/share/applications` altında arıyor.
-- [ ] **Çok pencerede eskimiş token (Yusuf, #28):** `_extract_token_from_cdp` ilk penceredeki `localStorage` değerinde duruyor; önce tüm pencerelerde `__APP_CONFIG__` aranmalı. Testte başlık değeri `fetch` mock'uyla doğrulanabilir.
 - [ ] **Rozet eklenemediğinde log uyarısı:** CDP kapalıyken `server.log` sessiz kalıyor; lider süreç nedeni (`diagnose_cdp_status`) bir kez `WARNING` olarak yazmalı.
 - [ ] **Kullanıcı Geri Bildirimlerine Göre İnce Ayarlar:** Canlı kullanımda ortaya çıkabilecek font/renk talepleri.
 

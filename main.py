@@ -51,7 +51,7 @@ def _run_cli_status() -> int:
     info: dict[str, Any] = {
         "quota_summary": report.format_compact(),
         "language_servers": [
-            {"pid": e.pid, "ports": e.ports} for e in endpoints
+            {"pid": pid, "ports": ports} for pid, ports in {e.pid: e.ports for e in endpoints}.items()
         ],
         "cdp_windows": [
             {"id": p.get("id"), "title": p.get("title")} for p in pages

@@ -67,8 +67,8 @@ def diagnose_cdp_status() -> dict[str, Any]:
     )
 
 
-def _extract_token_from_cdp() -> str:
-    return _tok_mod._extract_token_from_cdp(discover_cdp_page_targets)
+def _extract_tokens_from_cdp() -> list[str]:
+    return _tok_mod._extract_tokens_from_cdp(discover_cdp_page_targets)
 
 
 def is_language_server_running(max_cache_age_sec: float = _LAST_LS_SCAN_TTL_SEC) -> bool:
@@ -103,7 +103,7 @@ def discover_language_servers() -> list[LanguageServerEndpoint]:
     # Prioritize Antigravity Desktop processes (--subclient_type hub) first
     processes.sort(key=lambda item: 0 if "--subclient_type hub" in item[1] else 1)
 
-    cdp_token_cache: str | None = None
+    cdp_tokens_cache: list[str] | None = None
     log_fallback_cache: tuple[list[int], str] | None = None
 
     for pid, cmdline in processes:
@@ -120,23 +120,26 @@ def discover_language_servers() -> list[LanguageServerEndpoint]:
         if bridge_port and bridge_port not in ports and not ports:
             ports.append(bridge_port)
 
-        if not csrf_token:
-            if cdp_token_cache is None:
-                cdp_token_cache = _extract_token_from_cdp()
-            csrf_token = cdp_token_cache
+        tokens = [csrf_token] if csrf_token else []
+        if not tokens:
+            if cdp_tokens_cache is None:
+                cdp_tokens_cache = _extract_tokens_from_cdp()
+            tokens = cdp_tokens_cache
 
-        if not csrf_token or not ports:
+        if not tokens or not ports:
             if log_fallback_cache is None:
                 log_fallback_cache = _extract_from_logs()
             log_ports, log_token = log_fallback_cache
-            if not csrf_token:
-                csrf_token = log_token
+            if not tokens and log_token:
+                tokens = [log_token]
             if not ports:
                 ports = list(log_ports)
 
-        if csrf_token and ports:
-            endpoints.append(
-                LanguageServerEndpoint(pid=pid, csrf_token=csrf_token, ports=ports)
+        # One endpoint per candidate token; the quota client keeps the one that answers.
+        if ports:
+            endpoints.extend(
+                LanguageServerEndpoint(pid=pid, csrf_token=token, ports=ports)
+                for token in tokens
             )
 
     return endpoints
@@ -152,7 +155,7 @@ __all__ = [
     "_extract_csrf_token_from_cmdline",
     "_extract_from_logs",
     "_extract_host_bridge_port_from_cmdline",
-    "_extract_token_from_cdp",
+    "_extract_tokens_from_cdp",
     "_fetch_cdp_targets_on_port",
     "_get_win32_antigravity_desktop_process_info",
     "_parse_desktop_process_flags",

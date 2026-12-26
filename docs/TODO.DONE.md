@@ -4,6 +4,12 @@
 
 ---
 
+### [2026-12-26 23:40] - 56. Token Adayları: Çok Pencere ve Boş Değerler (Issue #28 inceleme notları)
+- **Kapsam:** `yusufyasincelik2-sys` notları. Python artık tüm pencerelerin adaylarını deniyor, boşluk dolu değerler eleniyor, rozet testi gerçek `fetchQuotaFromLocalServer` fonksiyonunu çalıştırıyor.
+- **Doğrulama:** `148` birim testi `OK` (1 atlandı). Eskimiş token senaryosu canlıda gözlenmedi, testlerle sınırlı.
+
+---
+
 ### [2026-12-26 23:25] - 55. v1.11.1: Yeniden Yüklenen Pencerede Token Yedeği (Issue #28)
 - **Belirti:** Pencere yeniden yüklenince rozet `Quota: Loading...` içinde kalıyor, `--status` "access token is unavailable" veriyor.
 - **Kök neden:** Sunucu yeniden yüklemede `__APP_CONFIG__.csrfToken` alanını boş veriyor; Antigravity `localStorage` yedeğini kullanıyor, biz bakmıyorduk. Tanı: `yusufyasincelik2-sys` (Issue #28).
@@ -119,18 +125,5 @@
 - **Kurulum ve log (`install.sh`, `src/logger.py`, PR #14):** Bozuk `mcp_config.json` sağlam `.bak` yedeğini ezmiyor; başarısız log döndürme 60 sn sonra yeniden deneniyor.
 - **Keşif ve güncelleme (`src/discovery.py`, `src/self_update.py`, PR #14):** Başarısız kota sorgusunda süreç taraması 2 sn içinde yeniden kullanılıyor; `git pull` yerine `fetch` + `merge --ff-only`, `diverged` yalnızca `fetch` başarılıysa bildiriliyor.
 - **Doğrulama:** `make verify` -> `ALL_OK` (111 birim testi); odak davranışı ayrı bir Chrome'da gerçek sekme geçişiyle denendi.
-
----
-
-### [2026-12-12 22:30] - 41. v1.9.1 Kota Kartı, Denetim Düzeltmeleri ve Belge Düzeni
-- **Kota kartı (`src/ui_payload.py`):** Uzun `title` ipucu yerine hizalı tablo; Google'ın açıklama cümleleri ve `%0` iken çıkan anlamsız tükenme tahmini kaldırıldı, tüketim uyarısı yalnızca kota sıfırlanmadan bitecekse görünüyor. Haftalık süre son 24 saatte `3:39h` biçiminde.
-- **Çift sorgu döngüsü (`src/ui_payload.py`):** Yeniden enjeksiyonda eski rozet ve tıklama işleyicisi kaldığı için tıklama ikinci bir döngü başlatıyordu; rozet artık baştan kuruluyor, önceki kota verisi devralınıyor.
-- **Güncelleme (`src/self_update.py`):** Geçmişi ayrışmış klonlar için `diverged` durumu ve tek seferlik çözüm mesajı.
-- **Pencere kapalıyken kota (`src/discovery.py`, `src/quota_client.py`):** Log'daki maskeli `#t=REDACTED` artık token sanılmıyor; hata mesajı pencerenin açılması gerektiğini söylüyor, geçici kesintide bilinen uç nokta korunuyor.
-- **Log (`src/logger.py`):** Aynı dosya için tek ortak handler; Windows'ta dosya kilitliyken döndürme başarısız olsa da kayıt sürüyor.
-- **Kurulum (`src/windows_setup.py`, `install.sh`):** BOM'lu config okunuyor; bozuk veya UTF-8 olmayan `mcp_config.json` üzerine yazılmıyor.
-- **Belgeler:** README'lere kota kartı, Windows bayrakları ve v1.7.0 güncelleme çözümü eklendi; kırık konvansiyon bağlantısı ve var olmayan `AGY_QUOTA_POLL_SEC` örneği düzeltildi.
-- **Belge düzeni:** `mfmx-project-conventions` çekirdeği uygulandı: `TODO`, `TODO.DONE` ve `NOTES` `docs/` altına taşındı, eski kayıtlar `docs/archive/todo.done/2026-11.md` dosyasına ayrıldı, `docs/STRUCTURE.md` ve `.gitattributes` eklendi.
-- **Doğrulama:** `make verify` -> `ALL_OK` (107 birim testi); canlı Antigravity 2.39.0'da kart ve 130 sn'lik sorgu sayımı. Windows'a özel düzeltmeler gerçek Windows'ta denenmedi.
 
 ---

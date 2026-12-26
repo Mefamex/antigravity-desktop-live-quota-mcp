@@ -3,12 +3,14 @@ CSRF Token & Bridge Port Extraction (src/detect/tokens.py)
 
 Extracts `language_server` authentication tokens and ports from:
 1. Process command-line flags (`--csrf_token`, `--host_bridge_url`)
-2. Open Antigravity windows via CDP (`window.__APP_CONFIG__.csrfToken` / `localStorage` / `location.hash`)
+2. Open Antigravity windows via CDP (`window.__APP_CONFIG__.csrfToken` / `localStorage` / `location.hash`;
+   all distinct candidates, the quota client keeps the one that answers)
 3. Recent `main.log` / `language_server.log` files (skipping `#t=REDACTED`)
 """
 
 from __future__ import annotations
 
+import json
 import re
 from pathlib import Path
 from typing import Any, Callable
@@ -28,36 +30,43 @@ def _extract_host_bridge_port_from_cmdline(cmdline: str) -> int | None:
     return int(m_url.group(1)) if m_url else None
 
 
-def _extract_token_from_cdp(
+def _extract_tokens_from_cdp(
     discover_pages_fn: Callable[[], list[dict[str, Any]]],
-) -> str:
-    """Extracts the CSRF/bridge token from an open Antigravity window via CDP."""
+) -> list[str]:
+    """
+    Collects candidate CSRF/bridge tokens from all open Antigravity windows via CDP.
+
+    A page can hold a stale value, and only the RPC can tell, so every distinct
+    candidate is returned: all `__APP_CONFIG__` tokens first, then the
+    `localStorage` copies (the only source after a window reload, issue #28),
+    then `#t=`.
+    """
     pages = discover_pages_fn()
     if not pages:
-        return ""
+        return []
     from src.cdp_client import cdp_evaluate
 
-    # A reloaded window gets an empty `__APP_CONFIG__.csrfToken`; Antigravity itself
-    # then falls back to localStorage (issue #28), so do the same.
     js_expr = (
-        "(window.__APP_CONFIG__ && window.__APP_CONFIG__.csrfToken) "
-        "|| (() => { try { return window.localStorage.getItem('agy_session_csrf_token'); } "
-        "catch (e) { return ''; } })() "
-        "|| new URLSearchParams((window.location.hash || '').replace(/^#/, '')).get('t') "
-        "|| ''"
+        "JSON.stringify(["
+        "() => window.__APP_CONFIG__.csrfToken, "
+        "() => window.localStorage.getItem('agy_session_csrf_token'), "
+        "() => new URLSearchParams(window.location.hash.replace(/^#/, '')).get('t')"
+        "].map((read) => { try { return String(read() || '').trim(); } catch (e) { return ''; } }))"
     )
+    found: list[list[str]] = []
     for page in pages:
         ws_url = str(page.get("webSocketDebuggerUrl", ""))
         if not ws_url:
             continue
         try:
             res = cdp_evaluate(ws_url, js_expr)
-            val = res.get("result", {}).get("result", {}).get("value")
-            if isinstance(val, str) and val.strip():
-                return val.strip()
+            values = json.loads(res["result"]["result"]["value"])
         except Exception:
             continue
-    return ""
+        if isinstance(values, list) and len(values) == 3:
+            found.append([v if isinstance(v, str) else "" for v in values])
+    ordered = [values[source] for source in range(3) for values in found]
+    return list(dict.fromkeys(token for token in ordered if token))
 
 
 def _extract_from_logs(logs_dir: Path | None = None) -> tuple[list[int], str]:

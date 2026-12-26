@@ -188,10 +188,10 @@
         let timeoutId = null;
         try {
             // Empty after a window reload; Antigravity keeps its own copy in localStorage.
-            let token = window.__APP_CONFIG__?.csrfToken || "";
+            let token = String(window.__APP_CONFIG__?.csrfToken || "").trim();
             if (!token) {
                 try {
-                    token = window.localStorage.getItem("agy_session_csrf_token") || "";
+                    token = String(window.localStorage.getItem("agy_session_csrf_token") || "").trim();
                 } catch (e) {
                     token = "";
                 }

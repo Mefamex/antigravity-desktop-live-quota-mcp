@@ -137,7 +137,7 @@ Active Connections
         ), patch.object(
             discovery.subprocess, "check_output", return_value=netstat_out.encode("utf-8")
         ), patch.object(
-            discovery, "_extract_token_from_cdp", return_value="cdp-token-999"
+            discovery, "_extract_tokens_from_cdp", return_value=["cdp-token-999"]
         ):
             eps = discovery.discover_language_servers()
 
@@ -166,7 +166,7 @@ Active Connections
             with patch.object(
                 discovery, "_discover_server_processes_and_ports", return_value=(processes, {})
             ), patch.object(
-                discovery, "_extract_token_from_cdp", return_value=""
+                discovery, "_extract_tokens_from_cdp", return_value=[]
             ), patch.object(
                 config, "ANTIGRAVITY_LOGS_DIR", Path(tmp) / "logs"
             ):
