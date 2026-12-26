@@ -18,6 +18,9 @@ MCP_CONFIG="${CONFIG_DIR}/mcp_config.json"
 TARGET_MAIN="${SCRIPT_DIR}/main.py"
 SERVER_KEY="antigravity-desktop-live-quota-mcp"
 MARKER="managed-by: antigravity-desktop-live-quota-mcp"
+DESKTOP_NAMES=("antigravity.desktop" "antigravity-app.desktop")
+# Overridable so that tests can point the installer at a fake system directory
+SYSTEM_APP_DIR="${AGY_SYSTEM_APP_DIR:-/usr/share/applications}"
 
 CDP_ONLY=0
 DISABLE_CDP=0
@@ -93,6 +96,7 @@ resolve_system_antigravity_bin() {
         "/usr/bin/antigravity"
         "/usr/local/bin/antigravity"
         "/opt/Antigravity/antigravity"
+        "/opt/Antigravity/antigravity-app"
     )
 
     for cand in "${candidates[@]}"; do
@@ -119,9 +123,9 @@ setup_cdp_launcher() {
     echo "--------------------------------------------------------------------"
     echo "🔧 Configuring persistent CDP launcher for Antigravity Desktop (>= 2.33.0) (no sudo required)..."
 
-    local sys_desktop="/usr/share/applications/antigravity.desktop"
     local user_app_dir="${HOME}/.local/share/applications"
-    local user_desktop="${user_app_dir}/antigravity.desktop"
+    local desktop_name sys_desktop user_desktop
+    local found_desktop=0
     local user_bin_dir="${HOME}/.local/bin"
     local user_bin="${user_bin_dir}/antigravity"
     local real_bin=""
@@ -129,8 +133,13 @@ setup_cdp_launcher() {
         real_bin=""
     fi
 
-    # 1. XDG Desktop Entry override (~/.local/share/applications/antigravity.desktop)
-    if [[ -f "${sys_desktop}" ]]; then
+    # 1. XDG Desktop Entry override: it only works under the same file name as the system
+    #    entry, and packages since 2.42.0 ship antigravity-app.desktop.
+    for desktop_name in "${DESKTOP_NAMES[@]}"; do
+        sys_desktop="${SYSTEM_APP_DIR}/${desktop_name}"
+        user_desktop="${user_app_dir}/${desktop_name}"
+        [[ -f "${sys_desktop}" ]] || continue
+        found_desktop=1
         mkdir -p "${user_app_dir}"
         python3 -B - "${sys_desktop}" "${user_desktop}" "${MARKER}" <<'PYEOF'
 import os
@@ -174,7 +183,22 @@ PYEOF
                 echo "[WARN] desktop-file-validate returned a warning: ${user_desktop}" >&2
             fi
         fi
+    done
 
+    # A managed override whose system entry is gone (package renamed it, or was downgraded) shows
+    # up as a second menu entry. Hide it instead of deleting it, so a pinned taskbar icon keeps working.
+    if [[ "${found_desktop}" -eq 1 ]]; then
+        for desktop_name in "${DESKTOP_NAMES[@]}"; do
+            user_desktop="${user_app_dir}/${desktop_name}"
+            [[ ! -f "${SYSTEM_APP_DIR}/${desktop_name}" && -f "${user_desktop}" ]] || continue
+            grep -qF "${MARKER}" "${user_desktop}" || continue
+            grep -q '^NoDisplay=true$' "${user_desktop}" && continue
+            sed -i '/^NoDisplay=/d; s/^\[Desktop Entry\]$/&\nNoDisplay=true/' "${user_desktop}"
+            echo "[INFO] Hid the outdated desktop launcher from the menu -> ${user_desktop}"
+        done
+    fi
+
+    if [[ "${found_desktop}" -eq 1 ]]; then
         if command -v update-desktop-database >/dev/null 2>&1; then
             update-desktop-database "${user_app_dir}" >/dev/null 2>&1 || true
         fi
@@ -182,7 +206,7 @@ PYEOF
             kbuildsycoca6 --noincremental >/dev/null 2>&1 || kbuildsycoca6 >/dev/null 2>&1 || true
         fi
     else
-        echo "[INFO] System desktop file not found (${sys_desktop}); skipping .desktop override."
+        echo "[INFO] No system desktop file found (${SYSTEM_APP_DIR}: ${DESKTOP_NAMES[*]}); skipping .desktop override."
     fi
 
     # 2. Terminal CLI wrapper (~/.local/bin/antigravity)
@@ -281,20 +305,23 @@ remove_cdp_launcher() {
     echo "🧹 Removing managed CDP launcher overrides (keeping MCP registration)..."
 
     local user_app_dir="${HOME}/.local/share/applications"
-    local user_desktop="${user_app_dir}/antigravity.desktop"
+    local desktop_name user_desktop
     local user_bin="${HOME}/.local/bin/antigravity"
     local removed_any=0
 
-    if [[ -f "${user_desktop}" ]] && head -c 1024 "${user_desktop}" 2>/dev/null | tr -d '\0' | grep -qF "${MARKER}"; then
-        rm -f "${user_desktop}"
-        removed_any=1
-        if [[ -f "${user_desktop}.bak" ]]; then
-            mv "${user_desktop}.bak" "${user_desktop}"
-            echo "[INFO] Restored previous desktop launcher from backup -> ${user_desktop}"
-        else
-            echo "[INFO] Removed managed desktop launcher -> ${user_desktop}"
+    for desktop_name in "${DESKTOP_NAMES[@]}"; do
+        user_desktop="${user_app_dir}/${desktop_name}"
+        if [[ -f "${user_desktop}" ]] && head -c 1024 "${user_desktop}" 2>/dev/null | tr -d '\0' | grep -qF "${MARKER}"; then
+            rm -f "${user_desktop}"
+            removed_any=1
+            if [[ -f "${user_desktop}.bak" ]]; then
+                mv "${user_desktop}.bak" "${user_desktop}"
+                echo "[INFO] Restored previous desktop launcher from backup -> ${user_desktop}"
+            else
+                echo "[INFO] Removed managed desktop launcher -> ${user_desktop}"
+            fi
         fi
-    fi
+    done
 
     if [[ -f "${user_bin}" ]] && head -c 1024 "${user_bin}" 2>/dev/null | tr -d '\0' | grep -qF "${MARKER}"; then
         rm -f "${user_bin}"

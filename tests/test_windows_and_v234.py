@@ -705,6 +705,71 @@ class TestInstallerCdpControls(unittest.TestCase):
             self.assertEqual(dis_env.get("AGY_UI_INJECTION_ENABLED"), "false")
             self.assertEqual(dis_env.get("AGY_LOG_LEVEL"), "DEBUG")
 
+    @unittest.skipUnless(sys.platform.startswith("linux"), "XDG desktop entries are Linux-only")
+    def test_install_sh_follows_renamed_desktop_entry(self) -> None:
+        install_sh = Path(__file__).resolve().parent.parent / "install.sh"
+        marker = "managed-by: antigravity-desktop-live-quota-mcp"
+        entry = "[Desktop Entry]\nName=Antigravity\nType=Application\nExec=/usr/bin/antigravity %U\n"
+
+        with tempfile.TemporaryDirectory() as tmp:
+            home, sys_apps, sys_bin = (Path(tmp) / n for n in ("home", "sysapps", "sysbin"))
+            user_apps = home / ".local" / "share" / "applications"
+            for d in (user_apps, sys_apps, sys_bin):
+                d.mkdir(parents=True)
+            (sys_bin / "antigravity").write_text("#!/usr/bin/env bash\nexit 0\n", encoding="utf-8")
+            (sys_bin / "antigravity").chmod(0o755)
+            # Keep the real desktop database / KDE cache tools out of the test
+            for tool in ("update-desktop-database", "kbuildsycoca6"):
+                (sys_bin / tool).write_text("#!/usr/bin/env bash\nexit 0\n", encoding="utf-8")
+                (sys_bin / tool).chmod(0o755)
+            (sys_apps / "antigravity-app.desktop").write_text(entry, encoding="utf-8")
+            legacy = user_apps / "antigravity.desktop"
+            legacy.write_text(f"# {marker}\n{entry}", encoding="utf-8")
+            env = {"HOME": str(home), "PATH": f"{sys_bin}:/usr/bin:/bin", "AGY_SYSTEM_APP_DIR": str(sys_apps)}
+
+            def run(flag: str) -> None:
+                res = subprocess.run(
+                    ["bash", str(install_sh), flag], stdin=subprocess.DEVNULL, env=env,
+                    capture_output=True, text=True, timeout=15,
+                )
+                self.assertEqual(res.returncode, 0, res.stderr + res.stdout)
+
+            run("--cdp-only")
+            run("--cdp-only")  # idempotent
+            new_entry = user_apps / "antigravity-app.desktop"
+            self.assertIn(
+                "Exec=/usr/bin/antigravity --remote-debugging-port=0 %U", new_entry.read_text(encoding="utf-8")
+            )
+            self.assertEqual(legacy.read_text(encoding="utf-8").count("NoDisplay=true"), 1)
+
+            # Package downgrade: the old name is back, so the new override is the outdated one
+            (sys_apps / "antigravity-app.desktop").rename(sys_apps / "antigravity.desktop")
+            run("--cdp-only")
+            self.assertNotIn("NoDisplay=true", legacy.read_text(encoding="utf-8"))
+            self.assertIn("NoDisplay=true", new_entry.read_text(encoding="utf-8"))
+
+            run("--disable-cdp")
+            self.assertFalse(new_entry.exists())
+            self.assertFalse(legacy.exists())
+
+    @unittest.skipUnless(sys.platform.startswith("linux"), "/proc process scan is Linux-only")
+    def test_linux_process_scan_recognizes_antigravity_app_binary(self) -> None:
+        from src.detect import processes
+
+        cases = {
+            "/opt/Antigravity/antigravity-app": True,
+            "/opt/Antigravity/antigravity": True,
+            "/opt/antigravity-ide/antigravity": False,
+            "/usr/bin/antigravity-ide": False,
+        }
+        for exe, expected in cases.items():
+            with self.subTest(exe=exe), tempfile.TemporaryDirectory() as tmp:
+                (Path(tmp) / "4242").mkdir()
+                (Path(tmp) / "4242" / "cmdline").write_bytes(f"{exe}\0".encode())
+                with patch.object(processes, "Path", lambda p, root=tmp: Path(root if p == "/proc" else p)):
+                    info = processes.get_antigravity_desktop_process_info()
+                self.assertEqual(info["running"], expected)
+
     def test_disable_cdp_windows_invokes_ps_script(self) -> None:
         with patch.object(windows_setup.sys, "platform", "linux"):
             res_linux = windows_setup.disable_cdp_windows()

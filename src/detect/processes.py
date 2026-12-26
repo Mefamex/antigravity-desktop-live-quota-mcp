@@ -242,8 +242,8 @@ def get_antigravity_desktop_process_info(
         exe_name = Path(args[0]).name.lower()
         joined = " ".join(args)
 
-        # Only the main Electron app (/opt/Antigravity/antigravity, etc.)
-        if exe_name != "antigravity" or "antigravity-ide" in args[0].lower():
+        # Only the main Electron app (/opt/Antigravity/antigravity, or antigravity-app since 2.42.0 packages)
+        if exe_name not in ("antigravity", "antigravity-app") or "antigravity-ide" in args[0].lower():
             continue
         if "language_server" in joined or "python" in exe_name:
             continue
