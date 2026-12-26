@@ -34,6 +34,7 @@
 - [ ] **Eski kota canlı görünüyor:** İstek başarısızsa rozet son değeri yaş ya da hata işareti olmadan çiziyor; Python tarafı `401/403`'ü "No response received" diye gösteriyor. Eskimiş işareti ve token içermeyen ayrı bir yetki hatası (sıradaki en değerli iş).
 - [ ] **Takılan portta bekleme:** aday x port x şema x 2 sn; toplam süre sınırı ve `401` sonrası o portu bırakma.
 - [ ] **Eski log portları:** süreç portu bulunamazsa eski loglardaki portlara token gönderilebiliyor; yalnız canlı sürecin portları kullanılmalı mı, bakılmalı.
+- [ ] **Token adaylarını porta göre süzme (Yusuf, #28):** SSH penceresi ayrı port ve token kullanıyor; sayfa URL portu `language_server` portlarıyla eşlenirse yabancı token hiç denenmez. Aday denemesi durumu zaten çözüyor, bu yalnız iyileştirme.
 - [ ] **Elle (tarball) kurulum:** `install.sh` menü girdisini yalnız `/usr/share/applications` altında arıyor.
 - [ ] **Rozet eklenemediğinde log uyarısı:** CDP kapalıyken `server.log` sessiz kalıyor; lider süreç nedeni (`diagnose_cdp_status`) bir kez `WARNING` olarak yazmalı.
 - [ ] **Kullanıcı Geri Bildirimlerine Göre İnce Ayarlar:** Canlı kullanımda ortaya çıkabilecek font/renk talepleri.
