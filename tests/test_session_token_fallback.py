@@ -83,7 +83,7 @@ class TestRejectedCandidate(unittest.TestCase):
         ):
             quota_client.fetch_live_quota()
             self.assertEqual(quota_client._CACHED_ENDPOINT, (7, 5000, "http", "good"))
-        self.assertEqual(sent, ["stale", "stale", "good"])
+        self.assertEqual(sent, ["stale", "good"])
 
 
 @unittest.skipUnless(shutil.which("node"), "node is required to run the badge code")

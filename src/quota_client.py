@@ -39,7 +39,10 @@ _CACHED_ARGON: tuple[float, GroupQuota, int | None] | None = None
 class _Probe:
     """What one `fetch_live_quota` call has learned about the endpoints it tried."""
 
-    def __init__(self) -> None:
+    def __init__(self, deadline: float) -> None:
+        self.deadline = deadline  # time.monotonic() after which no new request starts
+        self.dead_ports: set[int] = set()  # refused or could not connect
+        self.slow: set[tuple[int, str]] = set()  # (port, scheme) that timed out
         self.rejected: set[tuple[int, str]] = set()  # (port, token) answered with 401/403
 
 
@@ -90,9 +93,14 @@ def _post_rpc_path(
     url = f"{scheme}://127.0.0.1:{port}{rpc_path}"
     req = urllib.request.Request(url, data=payload, headers=headers, method="POST")
     ctx = ssl._create_unverified_context() if scheme == "https" else None
+    timeout = config.NETWORK_TIMEOUT_SEC
+    if probe is not None:
+        timeout = min(timeout, probe.deadline - time.monotonic())
+        if timeout <= 0:
+            return None, False
     try:
         with urllib.request.urlopen(
-            req, timeout=config.NETWORK_TIMEOUT_SEC, context=ctx
+            req, timeout=timeout, context=ctx
         ) as resp:
             raw_bytes = resp.read()
             data = json.loads(raw_bytes.decode("utf-8", errors="ignore"))
@@ -103,6 +111,16 @@ def _post_rpc_path(
             if probe is not None and exc.code in (401, 403):
                 probe.rejected.add((port, csrf_token))
             return None, _is_unimplemented_http_error(exc)
+    except urllib.error.URLError as exc:
+        # urllib wraps connect failures. Only a refusal proves that nothing listens on the port.
+        if probe is not None:
+            if isinstance(exc.reason, ConnectionRefusedError):
+                probe.dead_ports.add(port)
+            elif isinstance(exc.reason, TimeoutError):
+                probe.slow.add((port, scheme))
+    except TimeoutError:
+        if probe is not None:
+            probe.slow.add((port, scheme))
     except Exception:
         pass
     return None, False
@@ -379,10 +397,18 @@ def fetch_live_quota(force_refresh: bool = False) -> QuotaReport:
         if _CACHED_ENDPOINT == cached:
             _CACHED_ENDPOINT = None
 
-    probe = _Probe()
-    for ep in endpoints:
-        for port in ep.ports:
-            for scheme in ("http", "https"):
+    # Bounds the whole sweep, however many tokens and ports there are. Discovery is not
+    # counted, and urllib timeouts are per socket operation, so this is a soft limit.
+    probe = _Probe(time.monotonic() + 5 * config.NETWORK_TIMEOUT_SEC)
+    # Every port over HTTP before any HTTPS, so hung ports cannot use up the budget
+    # before a healthy one is reached.
+    for scheme in ("http", "https"):
+        for ep in endpoints:
+            for port in ep.ports:
+                if time.monotonic() >= probe.deadline or port in probe.dead_ports:
+                    continue
+                if (port, ep.csrf_token) in probe.rejected or (port, scheme) in probe.slow:
+                    continue
                 raw_data = _call_rpc_single(
                     port, scheme, ep.csrf_token, force_refresh=effective_force_refresh, probe=probe
                 )
@@ -391,6 +417,8 @@ def fetch_live_quota(force_refresh: bool = False) -> QuotaReport:
                         _CACHED_ENDPOINT = (ep.pid, port, scheme, ep.csrf_token)
                     return _parse_quota_response(raw_data)
 
+    # A refusal explains the failure only if no other token on that port just timed out.
+    refused = {port for port, _ in probe.rejected} - {port for port, _ in probe.slow}
     return QuotaReport(
         ok=False,
         gemini_weekly_pct=0,
@@ -401,7 +429,7 @@ def fetch_live_quota(force_refresh: bool = False) -> QuotaReport:
         error=(
             "language_server refused the request (HTTP 401/403). "
             "Reopen the Antigravity window or sign in again."
-            if probe.rejected
+            if refused
             else "No response received from language_server ports."
         ),
     )
