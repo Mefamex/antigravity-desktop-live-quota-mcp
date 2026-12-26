@@ -22,7 +22,7 @@ Google Antigravity Desktop (2.x) uygulamasında menüler altında gizli kalan ca
 | **Updated**  | 2026-12-26                                                    |
 | **Stack**    | Python 3.10–3.15 (Sıfır Harici Bağımlılık / Pure Python Stdlib) |
 | **Platform** | Linux (Arch, Ubuntu, Wayland/X11) & Windows 11                |
-| **Status**   | 🧪 Aktif / Beta (v1.11.0 - Linux & Windows 11)                |
+| **Status**   | 🧪 Aktif / Beta (v1.11.1 - Linux & Windows 11)                |
 
 <p align="center">
   <img src="assets/preview.png" alt="Antigravity Desktop Live Quota Badge (tam kademe)" width="100%"><br>
@@ -165,7 +165,7 @@ Hem **Click to Update** düğmesi hem de `update_server` MCP aracı aynı koruma
 - **Git dışı (ZIP) kurulumlar:** Resmi GitHub sürüm arşivini HTTPS üzerinden alan adı/yönlendirme/boyut/Zip-Slip korumalarıyla indirir, POSIX `+x` izinlerini koruyarak atomik olarak uygular ve hata durumunda otomatik geri alır.
 - **Uygulamayı zorla kapatmaz:** Canlı rozeti anında yeniler. Yeni Python kodunun yüklenmesi için uygun bir anda Antigravity Desktop'ı yeniden başlatabilirsiniz.
 
-Güncelleme yalnızca proje dosyalarını değiştirir, kurulum betiğini yeniden çalıştırmaz. Linux'ta `v1.11.0`'a güncelledikten sonra bir kez `make enable-cdp` çalıştırıp Antigravity Desktop'ı yeniden açın; böylece kısayol paketinizle eşleşir.
+Güncelleme yalnızca proje dosyalarını değiştirir, kurulum betiğini yeniden çalıştırmaz. Linux'ta `v1.11.0` veya sonrasına güncelledikten sonra bir kez `make enable-cdp` çalıştırıp Antigravity Desktop'ı yeniden açın; böylece kısayol paketinizle eşleşir.
 
 Elle güncellemek için depo klasöründe `git pull` yapabilirsiniz. Sürüm kontrolünü kapatmak için `AGY_UPDATE_CHECK=false` ayarlayın.
 
@@ -253,7 +253,7 @@ Antigravity içindeki yapay zekâ ajanları (veya herhangi bir MCP stdio istemci
 
 | Araç Adı | Parametreler | Görev ve Açıklama |
 | :--- | :--- | :--- |
-| `get_quota_status` | `include_raw: bool`<br>`force_refresh: bool` | Gemini ve Claude/GPT kota yüzdelerini (ayrı raporlandığında Argon dahil), kalan sıfırlanma sürelerini ve ham language_server çıktısını döndürür. |
+| `get_quota_status` | `include_raw: bool`<br>`force_refresh: bool` | Gemini ve Claude/GPT kota yüzdelerini (ayrı raporlandığında Argon dahil), kalan sıfırlanma sürelerini ve istenirse (`include_raw`) ham language_server çıktısını döndürür. |
 | `reinject_badge` | `force: bool` | Antigravity Desktop penceresindeki rozeti yeniden oluşturur ve tıklandığı andaki verilerle tazeler. |
 | `get_instance_status` | *(yok)* | Sürecin PID numarasını, `LEADER` / `STANDBY` rolünü, aktif kilit dosya yolunu ve güncelleme olup olmadığını, güncelleme sonrası da `disk_version` / `restart_required` alanlarını bildirir. |
 | `clean_scratch_cache` | `dry_run: bool`<br>`older_than_hours: float` | Antigravity brain altındaki geçici oturum scratch dosyalarını güvenle temizler. |

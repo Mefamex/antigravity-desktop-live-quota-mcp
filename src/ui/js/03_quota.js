@@ -187,7 +187,15 @@
         let controller = null;
         let timeoutId = null;
         try {
-            const token = window.__APP_CONFIG__?.csrfToken || "";
+            // Empty after a window reload; Antigravity keeps its own copy in localStorage.
+            let token = window.__APP_CONFIG__?.csrfToken || "";
+            if (!token) {
+                try {
+                    token = window.localStorage.getItem("agy_session_csrf_token") || "";
+                } catch (e) {
+                    token = "";
+                }
+            }
             const bodyStr = forceRefresh ? JSON.stringify({ forceRefresh: true }) : "{}";
             const fetchOpts = {
                 method: "POST",

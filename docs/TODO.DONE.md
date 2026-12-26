@@ -4,7 +4,15 @@
 
 ---
 
-### [2026-12-26 23:30] - 54. v1.11.0 Sürümü
+### [2026-12-26 23:25] - 55. v1.11.1: Yeniden Yüklenen Pencerede Token Yedeği (Issue #28)
+- **Belirti:** Pencere yeniden yüklenince rozet `Quota: Loading...` içinde kalıyor, `--status` "access token is unavailable" veriyor.
+- **Kök neden:** Sunucu yeniden yüklemede `__APP_CONFIG__.csrfToken` alanını boş veriyor; Antigravity `localStorage` yedeğini kullanıyor, biz bakmıyorduk. Tanı: `yusufyasincelik2-sys` (Issue #28).
+- **Düzeltme:** `src/detect/tokens.py` ve `src/ui/js/03_quota.js` aynı yedeği okuyor; `tests/test_session_token_fallback.py` (2 test, eski kodda kalıyor).
+- **Doğrulama:** `make verify` (`145` birim testi, 1 atlandı) ve `verify_all.py --strict-cdp` -> `ALL_OK`; `2.42.0` penceresi yeniden yüklenince (`__APP_CONFIG__.csrfToken` boş) rozet ve `--status` kotaları gösterdi. `2.43.1` tarafımızdan denenmedi.
+
+---
+
+### [2026-12-26 22:45] - 54. v1.11.0 Sürümü
 - **Kapsam:** Açık/koyu tema uyumu (PR #27), `Extra` model sonekleri (PR #26) ve `antigravity-app` düzeltmesi (53. kayıt). Antigravity `afaef994` sohbeti iki tur salt okunur denetledi; bulguları (`PATH`'te `antigravity-app`, gizlenen eski girdinin güncel kopya olması, eksik test) giderildi.
 - **Sürüm senkronu:** `config.py`, `pyproject.toml`, `plugin.json`, `SECURITY.md`, README'ler, `verify_all.py`.
 - **Bilinen sorun:** Issue #28 (Antigravity `2.43.1` token erişimi) doğrulanmadı.
@@ -126,18 +134,3 @@
 - **Doğrulama:** `make verify` -> `ALL_OK` (107 birim testi); canlı Antigravity 2.39.0'da kart ve 130 sn'lik sorgu sayımı. Windows'a özel düzeltmeler gerçek Windows'ta denenmedi.
 
 ---
-
-### [2026-12-12 20:50] - 40. v1.9.0 Windows Kurulumu, CDP Fast-Path, UI İyileştirmeleri ve Güvenlik Sertleştirmesi (PR #10, #11, #12)
-- **Güvenlik Sertleştirmesi (`src/scratch_cleaner.py`, `src/cdp_client.py`, `src/quota_client.py`, PR #12):**
-  - `clean_scratch_cache()` POSIX symlink'leri ve Windows NTFS directory junction / reparse point'lerini atlayacak şekilde (`os.walk(..., followlinks=False)`, `S_ISREG`) sertleştirildi.
-  - `cdp_evaluate()` WebSocket okuma döngüsüne toplam monotonik zaman aşımı (`deadline`) ve sıkı `HTTP/... 101` durum satırı doğrulaması eklendi.
-  - `_parse_quota_response()` beklenmeyen `None`/non-dict/NaN/aralık dışı değerlere karşı defensive parsing ve `[0.0, 1.0]` clamping ile korundu.
-- **UI & Konfigürasyon Hata Düzeltmeleri (`src/ui_payload.py`, `config.py`, `scripts/*-cdp.ps1`, Issue #8, PR #10):**
-  - `detectActiveModelGroup()` fallback taraması kelime sınırı regex'ine (`\bpro\b`, `\bgpt\b`, `\bcarbon\b`) geçirilerek `"Open Project"` / `"Approve"` / `"Profile"` butonlarının yanlışlıkla Gemini'yi aktif işaretlemesi önlendi.
-  - `getAvailableBarWidth()` `flex-grow` spacer'ları dışlayarak görünür sol/sağ kardeş elemanların genişliğini de düşecek şekilde geliştirildi; `fetchQuotaFromLocalServer()` için 10 sn `AbortController` zaman aşımı ve `MutationObserver` erken dönüşü eklendi.
-  - `config._env_int()` ASCII rakam ve alt sınır (`min_value`) koruması kazandı; Windows CDP scriptlerine `CommonStartMenu`, uninstaller filtresi ve non-elevated hata toleransı eklendi.
-- **Windows Ergonomi & Tek Komutluk Kurulum (`src/discovery.py`, `src/logger.py`, `src/self_update.py`, `src/windows_setup.py`, `scripts/install.ps1`, Issue #9, PR #11):**
-  - `diagnose_cdp_status()` sağlıklı `DevToolsActivePort` durumunda PowerShell CIM sürecini atlayan fast-path kazandı (~678ms → ~17ms).
-  - `src/logger.py` `pythonw.exe` (`sys.stderr is None`) güvenliği ve döngüsel UTF-8 `AGY_LOG_FILE` desteği kazandı.
-  - Tek komutluk Windows kurulumu (`scripts/install.ps1` & `python -B main.py --install-windows`) eklendi; `update_server` mevcut arka plan `--watch-only` PID uyarısı ve `PYTHONW_PATH` çözümü kazandı.
-- **Doğrulama:** `make verify` (`101` birim testi + `8/8` entegrasyon aşaması) ve `verify_all.py --strict-cdp` -> `ALL_OK` (`v1.9.0`).

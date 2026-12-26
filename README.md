@@ -22,7 +22,7 @@ Google Antigravity Desktop hides your Gemini, Claude and GPT quotas behind menus
 | **Updated**  | 2026-12-26                                                   |
 | **Stack**    | Python 3.10–3.15, pure standard library (zero dependencies)  |
 | **Platform** | Linux (Arch, Ubuntu, Wayland/X11) & Windows 11               |
-| **Status**   | 🧪 Active / Beta (v1.11.0 - Linux & Windows 11)              |
+| **Status**   | 🧪 Active / Beta (v1.11.1 - Linux & Windows 11)              |
 
 <p align="center">
   <img src="assets/preview.png" alt="Live quota badge in the Antigravity Desktop title bar (full tier)" width="100%"><br>
@@ -169,7 +169,7 @@ Both **Click to Update** and the `update_server` MCP tool share the same guarded
 - **Non-Git (ZIP) installations:** downloads the official GitHub release archive over HTTPS with strict host/redirect/size/Zip-Slip checks, atomic file replacement, POSIX `+x` preservation, and automatic rollback on failure.
 - **No app restart forced:** refreshes the live UI badge immediately. Restart Antigravity Desktop when convenient so the host-managed MCP server process loads the new Python code.
 
-Updating only replaces the project files; it does not rerun the installer. On Linux, run `make enable-cdp` once after updating to `v1.11.0` and reopen Antigravity Desktop, so the launcher matches your package.
+Updating only replaces the project files; it does not rerun the installer. On Linux, run `make enable-cdp` once after updating to `v1.11.0` or later and reopen Antigravity Desktop, so the launcher matches your package.
 
 Manual alternative: `git pull` in the repo folder. Turn off update checks with `AGY_UPDATE_CHECK=false`.
 

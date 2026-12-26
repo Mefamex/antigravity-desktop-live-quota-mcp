@@ -141,6 +141,7 @@
 2. **CSRF Token Zorunluluğu:**
    - `language_server` ConnectRPC isteklerinde `X-Codeium-Csrf-Token` başlığını zorunlu kılar.
    - Bu token süreç komut satırı argümanlarından (`--csrf_token=...`) veya tarayıcı içi `window.__APP_CONFIG__.csrfToken` nesnesinden okunmalıdır.
+   - **Revizyon (v1.11.1, Issue #28):** Pencere yeniden yüklenince sunucu sayfaya boş `csrfToken` veriyor (`2.42.0`'da canlı doğrulandı, `2.43.1` için katkıcı bildirdi); Antigravity `localStorage["agy_session_csrf_token"]` yedeğine düşüyor. Keşif sırası: `__APP_CONFIG__` -> `localStorage` -> `#t=` (yalnız Python; rozet tek kullanımlık `#t=` değerini göndermez). `document.cookie` eklenmedi: canlı pencerede çerez görülmedi (katkıcı).
 3. **Wayland & HiDPI Ölçekleme (devicePixelRatio):**
    - KDE Plasma 6 Wayland fractional scaling altında (örneğin `%125` veya `%132.5`) sabit piksel kenar boşlukları taşma yapabilir.
    - Bu nedenle rozet kapsülü `clamp(6px, 1vw, 12px)` ve `flex-shrink: 0` adaptif CSS kurallarıyla donatıldı.

@@ -23,7 +23,7 @@
 ## 📌 2. Yüksek Öncelik (High Priority)
 *Aktif sprint biter bitmez sırada bekleyen kritik maddeler:*
 
-- [ ] **Issue #28 (Antigravity 2.43.1, erişim token'ı okunamıyor):** `window.__APP_CONFIG__.csrfToken` ve `location.hash` boş geliyormuş; issue metni yarım. Olası neden (doğrulanmadı): 2.42.0 `language_server` içinde `shouldRedactIndexCSRFToken` var; 2.43.1 bunu açtıysa Python keşfi de rozet JS'i de (`03_quota.js`) token bulamaz. Bildirenden sürüm, `--status` çıktısı ve depolama/başlık **adları** istenmeli (değer değil); 2.43.1 ile denenmeli.
+- [ ] **Issue #28:** Düzeltme `v1.11.1`'de (`localStorage` token yedeği). `2.43.1` üzerinde bildirenin ya da katkıcının doğrulaması beklenecek.
 
 ---
 

@@ -73,5 +73,5 @@ python3 -B tests/verify_all.py --strict-cdp
 - Run `make verify` (or the equivalent `unittest` + `verify_all.py` on Windows) and confirm exit code `0` before declaring any code change complete.
 - Keep `SERVER_VERSION` synced across `config.py`, `pyproject.toml`, `.codex-plugin/plugin.json`, `SECURITY.md`, `README.md`, `README.tr.md`, and `tests/verify_all.py` when bumping versions.
 - Read [`docs/TODO.md`](./docs/TODO.md), then [`docs/NOTES.md`](./docs/NOTES.md) and [`docs/STRUCTURE.md`](./docs/STRUCTURE.md) before starting work. Finished work goes to the top of `docs/TODO.DONE.md` (last 10-15 entries; older ones move to `docs/archive/todo.done/YYYY-MM.md`, which is not read on startup).
-- Never rewrite published history on `main`: installs update with `git pull --ff-only`.
+- Never rewrite published history on `main`: installs update with `git fetch` + `git merge --ff-only`.
 - Check `docs/NOTES.md` for architectural constraints and rejected approaches before proposing structural changes.

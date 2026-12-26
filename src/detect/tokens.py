@@ -3,7 +3,7 @@ CSRF Token & Bridge Port Extraction (src/detect/tokens.py)
 
 Extracts `language_server` authentication tokens and ports from:
 1. Process command-line flags (`--csrf_token`, `--host_bridge_url`)
-2. Open Antigravity windows via CDP (`window.__APP_CONFIG__.csrfToken` / `location.hash`)
+2. Open Antigravity windows via CDP (`window.__APP_CONFIG__.csrfToken` / `localStorage` / `location.hash`)
 3. Recent `main.log` / `language_server.log` files (skipping `#t=REDACTED`)
 """
 
@@ -37,8 +37,12 @@ def _extract_token_from_cdp(
         return ""
     from src.cdp_client import cdp_evaluate
 
+    # A reloaded window gets an empty `__APP_CONFIG__.csrfToken`; Antigravity itself
+    # then falls back to localStorage (issue #28), so do the same.
     js_expr = (
         "(window.__APP_CONFIG__ && window.__APP_CONFIG__.csrfToken) "
+        "|| (() => { try { return window.localStorage.getItem('agy_session_csrf_token'); } "
+        "catch (e) { return ''; } })() "
         "|| new URLSearchParams((window.location.hash || '').replace(/^#/, '')).get('t') "
         "|| ''"
     )
