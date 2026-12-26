@@ -417,6 +417,8 @@ def fetch_live_quota(force_refresh: bool = False) -> QuotaReport:
                         _CACHED_ENDPOINT = (ep.pid, port, scheme, ep.csrf_token)
                     return _parse_quota_response(raw_data)
 
+    # A refusal explains the failure only if no other token on that port just timed out.
+    refused = {port for port, _ in probe.rejected} - {port for port, _ in probe.slow}
     return QuotaReport(
         ok=False,
         gemini_weekly_pct=0,
@@ -427,7 +429,7 @@ def fetch_live_quota(force_refresh: bool = False) -> QuotaReport:
         error=(
             "language_server refused the request (HTTP 401/403). "
             "Reopen the Antigravity window or sign in again."
-            if probe.rejected
+            if refused
             else "No response received from language_server ports."
         ),
     )
