@@ -43,6 +43,10 @@ class TestQuotaSweepLimits(unittest.TestCase):
         )
         self.assertEqual([c[:2] for c in calls], [("http", 1)])
 
+    def test_connect_timeout_over_http_still_tries_https(self) -> None:
+        calls = self._sweep(_endpoints("ab", [1]), lambda req: urllib.error.URLError(TimeoutError()))
+        self.assertEqual([c[:2] for c in calls], [("http", 1), ("https", 1)])
+
     def test_rejected_token_skips_https_but_not_the_next_token(self) -> None:
         def refuse(req):
             return urllib.error.HTTPError(req.full_url, 401, "no", {}, io.BytesIO(b"{}"))

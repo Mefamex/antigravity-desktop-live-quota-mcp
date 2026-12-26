@@ -112,11 +112,11 @@ def _post_rpc_path(
                 probe.rejected.add((port, csrf_token))
             return None, _is_unimplemented_http_error(exc)
     except urllib.error.URLError as exc:
-        # urllib wraps connect failures; over plain HTTP they mean nothing is serving the port.
-        if probe is not None and isinstance(exc.reason, (ConnectionRefusedError, TimeoutError)):
-            if scheme == "http":
+        # urllib wraps connect failures. Only a refusal proves that nothing listens on the port.
+        if probe is not None:
+            if isinstance(exc.reason, ConnectionRefusedError):
                 probe.dead_ports.add(port)
-            else:
+            elif isinstance(exc.reason, TimeoutError):
                 probe.slow.add((port, scheme))
     except TimeoutError:
         if probe is not None:
