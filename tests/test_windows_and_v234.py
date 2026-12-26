@@ -755,6 +755,12 @@ class TestInstallerCdpControls(unittest.TestCase):
             self.assertFalse(new_entry.exists())
             self.assertFalse(legacy.exists())
 
+            # Only `antigravity-app` on PATH (no `antigravity` symlink next to it)
+            (sys_bin / "antigravity").rename(sys_bin / "antigravity-app")
+            run("--cdp-only")
+            wrapper = home / ".local" / "bin" / "antigravity"
+            self.assertIn(str(sys_bin / "antigravity-app"), wrapper.read_text(encoding="utf-8"))
+
     @unittest.skipUnless(sys.platform.startswith("linux"), "/proc process scan is Linux-only")
     def test_linux_process_scan_recognizes_antigravity_app_binary(self) -> None:
         from src.detect import processes
