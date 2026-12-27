@@ -36,6 +36,27 @@ class TestCdpUnreachableWarning(unittest.TestCase):
         self.assertEqual(self._run((res, 0.0), (good, 30.0), (res, 61.0), (res, 90.0)), 0)
         self.assertEqual(self._run((res, 0.0), (res, 61.0), (good, 70.0), (res, 80.0), (res, 141.0)), 2)
 
+    def test_watch_loop_passes_each_injection_result_to_the_warning(self) -> None:
+        res = _res("cdp_unreachable_or_no_pages")
+        lock = MagicMock()
+        lock.try_acquire.return_value = True
+        watcher = ui_watcher.UIWatcherThread(lock)
+
+        def inject_once(**_kwargs):
+            watcher._stop_event.set()
+            return res
+
+        with patch.object(ui_watcher.config, "UI_Injection_Enabled", True), patch.object(
+            ui_watcher.config, "ENABLE_DESKTOP_NOTIFICATIONS", False
+        ), patch.object(ui_watcher, "check_for_update", return_value={}), patch.object(
+            ui_watcher, "maybe_notify_update"
+        ), patch.object(ui_watcher, "inject_into_all_windows", inject_once), patch.object(
+            watcher, "_warn_if_cdp_stays_unreachable"
+        ) as warn:
+            watcher.run()
+        warn.assert_called_once()
+        self.assertIs(warn.call_args.args[0], res)
+
     def test_stale_port_file_hint_names_the_fix(self) -> None:
         proc = {"running": True, "pid": 1, "has_remote_debugging_flag": False, "explicit_debug_port": None}
         diag = cdp.diagnose_cdp_status(

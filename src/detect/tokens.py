@@ -13,7 +13,8 @@ from __future__ import annotations
 import json
 import re
 from pathlib import Path
-from typing import Any, Callable
+from typing import Any, Callable, Collection
+from urllib.parse import urlparse
 
 import config
 
@@ -32,6 +33,7 @@ def _extract_host_bridge_port_from_cmdline(cmdline: str) -> int | None:
 
 def _extract_tokens_from_cdp(
     discover_pages_fn: Callable[[], list[dict[str, Any]]],
+    ls_ports: Collection[int] = (),
 ) -> list[str]:
     """
     Collects candidate CSRF/bridge tokens from all open Antigravity windows via CDP.
@@ -40,6 +42,9 @@ def _extract_tokens_from_cdp(
     candidate is returned: all `__APP_CONFIG__` tokens first, then the
     `localStorage` copies (the only source after a window reload, issue #28),
     then `#t=`.
+
+    A window served from one of `ls_ports` belongs to that `language_server`, so
+    its candidates go first. Others (e.g. an SSH window) are still tried after.
     """
     pages = discover_pages_fn()
     if not pages:
@@ -53,7 +58,8 @@ def _extract_tokens_from_cdp(
         "() => new URLSearchParams(window.location.hash.replace(/^#/, '')).get('t')"
         "].map((read) => { try { return String(read() || '').trim(); } catch (e) { return ''; } }))"
     )
-    found: list[list[str]] = []
+    own: list[list[str]] = []
+    others: list[list[str]] = []
     for page in pages:
         ws_url = str(page.get("webSocketDebuggerUrl", ""))
         if not ws_url:
@@ -64,8 +70,13 @@ def _extract_tokens_from_cdp(
         except Exception:
             continue
         if isinstance(values, list) and len(values) == 3:
-            found.append([v if isinstance(v, str) else "" for v in values])
-    ordered = [values[source] for source in range(3) for values in found]
+            try:
+                page_port = urlparse(str(page.get("url", ""))).port
+            except ValueError:
+                page_port = None
+            group = own if page_port in ls_ports else others
+            group.append([v if isinstance(v, str) else "" for v in values])
+    ordered = [values[source] for group in (own, others) for source in range(3) for values in group]
     return list(dict.fromkeys(token for token in ordered if token))
 
 

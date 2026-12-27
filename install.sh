@@ -21,6 +21,7 @@ MARKER="managed-by: antigravity-desktop-live-quota-mcp"
 DESKTOP_NAMES=("antigravity.desktop" "antigravity-app.desktop")
 # Overridable so that tests can point the installer at a fake system directory
 SYSTEM_APP_DIR="${AGY_SYSTEM_APP_DIR:-/usr/share/applications}"
+LOCAL_APP_DIR="${AGY_LOCAL_APP_DIR:-/usr/local/share/applications}"
 
 CDP_ONLY=0
 DISABLE_CDP=0
@@ -135,10 +136,26 @@ setup_cdp_launcher() {
 
     # 1. XDG Desktop Entry override: it only works under the same file name as the system
     #    entry, and packages since 2.42.0 ship antigravity-app.desktop.
+    #    A manual (tarball) install has its entry under /usr/local, or only in the user's own
+    #    directory, which is then edited in place (the original is kept as .bak).
+    local source_dir="" dir
+    for dir in "${SYSTEM_APP_DIR}" "${LOCAL_APP_DIR}" "${user_app_dir}"; do
+        for desktop_name in "${DESKTOP_NAMES[@]}"; do
+            [[ -f "${dir}/${desktop_name}" ]] || continue
+            # In the user's directory, our own override without a .bak is a leftover, not an install
+            if [[ "${dir}" == "${user_app_dir}" && ! -f "${dir}/${desktop_name}.bak" ]] \
+                && grep -qF "${MARKER}" "${dir}/${desktop_name}"; then
+                continue
+            fi
+            source_dir="${dir}"
+        done
+        [[ -z "${source_dir}" ]] || break
+    done
+
     for desktop_name in "${DESKTOP_NAMES[@]}"; do
-        sys_desktop="${SYSTEM_APP_DIR}/${desktop_name}"
+        sys_desktop="${source_dir}/${desktop_name}"
         user_desktop="${user_app_dir}/${desktop_name}"
-        [[ -f "${sys_desktop}" ]] || continue
+        [[ -n "${source_dir}" && -f "${sys_desktop}" ]] || continue
         found_desktop=1
         mkdir -p "${user_app_dir}"
         python3 -B - "${sys_desktop}" "${user_desktop}" "${MARKER}" <<'PYEOF'
@@ -150,17 +167,26 @@ import sys
 src_path, dst_path, marker = sys.argv[1:4]
 marker_line = f"# {marker}"
 
-if os.path.exists(dst_path):
-    with open(dst_path, "r", encoding="utf-8", errors="ignore") as f:
-        existing = f.read()
-    if marker not in existing:
-        shutil.copyfile(dst_path, dst_path + ".bak")
-
+# Read first: the source can be the destination itself
 with open(src_path, "r", encoding="utf-8") as f:
     lines = f.read().splitlines()
 
+if os.path.exists(dst_path):
+    with open(dst_path, "r", encoding="utf-8", errors="ignore") as f:
+        existing = f.read()
+    if os.path.islink(dst_path):
+        # Never write through a link: keep the link itself as the backup
+        if marker in existing:
+            os.remove(dst_path)
+        else:
+            os.replace(dst_path, dst_path + ".bak")
+    elif marker not in existing:
+        shutil.copyfile(dst_path, dst_path + ".bak")
+
 out_lines = [marker_line]
 for line in lines:
+    if line == marker_line:
+        continue
     if line.startswith("Exec=") and "--remote-debugging-port" not in line:
         # Append --remote-debugging-port=0 after quoted or unquoted command token
         line = re.sub(
@@ -190,12 +216,12 @@ PYEOF
     # taskbar icon keeps working, even if the old entry pointed at a binary that no longer exists.
     local current=""
     for desktop_name in "${DESKTOP_NAMES[@]}"; do
-        [[ -f "${SYSTEM_APP_DIR}/${desktop_name}" ]] && current="${user_app_dir}/${desktop_name}"
+        [[ -n "${source_dir}" && -f "${source_dir}/${desktop_name}" ]] && current="${user_app_dir}/${desktop_name}"
     done
     if [[ -n "${current}" ]]; then
         for desktop_name in "${DESKTOP_NAMES[@]}"; do
             user_desktop="${user_app_dir}/${desktop_name}"
-            [[ ! -f "${SYSTEM_APP_DIR}/${desktop_name}" && -f "${user_desktop}" ]] || continue
+            [[ ! -f "${source_dir}/${desktop_name}" && -f "${user_desktop}" ]] || continue
             grep -qF "${MARKER}" "${user_desktop}" || continue
             sed '/^NoDisplay=/d; s/^\[Desktop Entry\]$/&\nNoDisplay=true/' "${current}" > "${user_desktop}"
             echo "[INFO] Hid the outdated desktop launcher from the menu -> ${user_desktop}"
@@ -210,7 +236,7 @@ PYEOF
             kbuildsycoca6 --noincremental >/dev/null 2>&1 || kbuildsycoca6 >/dev/null 2>&1 || true
         fi
     else
-        echo "[INFO] No system desktop file found (${SYSTEM_APP_DIR}: ${DESKTOP_NAMES[*]}); skipping .desktop override."
+        echo "[INFO] No Antigravity desktop file found (${SYSTEM_APP_DIR}, ${LOCAL_APP_DIR}, ${user_app_dir}: ${DESKTOP_NAMES[*]}); skipping .desktop override."
     fi
 
     # 2. Terminal CLI wrapper (~/.local/bin/antigravity)

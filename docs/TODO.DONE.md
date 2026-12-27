@@ -4,6 +4,13 @@
 
 ---
 
+### [2026-12-27 08:10] - 58. v1.11.4: Elle Kurulum, Token Sırası, IDE Filtresi, CDP İpucu ve Döngü Testi
+- **Kapsam:** `install.sh` menü girdisini `/usr/local/share/applications` altında ve yalnız kullanıcı dizininde de buluyor; kendi `language_server` portundan açılan pencerenin token'ı önce deneniyor; Windows süreç filtresi `Antigravity IDE.exe`'yi artık almıyor; CDP ipucu eski sürümleri de anlatıyor; izleme döngüsünün uyarı çağrısı test altında.
+- **Denetim:** `sonnet` alt ajanı ve Antigravity `afaef994` sohbeti. Bulunanlar (bağlantı olan girdiye yazma, kendi kalıntısını kurulum sanma) düzeltildi.
+- **Doğrulama:** `make verify` (`173` birim testi, 1 atlandı) -> `ALL_OK`; canlıda keşif ve kota sorgusu çalıştı. Windows'ta ve gerçek tarball kurulumunda denenmedi.
+
+---
+
 ### [2026-12-27 01:15] - 57. v1.11.3: Güncel Değil İşareti, Sınırlı Tarama, Log Portları ve CDP Uyarısı (PR #29-#32)
 - **Kapsam:** `TODO` backlog'undaki dört madde, her biri ayrı PR. Eskiyen rozet `⚠` gösteriyor ve `401/403` ayrı yazılıyor; tarama sınırlı; eski log portları yalnız port tablosu okunamazsa; uzun süren CDP erişimsizliği loga bir kez yazılıyor.
 - **Denetim:** tasarım `opus` alt ajanı ve Antigravity `afaef994` sohbeti; kod bu sohbet ve iki alt ajan. Bulunanlar (`https` hiç denenmemesi, bar dönüşünde yanlış `⚠`, yanıltıcı "tekrar giriş yap") düzeltildi.
@@ -116,9 +123,3 @@
 - **Doğrulama:** `make verify` (`114` birim testi + `8/8` entegrasyon) ve `verify_all.py --strict-cdp` -> `ALL_OK`.
 
 ---
-
-### [2026-12-13 01:22] - 43. v1.10.0 Tek Tık Hibrit Güncelleme (Git + ZIP), Linux/Windows Sertleştirme ve Hover Kart İyileştirmeleri (PR #15, #16)
-- **Tek tık güncelleme arayüzü (`src/ui_payload.py`, PR #15 + #16):** Rozette `↑` göstergesi, oturum başına 1 kez 5 sn baloncuk ve hover kartta **Click to Update** düğmesi eklendi. Etkileşimsiz kartta `pointer-events: none` ve anında kapanma korunurken, güncelleme düğmesi varken `320 ms` kısa hover köprüsü, 20 sn `localUpdatePending` zaman aşımı, `card.onfocusout`, `in_progress` kilidi, `updated` sonrası `↑`/notice temizliği ve İngilizce çekirdek (`"update live-quota"`) sağlandı.
-- **Git + ZIP hibrit güncelleme çekirdeği (`src/self_update.py`, `src/mcp_stdio.py`):** Hem `.git` kurulumlarında güvenli `git fetch origin main` + `git merge --ff-only` (dal/dirty/diverged korumalı) hem de Git dışı ZIP kurulumlarında HTTPS/redirect/path-traversal (`..`/`%2e%2e`), Zip-Slip/symlink/boyut limitli, POSIX `+x` izin korumalı atomik `os.replace` + rollback akışı birleştirildi. Eşzamanlı çağrıların aktif `"updating"` durumunu ezmesi önlendi.
-- **Linux & Windows uyumluluk (`src/self_update.py`, `src/ui_watcher.py`, `src/update_check.py`, `main.py`):** Windows `CREATE_NO_WINDOW | CREATE_NEW_PROCESS_GROUP` düzeltmesi, `WindowsApps` stub filtresi, Linux `os.execv` öncesi `logging.shutdown()`, `SIGTERM` sırasında respawn engeli ve shutdown'da update worker `join(5s)` eklendi. `check_js` + `poll_req_js` tek CDP gidiş-dönüşünde birleştirildi; 1.5 sn hızlı döngü yalnızca aktif `"updating"` sırasında çalışır; `maybe_notify_update()` başarısız backend'de 5 sn'lik tekrar döngüsüne girmeyecek şekilde korundu.
-- **Doğrulama:** 3 bağımsız alt ajan incelemesi (Güvenlik, Linux/Windows Çapraz Platform, UI/UX) + `make verify` (`114` birim testi + `8/8` entegrasyon aşaması) + `verify_all.py --strict-cdp` -> `ALL_OK` (`v1.10.0`).

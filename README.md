@@ -22,7 +22,7 @@ Google Antigravity Desktop hides your Gemini, Claude and GPT quotas behind menus
 | **Updated**  | 2026-12-27                                                   |
 | **Stack**    | Python 3.10–3.15, pure standard library (zero dependencies)  |
 | **Platform** | Linux (Arch, Ubuntu, Wayland/X11) & Windows 11               |
-| **Status**   | 🧪 Active / Beta (v1.11.3 - Linux & Windows 11)              |
+| **Status**   | 🧪 Active / Beta (v1.11.4 - Linux & Windows 11)              |
 
 <p align="center">
   <img src="assets/preview.png" alt="Live quota badge in the Antigravity Desktop title bar (full tier)" width="100%"><br>
@@ -130,7 +130,7 @@ cd antigravity-desktop-live-quota-mcp
 make install
 ```
 
-> **Note for Antigravity Desktop ≥ 2.33.0:** starting with `2.33.0`, Google turned off the default `--remote-debugging-port=0` switch. During interactive installation, `make install` explains the local `127.0.0.1` CDP trade-off and asks `[Y/n]` (default `Y` on Enter) before configuring a user-level copy of the system desktop entry in `~/.local/share/applications/` (`antigravity.desktop`, or `antigravity-app.desktop` on the Arch package since `2.42.0`) and a `~/.local/bin/antigravity` wrapper - no `sudo` needed. If the badge disappears after an Antigravity package update or downgrade, run `make enable-cdp` again (only these two entry names are handled). Non-interactive shells skip CDP overrides unless `--with-cdp` is passed. After enabling CDP, fully close and reopen Antigravity Desktop once. You can skip CDP with `./install.sh --no-cdp` (alias: `--no-cdp-launcher`), or remove the CDP launcher anytime without touching MCP via `make disable-cdp` (see [Section 8](#8-security--privacy)).
+> **Note for Antigravity Desktop ≥ 2.33.0:** starting with `2.33.0`, Google turned off the default `--remote-debugging-port=0` switch. During interactive installation, `make install` explains the local `127.0.0.1` CDP trade-off and asks `[Y/n]` (default `Y` on Enter) before configuring a user-level copy of the system desktop entry in `~/.local/share/applications/` (`antigravity.desktop`, or `antigravity-app.desktop` on the Arch package since `2.42.0`) and a `~/.local/bin/antigravity` wrapper - no `sudo` needed. If the badge disappears after an Antigravity package update or downgrade, run `make enable-cdp` again (only these two entry names are handled; a manual install is also found under `/usr/local/share/applications` or in your own `~/.local/share/applications`, where the original entry is kept as `.bak`). Non-interactive shells skip CDP overrides unless `--with-cdp` is passed. After enabling CDP, fully close and reopen Antigravity Desktop once. You can skip CDP with `./install.sh --no-cdp` (alias: `--no-cdp-launcher`), or remove the CDP launcher anytime without touching MCP via `make disable-cdp` (see [Section 8](#8-security--privacy)).
 
 #### Windows 11 quick start (`v1.9.0+`)
 ```powershell

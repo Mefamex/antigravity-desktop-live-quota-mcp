@@ -258,7 +258,8 @@ def diagnose_cdp_status(
         if not proc_info["has_remote_debugging_flag"]:
             fix_hint = (
                 "Antigravity Desktop runs without --remote-debugging-port and the old DevToolsActivePort "
-                f"file does not answer. Run '{enable_cmd}', then completely quit and reopen the application."
+                f"file does not answer. On 2.33.0 or newer run '{enable_cmd}', then completely quit and reopen "
+                "the application; older versions only need an open Antigravity window."
             )
 
     return {

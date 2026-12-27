@@ -22,7 +22,7 @@ Google Antigravity Desktop (2.x) uygulamasında menüler altında gizli kalan ca
 | **Updated**  | 2026-12-27                                                    |
 | **Stack**    | Python 3.10–3.15 (Sıfır Harici Bağımlılık / Pure Python Stdlib) |
 | **Platform** | Linux (Arch, Ubuntu, Wayland/X11) & Windows 11                |
-| **Status**   | 🧪 Aktif / Beta (v1.11.3 - Linux & Windows 11)                |
+| **Status**   | 🧪 Aktif / Beta (v1.11.4 - Linux & Windows 11)                |
 
 <p align="center">
   <img src="assets/preview.png" alt="Antigravity Desktop Live Quota Badge (tam kademe)" width="100%"><br>
@@ -128,7 +128,7 @@ cd antigravity-desktop-live-quota-mcp
 make install
 ```
 
-> **Antigravity Desktop ≥ 2.33.0 Notu:** Google, Antigravity `2.33.0` sürümünden itibaren varsayılan `--remote-debugging-port=0` anahtarını kapattı. Etkileşimli kurulumda `make install`, yerel `127.0.0.1` CDP dengesini açıklayıp `[Y/n]` sorar (Enter = evet) ve `sudo` gerektirmeden sistemdeki menü girdisinin kullanıcıya özel bir kopyasını `~/.local/share/applications/` altına (`antigravity.desktop`; `2.42.0` ve sonrası Arch paketinde `antigravity-app.desktop`) ve `~/.local/bin/antigravity` sarmalayıcısını kurar. Antigravity paketi yükseltildikten veya düşürüldükten sonra rozet kaybolursa `make enable-cdp` komutunu yeniden çalıştırın (yalnızca bu iki girdi adı işlenir). Etkileşimsiz (non-interactive) ortamlarda `--with-cdp` verilmedikçe CDP override kurulmaz. CDP etkinleştirildikten sonra çalışan Antigravity Desktop penceresini bir kez tamamen kapatıp yeniden açmanız yeterlidir. CDP'yi atlamak için `./install.sh --no-cdp` (veya `--no-cdp-launcher`), sonradan MCP'ye dokunmadan geri almak için `make disable-cdp` kullanabilirsiniz (bkz. Bölüm 8).
+> **Antigravity Desktop ≥ 2.33.0 Notu:** Google, Antigravity `2.33.0` sürümünden itibaren varsayılan `--remote-debugging-port=0` anahtarını kapattı. Etkileşimli kurulumda `make install`, yerel `127.0.0.1` CDP dengesini açıklayıp `[Y/n]` sorar (Enter = evet) ve `sudo` gerektirmeden sistemdeki menü girdisinin kullanıcıya özel bir kopyasını `~/.local/share/applications/` altına (`antigravity.desktop`; `2.42.0` ve sonrası Arch paketinde `antigravity-app.desktop`) ve `~/.local/bin/antigravity` sarmalayıcısını kurar. Antigravity paketi yükseltildikten veya düşürüldükten sonra rozet kaybolursa `make enable-cdp` komutunu yeniden çalıştırın (yalnızca bu iki girdi adı işlenir; elle kurulum `/usr/local/share/applications` altında ya da kendi `~/.local/share/applications` dizininizde de bulunur, özgün girdi `.bak` olarak saklanır). Etkileşimsiz (non-interactive) ortamlarda `--with-cdp` verilmedikçe CDP override kurulmaz. CDP etkinleştirildikten sonra çalışan Antigravity Desktop penceresini bir kez tamamen kapatıp yeniden açmanız yeterlidir. CDP'yi atlamak için `./install.sh --no-cdp` (veya `--no-cdp-launcher`), sonradan MCP'ye dokunmadan geri almak için `make disable-cdp` kullanabilirsiniz (bkz. Bölüm 8).
 
 #### Windows 11 Hızlı Başlangıç (`v1.9.0+`)
 ```powershell
