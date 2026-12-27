@@ -141,7 +141,13 @@ setup_cdp_launcher() {
     local source_dir="" dir
     for dir in "${SYSTEM_APP_DIR}" "${LOCAL_APP_DIR}" "${user_app_dir}"; do
         for desktop_name in "${DESKTOP_NAMES[@]}"; do
-            [[ -f "${dir}/${desktop_name}" ]] && source_dir="${dir}"
+            [[ -f "${dir}/${desktop_name}" ]] || continue
+            # In the user's directory, our own override without a .bak is a leftover, not an install
+            if [[ "${dir}" == "${user_app_dir}" && ! -f "${dir}/${desktop_name}.bak" ]] \
+                && grep -qF "${MARKER}" "${dir}/${desktop_name}"; then
+                continue
+            fi
+            source_dir="${dir}"
         done
         [[ -z "${source_dir}" ]] || break
     done
@@ -161,14 +167,21 @@ import sys
 src_path, dst_path, marker = sys.argv[1:4]
 marker_line = f"# {marker}"
 
+# Read first: the source can be the destination itself
+with open(src_path, "r", encoding="utf-8") as f:
+    lines = f.read().splitlines()
+
 if os.path.exists(dst_path):
     with open(dst_path, "r", encoding="utf-8", errors="ignore") as f:
         existing = f.read()
-    if marker not in existing:
+    if os.path.islink(dst_path):
+        # Never write through a link: keep the link itself as the backup
+        if marker in existing:
+            os.remove(dst_path)
+        else:
+            os.replace(dst_path, dst_path + ".bak")
+    elif marker not in existing:
         shutil.copyfile(dst_path, dst_path + ".bak")
-
-with open(src_path, "r", encoding="utf-8") as f:
-    lines = f.read().splitlines()
 
 out_lines = [marker_line]
 for line in lines:

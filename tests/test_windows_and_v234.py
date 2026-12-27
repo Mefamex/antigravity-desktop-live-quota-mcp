@@ -803,6 +803,55 @@ class TestInstallerCdpControls(unittest.TestCase):
                     self.assertFalse(override.exists())
                     self.assertEqual(source.read_text(encoding="utf-8"), entry)
 
+    @unittest.skipUnless(sys.platform.startswith("linux"), "XDG desktop entries are Linux-only")
+    def test_install_sh_ignores_its_own_leftover_entry(self) -> None:
+        install_sh = Path(__file__).resolve().parent.parent / "install.sh"
+        leftover = (
+            "# managed-by: antigravity-desktop-live-quota-mcp\n[Desktop Entry]\nNoDisplay=true\n"
+            "Exec=/gone/antigravity %U\n"
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            user_apps = Path(tmp) / ".local" / "share" / "applications"
+            user_apps.mkdir(parents=True)
+            (user_apps / "antigravity.desktop").write_text(leftover, encoding="utf-8")
+            env = {"HOME": tmp, "PATH": "/usr/bin:/bin",
+                   "AGY_SYSTEM_APP_DIR": f"{tmp}/sys", "AGY_LOCAL_APP_DIR": f"{tmp}/local"}
+            res = subprocess.run(
+                ["bash", str(install_sh), "--cdp-only"], stdin=subprocess.DEVNULL, env=env,
+                capture_output=True, text=True, timeout=15,
+            )
+            self.assertEqual(res.returncode, 0, res.stderr + res.stdout)
+            self.assertIn("No Antigravity desktop file found", res.stdout)
+            self.assertEqual((user_apps / "antigravity.desktop").read_text(encoding="utf-8"), leftover)
+
+    @unittest.skipUnless(sys.platform.startswith("linux"), "XDG desktop entries are Linux-only")
+    def test_install_sh_never_writes_through_a_linked_entry(self) -> None:
+        install_sh = Path(__file__).resolve().parent.parent / "install.sh"
+        entry = "[Desktop Entry]\nName=Antigravity\nExec=/opt/x/antigravity %U\n"
+
+        with tempfile.TemporaryDirectory() as tmp:
+            user_apps = Path(tmp) / ".local" / "share" / "applications"
+            user_apps.mkdir(parents=True)
+            target = Path(tmp) / "antigravity.desktop"
+            target.write_text(entry, encoding="utf-8")
+            target.chmod(0o444)
+            link = user_apps / "antigravity.desktop"
+            link.symlink_to(target)
+            env = {"HOME": tmp, "PATH": "/usr/bin:/bin",
+                   "AGY_SYSTEM_APP_DIR": f"{tmp}/sys", "AGY_LOCAL_APP_DIR": f"{tmp}/local"}
+
+            for flag in ("--cdp-only", "--cdp-only", "--disable-cdp"):
+                res = subprocess.run(
+                    ["bash", str(install_sh), flag], stdin=subprocess.DEVNULL, env=env,
+                    capture_output=True, text=True, timeout=15,
+                )
+                self.assertEqual(res.returncode, 0, res.stderr + res.stdout)
+                self.assertEqual(target.read_text(encoding="utf-8"), entry)
+                if flag == "--cdp-only":
+                    self.assertFalse(link.is_symlink())
+                    self.assertIn("--remote-debugging-port=0", link.read_text(encoding="utf-8"))
+            self.assertTrue(link.is_symlink())
+
     def test_windows_process_query_leaves_out_the_ide(self) -> None:
         from src.detect import processes
 
