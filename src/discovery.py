@@ -67,8 +67,8 @@ def diagnose_cdp_status() -> dict[str, Any]:
     )
 
 
-def _extract_tokens_from_cdp() -> list[str]:
-    return _tok_mod._extract_tokens_from_cdp(discover_cdp_page_targets)
+def _extract_tokens_from_cdp(ls_ports: list[int] | None = None) -> list[str]:
+    return _tok_mod._extract_tokens_from_cdp(discover_cdp_page_targets, ls_ports or ())
 
 
 def is_language_server_running(max_cache_age_sec: float = _LAST_LS_SCAN_TTL_SEC) -> bool:
@@ -103,7 +103,7 @@ def discover_language_servers() -> list[LanguageServerEndpoint]:
     # Prioritize Antigravity Desktop processes (--subclient_type hub) first
     processes.sort(key=lambda item: 0 if "--subclient_type hub" in item[1] else 1)
 
-    cdp_tokens_cache: list[str] | None = None
+    cdp_tokens_cache: dict[tuple[int, ...], list[str]] = {}
     log_fallback_cache: tuple[list[int], str] | None = None
 
     for pid, cmdline in processes:
@@ -122,9 +122,10 @@ def discover_language_servers() -> list[LanguageServerEndpoint]:
 
         tokens = [csrf_token] if csrf_token else []
         if not tokens:
-            if cdp_tokens_cache is None:
-                cdp_tokens_cache = _extract_tokens_from_cdp()
-            tokens = cdp_tokens_cache
+            port_key = tuple(ports)
+            if port_key not in cdp_tokens_cache:
+                cdp_tokens_cache[port_key] = _extract_tokens_from_cdp(ports)
+            tokens = cdp_tokens_cache[port_key]
 
         if not tokens or not ports:
             if log_fallback_cache is None:

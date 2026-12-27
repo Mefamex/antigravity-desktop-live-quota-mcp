@@ -727,7 +727,8 @@ class TestInstallerCdpControls(unittest.TestCase):
             # The old entry points at a binary path that no longer exists
             old_entry = entry.replace("/usr/bin/antigravity", "/opt/Antigravity/antigravity")
             legacy.write_text(f"# {marker}\n{old_entry}", encoding="utf-8")
-            env = {"HOME": str(home), "PATH": f"{sys_bin}:/usr/bin:/bin", "AGY_SYSTEM_APP_DIR": str(sys_apps)}
+            env = {"HOME": str(home), "PATH": f"{sys_bin}:/usr/bin:/bin", "AGY_SYSTEM_APP_DIR": str(sys_apps),
+                   "AGY_LOCAL_APP_DIR": str(sys_apps.parent / "local-apps")}
 
             def run(flag: str) -> None:
                 res = subprocess.run(
@@ -760,6 +761,55 @@ class TestInstallerCdpControls(unittest.TestCase):
             run("--cdp-only")
             wrapper = home / ".local" / "bin" / "antigravity"
             self.assertIn(str(sys_bin / "antigravity-app"), wrapper.read_text(encoding="utf-8"))
+
+    @unittest.skipUnless(sys.platform.startswith("linux"), "XDG desktop entries are Linux-only")
+    def test_install_sh_covers_manual_installs(self) -> None:
+        install_sh = Path(__file__).resolve().parent.parent / "install.sh"
+        entry = "[Desktop Entry]\nName=Antigravity\nType=Application\nExec=/opt/x/antigravity %U\n"
+        patched = "Exec=/opt/x/antigravity --remote-debugging-port=0 %U"
+
+        for where in ("local", "user"):
+            with self.subTest(entry_in=where), tempfile.TemporaryDirectory() as tmp:
+                home, sys_apps, local_apps, sys_bin = (Path(tmp) / n for n in ("home", "sys", "local", "bin"))
+                user_apps = home / ".local" / "share" / "applications"
+                for d in (user_apps, sys_apps, local_apps, sys_bin):
+                    d.mkdir(parents=True)
+                for tool in ("update-desktop-database", "kbuildsycoca6"):
+                    (sys_bin / tool).write_text("#!/usr/bin/env bash\nexit 0\n", encoding="utf-8")
+                    (sys_bin / tool).chmod(0o755)
+                source = (local_apps if where == "local" else user_apps) / "antigravity.desktop"
+                source.write_text(entry, encoding="utf-8")
+                env = {"HOME": str(home), "PATH": f"{sys_bin}:/usr/bin:/bin",
+                       "AGY_SYSTEM_APP_DIR": str(sys_apps), "AGY_LOCAL_APP_DIR": str(local_apps)}
+
+                def run(flag: str) -> None:
+                    res = subprocess.run(
+                        ["bash", str(install_sh), flag], stdin=subprocess.DEVNULL, env=env,
+                        capture_output=True, text=True, timeout=15,
+                    )
+                    self.assertEqual(res.returncode, 0, res.stderr + res.stdout)
+
+                override = user_apps / "antigravity.desktop"
+                run("--cdp-only")
+                first = override.read_text(encoding="utf-8")
+                self.assertIn(patched, first)
+                run("--cdp-only")
+                self.assertEqual(override.read_text(encoding="utf-8"), first)
+
+                run("--disable-cdp")
+                if where == "user":
+                    self.assertEqual(override.read_text(encoding="utf-8"), entry)
+                else:
+                    self.assertFalse(override.exists())
+                    self.assertEqual(source.read_text(encoding="utf-8"), entry)
+
+    def test_windows_process_query_leaves_out_the_ide(self) -> None:
+        from src.detect import processes
+
+        queries: list[str] = []
+        processes._get_win32_antigravity_desktop_process_info(ps_json_fn=lambda q: queries.append(q) or [])
+        self.assertIn("'Antigravity.exe'", queries[0])
+        self.assertNotIn("Antigravity IDE.exe", queries[0])
 
     @unittest.skipUnless(sys.platform.startswith("linux"), "/proc process scan is Linux-only")
     def test_linux_process_scan_recognizes_antigravity_app_binary(self) -> None:

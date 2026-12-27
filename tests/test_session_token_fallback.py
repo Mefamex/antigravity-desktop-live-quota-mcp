@@ -36,7 +36,7 @@ def _node(script: str) -> str:
 
 @unittest.skipUnless(shutil.which("node"), "node is required to run the JS expressions")
 class TestCdpTokenCandidates(unittest.TestCase):
-    def _collect(self, *windows) -> list[str]:
+    def _collect(self, *windows, page_urls=(), ls_ports=()) -> list[str]:
         """Runs the real JS expression once per fake window."""
 
         def fake_evaluate(url, expr):
@@ -44,8 +44,10 @@ class TestCdpTokenCandidates(unittest.TestCase):
             return {"result": {"result": {"value": _node(script)}}}
 
         pages = [{"webSocketDebuggerUrl": str(i)} for i in range(len(windows))]
+        for page, url in zip(pages, page_urls):
+            page["url"] = url
         with patch("src.cdp_client.cdp_evaluate", fake_evaluate):
-            return _extract_tokens_from_cdp(lambda: pages)
+            return _extract_tokens_from_cdp(lambda: pages, ls_ports)
 
     def test_single_window_order(self) -> None:
         self.assertEqual(
@@ -59,6 +61,18 @@ class TestCdpTokenCandidates(unittest.TestCase):
             self._collect(({"csrfToken": ""}, "stale", ""), ({"csrfToken": "fresh"}, "stale", "")),
             ["fresh", "stale"],
         )
+
+    def test_own_language_server_window_goes_first(self) -> None:
+        windows = (({"csrfToken": "ssh-app"}, "ssh-stored", ""), ({"csrfToken": ""}, "local", ""))
+        urls = ("http://127.0.0.1:6000/", "http://127.0.0.1:5000/")
+        self.assertEqual(
+            self._collect(*windows, page_urls=urls, ls_ports=[5000, 5001]), ["local", "ssh-app", "ssh-stored"]
+        )
+        # No window on a known port (or an unreadable URL): the usual order, nothing dropped.
+        for bad_urls in (urls, ("http://127.0.0.1:x/", "")):
+            self.assertEqual(
+                self._collect(*windows, page_urls=bad_urls, ls_ports=[7000]), ["ssh-app", "ssh-stored", "local"]
+            )
 
     def test_blank_values_are_skipped(self) -> None:
         self.assertEqual(self._collect(({"csrfToken": "   "}, " stored ", "")), ["stored"])
