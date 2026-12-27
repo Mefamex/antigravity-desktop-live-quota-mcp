@@ -257,7 +257,7 @@ Antigravity içindeki yapay zekâ ajanları (veya herhangi bir MCP stdio istemci
 | Araç Adı | Parametreler | Görev ve Açıklama |
 | :--- | :--- | :--- |
 | `get_quota_status` | `include_raw: bool`<br>`force_refresh: bool` | Gemini ve Claude/GPT kota yüzdelerini (ayrı raporlandığında Argon dahil), kalan sıfırlanma sürelerini ve istenirse (`include_raw`) ham language_server çıktısını döndürür. |
-| `reinject_badge` | `force: bool` | Antigravity Desktop penceresindeki rozeti yeniden oluşturur ve tıklandığı andaki verilerle tazeler. |
+| `reinject_badge` | `force: bool` | Antigravity Desktop penceresindeki rozeti yeniden oluşturur ve güncel verilerle tazeler. |
 | `get_instance_status` | *(yok)* | Sürecin PID numarasını, `LEADER` / `STANDBY` rolünü, aktif kilit dosya yolunu ve güncelleme olup olmadığını, güncelleme sonrası da `disk_version` / `restart_required` alanlarını bildirir. |
 | `clean_scratch_cache` | `dry_run: bool`<br>`older_than_hours: float` | Antigravity brain altındaki geçici oturum scratch dosyalarını güvenle temizler. |
 | `update_server` | `check_only: bool` | Kurulumu korumalı güncelleme çekirdeğiyle son sürüme günceller (Git kurulumlarında `git fetch` + `git merge --ff-only`, diğerlerinde doğrulanmış GitHub sürüm ZIP'i) veya sadece sürümleri bildirir. |
@@ -277,7 +277,9 @@ Antigravity içindeki yapay zekâ ajanları (veya herhangi bir MCP stdio istemci
 ## 9. Lisans ve Katkı (License)
 
 Bu proje **MIT Lisansı** altında açık kaynak olarak yayınlanmıştır.  
-Tüm hakları saklıdır © 2026 [Mefamex](https://www.mefamex.com).
+Issue ve pull request'lere açığız. Size birkaç tık kazandırıyorsa bir ⭐ başkalarının projeyi bulmasına yardım eder.
+
+© 2026 [Mefamex](https://www.mefamex.com).
 
 ---
 

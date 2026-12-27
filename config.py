@@ -1,5 +1,5 @@
 """
-antigravity-quota-mcp — Central Configuration Module (config.py)
+antigravity-desktop-live-quota-mcp - Central Configuration Module (config.py)
 
 3-Tier Configuration Precedence:
 1. Safe in-code defaults (constants in this file)
