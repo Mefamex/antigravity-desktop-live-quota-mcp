@@ -4,8 +4,8 @@
 
 ---
 
-### [2026-12-27 08:10] - 58. Backlog: Elle Kurulum, Token Sırası, IDE Filtresi, CDP İpucu ve Döngü Testi
-- **Kapsam:** `install.sh` menü girdisini `/usr/local/share/applications` altında ve yalnız kullanıcı dizininde de buluyor; kendi `language_server` portundan açılan pencerenin token'ı önce deneniyor; Windows süreç filtresi `Antigravity IDE.exe`'yi artık almıyor; CDP ipucu eski sürümleri de anlatıyor; izleme döngüsünün uyarı çağrısı test altında. Sürüm yayınlanmadı.
+### [2026-12-27 08:10] - 58. v1.11.4: Elle Kurulum, Token Sırası, IDE Filtresi, CDP İpucu ve Döngü Testi
+- **Kapsam:** `install.sh` menü girdisini `/usr/local/share/applications` altında ve yalnız kullanıcı dizininde de buluyor; kendi `language_server` portundan açılan pencerenin token'ı önce deneniyor; Windows süreç filtresi `Antigravity IDE.exe`'yi artık almıyor; CDP ipucu eski sürümleri de anlatıyor; izleme döngüsünün uyarı çağrısı test altında.
 - **Denetim:** `sonnet` alt ajanı ve Antigravity `afaef994` sohbeti. Bulunanlar (bağlantı olan girdiye yazma, kendi kalıntısını kurulum sanma) düzeltildi.
 - **Doğrulama:** `make verify` (`173` birim testi, 1 atlandı) -> `ALL_OK`; canlıda keşif ve kota sorgusu çalıştı. Windows'ta ve gerçek tarball kurulumunda denenmedi.
 
