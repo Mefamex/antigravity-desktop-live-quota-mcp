@@ -30,11 +30,7 @@
 ## 🛠️ 3. Backlog (Medium & Low Priority)
 *Sistemi tamamlayıcı geliştirmeler:*
 
-- [ ] **Windows'ta doğrulanacak:** 2.42.0/2.43.x'te exe ve kısayol adı değişti mi? (`antigravity-app.exe` süreç filtresine önlem olarak eklendi, denenmedi.) Windows filtresi `Antigravity IDE.exe`'yi de kabul ediyor, Linux ise IDE'yi dışlıyor; hangisi doğru, bakılmalı.
-- [ ] **Token adaylarını porta göre süzme (Yusuf, #28):** SSH penceresi ayrı port ve token kullanıyor; sayfa URL portu `language_server` portlarıyla eşlenirse yabancı token hiç denenmez. Aday denemesi durumu zaten çözüyor, bu yalnız iyileştirme.
-- [ ] **Elle (tarball) kurulum:** `install.sh` menü girdisini yalnız `/usr/share/applications` altında arıyor.
-- [ ] **Antigravity 2.31/2.32'de yanlış CDP uyarısı olabilir:** bu sürümler CDP'yi içeriden açıyor, komut satırında bayrak yok; pencere 60 sn kapalıysa log "port cevap vermiyor" diyebilir (denenmedi, yalnız log).
-- [ ] **Test boşluğu:** izleme döngüsünün `_warn_if_cdp_stays_unreachable` çağrısını sınayan test yok.
+- [ ] **Windows'ta doğrulanacak (canlı Windows gerekiyor):** 2.42.0/2.43.x'te exe ve kısayol adı değişti mi? `antigravity-app.exe` süreç filtresine eklendi, `Antigravity IDE.exe` filtreden çıkarıldı; ikisi de Windows'ta denenmedi.
 - [ ] **Kullanıcı Geri Bildirimlerine Göre İnce Ayarlar:** Canlı kullanımda ortaya çıkabilecek font/renk talepleri.
 
 ---
