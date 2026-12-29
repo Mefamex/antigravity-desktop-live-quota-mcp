@@ -4,6 +4,12 @@
 
 ---
 
+### [2026-12-30 00:45] - 59. Hover Kartı Kapanma Gecikmesi 1.58 sn
+- **Kapsam:** fare rozetten ya da karttan ayrılınca kart `1 sn` yerine `1.58 sn` sonra kapanıyor (`src/ui/payload.py`, `CARD_HIDE_DELAY_MS`). Sürüm yayınlanmadı; `main`'den güncelleyen kurulumlar alır.
+- **Doğrulama:** `make verify` -> `ALL_OK`.
+
+---
+
 ### [2026-12-27 08:10] - 58. v1.11.4: Elle Kurulum, Token Sırası, IDE Filtresi, CDP İpucu ve Döngü Testi
 - **Kapsam:** `install.sh` menü girdisini `/usr/local/share/applications` altında ve yalnız kullanıcı dizininde de buluyor; kendi `language_server` portundan açılan pencerenin token'ı önce deneniyor; Windows süreç filtresi `Antigravity IDE.exe`'yi artık almıyor; CDP ipucu eski sürümleri de anlatıyor; izleme döngüsünün uyarı çağrısı test altında.
 - **Denetim:** `sonnet` alt ajanı ve Antigravity `afaef994` sohbeti. Bulunanlar (bağlantı olan girdiye yazma, kendi kalıntısını kurulum sanma) düzeltildi.
@@ -110,16 +116,5 @@
 - **Durum görünürlüğü (`src/update_check.py`, `src/mcp_stdio.py`):** `get_disk_version()` ve `is_restart_required()` eklendi; `get_instance_status` artık `disk_version` ve `restart_required` alanlarını döndürerek güncelleme sonrası yeniden başlatma gereğini netleştiriyor.
 - **Taze alt süreç enjeksiyonu (`src/ui_watcher.py`):** Diskteki sürüm bellekteki `config.SERVER_VERSION`'dan yeniyse, hem `reinject_badge` (`force=True`) hem de yeni pencere / `Ctrl+R` sonrası eksik rozet enjeksiyonu (`force=False`) eski bellek içi JS'i basmak yerine taze `main.py --inject` alt sürecine (`AGY_FRESH_INJECT_SUBPROCESS=1` özyineleme korumalı) delege ediyor.
 - **Doğrulama:** `make verify` (`117` birim testi + `8/8` entegrasyon) ve `verify_all.py --strict-cdp` -> `ALL_OK` (`v1.10.1`).
-
----
-
-### [2026-12-13 01:46] - 44. Kopyalanabilir 1 sn Hover Kartı ve `src/` Modülerleştirmesi (`src/ui/`, `src/update/`, `src/detect/`)
-- **Kopyalanabilir 1 sn hover kartı (`src/ui/payload.py`, `src/ui/js/`):** Kart her zaman `pointer-events: auto` ve `user-select: text` ile metin seçimine açık; fare ayrılınca `1 sn` görünür kalır, kart dışına tıklayınca (`document` `mousedown`) veya `Escape` basınca anında kapanır (re-injection'da dinleyiciler temizlenir).
-- **Modüler `src/` klasör yapısı:**
-  - `src/ui/`: `src/ui_payload.py` (1.534 satır → 31 satır köprü) `src/ui/payload.py` + `src/ui/js/01_state.js`..`05_badge_lifecycle.js` gerçek JS modüllerine bölündü.
-  - `src/update/`: `src/self_update.py` (876 satır → 195 satır orkestratör) `state.py`, `git_updater.py`, `zip_updater.py` ve `reload.py` alt modüllerine ayrıldı.
-  - `src/detect/`: `src/discovery.py` (621 satır → 156 satır orkestratör) `processes.py`, `tokens.py` ve `cdp.py` alt modüllerine ayrıldı.
-  - Yeni klasör adları eski dosya adlarıyla çakışmayacak şekilde seçildi; tüm eski import ve test patch yolları %100 korundu.
-- **Doğrulama:** `make verify` (`114` birim testi + `8/8` entegrasyon) ve `verify_all.py --strict-cdp` -> `ALL_OK`.
 
 ---

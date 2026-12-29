@@ -1674,7 +1674,7 @@ const sandbox = {
 
   pill.onmouseleave();
   assert.equal(byId.has(CARD), true, "card stays open for 1s after mouseleave");
-  const hideEntry = Array.from(timeouts.values()).find(t => t.ms === 1000);
+  const hideEntry = Array.from(timeouts.values()).find(t => t.ms === 1580);
   assert.ok(hideEntry, "hide timer must be 1 second");
   // Re-entering badge cancels hide timer so card stays open
   pill.onmouseenter();

@@ -157,7 +157,7 @@ const flush = async () => { for (let i = 0; i < 6; i++) await new Promise(r => s
   const beforeLeaveCount = timers.length;
   pill.onmouseleave();
   assert.ok(nodes["agy-live-quota-pill-card"], "card must stay visible right after mouseleave");
-  const hideTimer = timers.slice(beforeLeaveCount).find(t => t.ms === 1000);
+  const hideTimer = timers.slice(beforeLeaveCount).find(t => t.ms === 1580);
   assert.ok(hideTimer, "card hide delay must be 1 second");
   // Hovering the card cancels closing
   card.onmouseenter();
@@ -166,7 +166,7 @@ const flush = async () => { for (let i = 0; i < 6; i++) await new Promise(r => s
   // Leaving card starts hide timer; a 5s background render tick must NOT cancel it
   const beforeCardLeave = timers.length;
   card.onmouseleave();
-  const cardHideTimer = timers.slice(beforeCardLeave).find(t => t.ms === 1000);
+  const cardHideTimer = timers.slice(beforeCardLeave).find(t => t.ms === 1580);
   assert.ok(cardHideTimer);
   const renderInterval = intervals.find(i => i.ms === 5000);
   assert.ok(renderInterval, "expected 5s render loop interval");

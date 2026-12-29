@@ -177,7 +177,7 @@ def build_injection_js() -> str:
     const CARD_ID = BADGE_ID + "-card";
     const BUBBLE_ID = BADGE_ID + "-bubble";
     const UPDATE_BTN_ID = BADGE_ID + "-update-btn";
-    const CARD_HIDE_DELAY_MS = 1000;
+    const CARD_HIDE_DELAY_MS = 1580;
     const STYLE_ID = "agy-quota-pulse-style";
     const INJECT_OK = {json.dumps(INJECT_OK)};
     const INJECT_NO_TARGET_BAR = {json.dumps(INJECT_NO_TARGET_BAR)};

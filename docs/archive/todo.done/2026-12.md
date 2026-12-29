@@ -4,6 +4,17 @@
 
 ---
 
+### [2026-12-13 01:46] - 44. Kopyalanabilir 1 sn Hover Kartı ve `src/` Modülerleştirmesi (`src/ui/`, `src/update/`, `src/detect/`)
+- **Kopyalanabilir 1 sn hover kartı (`src/ui/payload.py`, `src/ui/js/`):** Kart her zaman `pointer-events: auto` ve `user-select: text` ile metin seçimine açık; fare ayrılınca `1 sn` görünür kalır, kart dışına tıklayınca (`document` `mousedown`) veya `Escape` basınca anında kapanır (re-injection'da dinleyiciler temizlenir).
+- **Modüler `src/` klasör yapısı:**
+  - `src/ui/`: `src/ui_payload.py` (1.534 satır → 31 satır köprü) `src/ui/payload.py` + `src/ui/js/01_state.js`..`05_badge_lifecycle.js` gerçek JS modüllerine bölündü.
+  - `src/update/`: `src/self_update.py` (876 satır → 195 satır orkestratör) `state.py`, `git_updater.py`, `zip_updater.py` ve `reload.py` alt modüllerine ayrıldı.
+  - `src/detect/`: `src/discovery.py` (621 satır → 156 satır orkestratör) `processes.py`, `tokens.py` ve `cdp.py` alt modüllerine ayrıldı.
+  - Yeni klasör adları eski dosya adlarıyla çakışmayacak şekilde seçildi; tüm eski import ve test patch yolları %100 korundu.
+- **Doğrulama:** `make verify` (`114` birim testi + `8/8` entegrasyon) ve `verify_all.py --strict-cdp` -> `ALL_OK`.
+
+---
+
 ### [2026-12-13 01:22] - 43. v1.10.0 Tek Tık Hibrit Güncelleme (Git + ZIP), Linux/Windows Sertleştirme ve Hover Kart İyileştirmeleri (PR #15, #16)
 - **Tek tık güncelleme arayüzü (`src/ui_payload.py`, PR #15 + #16):** Rozette `↑` göstergesi, oturum başına 1 kez 5 sn baloncuk ve hover kartta **Click to Update** düğmesi eklendi. Etkileşimsiz kartta `pointer-events: none` ve anında kapanma korunurken, güncelleme düğmesi varken `320 ms` kısa hover köprüsü, 20 sn `localUpdatePending` zaman aşımı, `card.onfocusout`, `in_progress` kilidi, `updated` sonrası `↑`/notice temizliği ve İngilizce çekirdek (`"update live-quota"`) sağlandı.
 - **Git + ZIP hibrit güncelleme çekirdeği (`src/self_update.py`, `src/mcp_stdio.py`):** Hem `.git` kurulumlarında güvenli `git fetch origin main` + `git merge --ff-only` (dal/dirty/diverged korumalı) hem de Git dışı ZIP kurulumlarında HTTPS/redirect/path-traversal (`..`/`%2e%2e`), Zip-Slip/symlink/boyut limitli, POSIX `+x` izin korumalı atomik `os.replace` + rollback akışı birleştirildi. Eşzamanlı çağrıların aktif `"updating"` durumunu ezmesi önlendi.
