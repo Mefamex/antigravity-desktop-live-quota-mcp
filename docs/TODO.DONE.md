@@ -4,9 +4,9 @@
 
 ---
 
-### [2026-12-30 00:45] - 59. Hover Kartı Kapanma Gecikmesi 1.58 sn
-- **Kapsam:** fare rozetten ya da karttan ayrılınca kart `1 sn` yerine `1.58 sn` sonra kapanıyor (`src/ui/payload.py`, `CARD_HIDE_DELAY_MS`). Sürüm yayınlanmadı; `main`'den güncelleyen kurulumlar alır.
-- **Doğrulama:** `make verify` -> `ALL_OK`.
+### [2026-12-30 00:45] - 59. Hover Kartı Kapanma Gecikmesi 0.58 sn
+- **Kapsam:** fare rozetten ya da karttan ayrılınca kart `1 sn` yerine `0.58 sn` sonra kapanıyor (`src/ui/payload.py`, `CARD_HIDE_DELAY_MS`). Sürüm yayınlanmadı; `main`'den güncelleyen kurulumlar alır.
+- **Doğrulama:** `make verify` -> `ALL_OK`; canlı pencerede `595 ms` ölçüldü.
 
 ---
 
